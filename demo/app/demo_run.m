@@ -6,6 +6,7 @@
 #import "krw.h"
 #import "rc_compat.h"
 #import "remotecall.h"
+#import <unistd.h>
 
 static void DemoLog(NSString *line)
 {
@@ -26,6 +27,7 @@ static void DemoLog(NSString *line)
         dataUsingEncoding:NSUTF8StringEncoding];
     @try {
         [handle writeData:data];
+        fsync(handle.fileDescriptor);
     } @catch (__unused NSException *exception) {
     }
 }
@@ -72,6 +74,7 @@ static BOOL RunDuo(void (^report)(DemoPhase))
 
 static BOOL RunDuoStop(void)
 {
+    DemoLog(@"[Stop] begin");
     RCDuoWorkerIOPrepareLocalToken();
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         RCDuoWorkerIOServer();
@@ -80,10 +83,16 @@ static BOOL RunDuoStop(void)
     RCDuoWorkerIO io = {.fd = -1};
     NSError *error = nil;
     BOOL connected = RCDuoWorkerIOConnect(&io, NULL, &error);
+    DemoLog([NSString stringWithFormat:@"[Stop] connect=%d error=%@",
+        connected, error.localizedDescription ?: @"none"]);
     BOOL attached = connected && krw_duo_attach_worker_io(&io, &error);
+    DemoLog([NSString stringWithFormat:@"[Stop] attached=%d error=%@",
+        attached, error.localizedDescription ?: @"none"]);
     BOOL passed = attached && krw_duo_remote_hide_overlay(^(NSString *line) {
         DemoLog(line);
     }, &error);
+    DemoLog([NSString stringWithFormat:@"[Stop] hide_overlay=%d error=%@",
+        passed, error.localizedDescription ?: @"none"]);
 
     if (attached) krw_duo_detach_worker_io();
     if (io.fd >= 0 && !krw_duo_worker_io_quarantined()) {
@@ -109,6 +118,7 @@ void RemoteCallStop(void (^done)(BOOL))
             report(NO);
             return;
         }
+        DemoLog(@"[Stop] requested by app");
         report(RunDuoStop());
     });
 }

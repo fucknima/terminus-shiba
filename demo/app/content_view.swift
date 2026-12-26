@@ -16,6 +16,7 @@ struct ContentView: View {
 
     @State private var phase: Phase = .idle
     @State private var stopping = false
+    @State private var stopped = false
     @State private var stopFailed = false
 
     private var title: String {
@@ -44,17 +45,25 @@ struct ContentView: View {
         VStack(spacing: 16) {
             Spacer()
             if phase == .done {
-                Text("柴犬在屏幕上弹跳 🐕").font(.headline)
-                Button(action: stop) {
-                    Text(stopping ? "正在收走柴犬..." : "收走柴犬并退出")
+                if stopped {
+                    Text("柴犬已收走 ✅").font(.headline)
+                    Text("现在可以手动退出 App（上滑或按 Home）。")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
+                } else {
+                    Text("柴犬在屏幕上弹跳 🐕").font(.headline)
+                    Button(action: stop) {
+                        Text(stopping ? "正在收走柴犬..." : "收走柴犬")
+                    }
+                    .disabled(stopping)
+                    Text(stopFailed ? "收走失败，可再点一次。" : "不会自动收起，需要手动点上面的按钮。")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
                 }
-                .disabled(stopping)
-                Text(stopFailed ? "收走失败，可直接退出 App；30 秒后也会自动收起。" :
-                     "30 秒后自动收起；直接退出 App 也会自动消失。")
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
             } else {
                 Button(action: run) {
                     Text(title)
@@ -81,6 +90,7 @@ struct ContentView: View {
         guard isEnabled else { return }
         phase = .kaslr
         stopFailed = false
+        stopped = false
         // Long exploit phases: keep the display from sleeping mid-run.
         UIApplication.shared.isIdleTimerDisabled = true
         RemoteCallRun { newPhase in
@@ -96,14 +106,14 @@ struct ContentView: View {
     }
 
     private func stop() {
-        guard phase == .done, !stopping else { return }
+        guard phase == .done, !stopping, !stopped else { return }
         stopping = true
         stopFailed = false
         RemoteCallStop { ok in
             DispatchQueue.main.async {
                 stopping = false
                 if ok {
-                    exit(0)
+                    stopped = true
                 } else {
                     stopFailed = true
                 }

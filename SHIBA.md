@@ -14,14 +14,16 @@ supported Terminus targets are unchanged.
   (rendered from `shiba_head.svg`, 200×200, transparent). Same size/scale as upstream, so
   the bounce ranges and timing (x 50→325, y 50→617, 2.4 s / 3.2 s, autoreverse forever)
   are unchanged.
-- **One-shot hide timer**: right before unhiding the window the overlay schedules an
-  `NSTimer` in SpringBoard calling `-[UIWindow setHidden:]` after 30 s. If the app crashes,
-  is swiped away or the user simply leaves it, the dog goes away by itself.
-- **Collect & exit**: after the demo reaches `done`, the app stays in the foreground and
-  shows a `收走柴犬并退出` button. It runs a fresh RemoteCall session
-  (`krw_duo_remote_hide_overlay`, same exact x1 24A446 path) which calls
-  `setHidden:YES`, `removeFromSuperview` and (when the setter exists)
-  `setWindowScene:nil` on the recorded window, then exits the app.
+- **No auto-hide**: the 30-second `NSTimer` from the previous build is gone. The overlay
+  stays until the user taps the app's `收走柴犬` button (v1.1 request: manual exit only).
+- **Collect**: after the demo reaches `done`, the app stays in the foreground and shows a
+  `收走柴犬` button. It runs a fresh RemoteCall session
+  (`krw_duo_remote_hide_overlay`, same exact x1 24A446 path) which calls **only**
+  `-[UIWindow setHidden:YES]` on the recorded window. The v1.0 cleanup also called
+  `removeFromSuperview` / `setWindowScene:nil` on the UIWindow and that crashed
+  SpringBoard; v1.1 does not touch those.
+- After the hide succeeds the app does **not** call `exit(0)` by itself either; it shows
+  "柴犬已收走 ✅" and the user exits the app manually.
 - `ContentView` no longer suspends and exits by itself after `done` (upstream does that,
   leaving the overlay behind).
 
@@ -44,8 +46,8 @@ or grab the unsigned IPA from the GitHub Actions artifact / release of this repo
 
 1. Open the app, tap **放柴犬出去**.
 2. When the state reaches `done`, a Shiba head starts bouncing on SpringBoard.
-3. Tap **收走柴犬并退出** to hide and detach the window, then exit the app.
-   If you just leave the app, the 30 s timer hides the window.
+3. Tap **收走柴犬** to hide the window (setHidden:YES). When the app shows
+   "柴犬已收走 ✅" you can leave the app manually (Home / app switcher).
 
 ## Safety notes
 

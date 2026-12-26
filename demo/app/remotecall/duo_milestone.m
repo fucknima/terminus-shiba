@@ -76,7 +76,6 @@ static const uint64_t kDuoVAMask = 0x3ffffffffffULL;
 static const uint64_t kDuoVASign = 0x20000000000ULL;
 static const uint64_t kDuoTagMask = 0x0f00000000000000ULL;
 static const uint64_t kDuoUserVAMask = 0x7fffffffffULL;
-static const uint64_t kRCDuoOverlayAutoHideSeconds = 30;
 
 enum {
     RCASTGuard = 0x1000,
@@ -9270,27 +9269,6 @@ static BOOL RCDuoRunOverlay(
             pending, pendingActive, objcMsgSend, layer,
             "addAnimation:forKey:", 2, animationY, keyBY, 0, 0, NULL,
             logger, error)) return NO;
-    /* Arm a one-shot NSTimer in SpringBoard as the safety net: if this app
-     * dies before the user can press "collect", the window still hides by
-     * itself after kRCDuoOverlayAutoHideSeconds.  The timer callback is
-     * -[UIWindow setHidden:], which receives the NSTimer pointer as a
-     * non-zero BOOL (the timer passes itself to its target selector). */
-    uint64_t timerClass = RCDuoClass(signer, "NSTimer");
-    uint64_t hideSelector = RCDuoSelector(signer, "setHidden:");
-    if (timerClass && hideSelector) {
-        arguments[0] = kRCDuoOverlayAutoHideSeconds;
-        arguments[1] = 0;
-        if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, difftimeFn,
-                arguments, 2, NULL, 0, NULL, logger, error,
-                @"overlay-auto-hide-interval") ||
-            !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend,
-                timerClass,
-                "scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:",
-                4, window, hideSelector, 0, 0, NULL, logger, error))
-            return NO;
-    }
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, window,
             "setHidden:", 1, 0, 0, 0, 0, NULL, logger, error)) return NO;
@@ -9320,30 +9298,15 @@ static BOOL RCDuoRunHideOverlay(
         if (error) *error = RCError(171, @"no overlay window to hide");
         return NO;
     }
+    /* Only setHidden: — the same call that safely showed the window.  Do not
+     * call removeFromSuperview or setWindowScene: on a UIWindow; those are
+     * not part of UIWindow's contract and were what crashed SpringBoard on
+     * the first Shiba build. */
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, window,
             "setHidden:", 1, 1, 0, 0, 0, NULL, logger, error)) return NO;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, window,
-            "removeFromSuperview", 0, 0, 0, 0, 0, NULL, logger, error))
-        return NO;
-    /* Detaching from its UIWindowScene lets UIKit release the window rather
-     * than only hiding it.  Confirm the setter exists before sending it. */
-    uint64_t sceneSetter = RCDuoSelector(signer, "setWindowScene:");
-    uint64_t responds = 0;
-    if (sceneSetter &&
-        RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, window,
-            "respondsToSelector:", 1, sceneSetter, 0, 0, 0, &responds,
-            logger, error) && responds) {
-        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend, window,
-                "setWindowScene:", 1, 0, 0, 0, 0, NULL, logger, error))
-            return NO;
-    }
     gRCDuoOverlayWindow = 0;
-    RCLog(logger, @"RC DUO HIDE window=0x%016llx detached=%d", window,
-          responds ? 1 : 0);
+    RCLog(logger, @"RC DUO HIDE window=0x%016llx setHidden=1", window);
     return YES;
 }
 
