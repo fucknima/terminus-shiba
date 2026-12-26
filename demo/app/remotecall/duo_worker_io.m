@@ -57,7 +57,7 @@ static const uint64_t kDuoWorkerTagMask = UINT64_C(0x0f00000000000000);
 
 _Static_assert(sizeof(RCDuoTROPostWakePlan) == 64,
                "TRO post-wake plan wire layout changed");
-_Static_assert(sizeof(RCDuoTROPlan) == 128, "TRO plan wire layout changed");
+_Static_assert(sizeof(RCDuoTROPlan) == 176, "TRO plan wire layout changed");
 _Static_assert(sizeof(RCDuoTROResult) == 48, "TRO result wire layout changed");
 
 typedef struct {
@@ -855,6 +855,18 @@ static BOOL RCIOWorkerTROScript(
         (plan.behavior == (EXCEPTION_STATE | MACH_EXCEPTION_CODES) ||
          plan.behavior == (EXCEPTION_DEFAULT | MACH_EXCEPTION_CODES)) &&
         plan.flavor == ARM_THREAD_STATE64;
+    BOOL hasArm = plan.armAddress[0] != 0;
+    BOOL armValid = (!hasArm || hasPostWake);
+    for (unsigned i = 0; i < 3 && armValid; ++i) {
+        if (hasArm) {
+            armValid = plan.armAddress[i] != 0 &&
+                (plan.armAddress[i] & 7) == 0 &&
+                RCIOIsKernelPointer(plan.armAddress[i]) &&
+                plan.armValue[i] != 0;
+        } else {
+            armValid = plan.armAddress[i] == 0 && plan.armValue[i] == 0;
+        }
+    }
     BOOL valid = !plan.reserved && plan.ownerCtid > 0 &&
         plan.ownerCtid < UINT32_C(0x40000000) &&
         RCIOIsKernelPointer(plan.helperThread) &&
@@ -865,30 +877,28 @@ static BOOL RCIOWorkerTROScript(
         plan.dummyMutex == plan.dummyThread +
             o->thread_mutex_lck_mtx_data &&
         (plan.dummyMutex & 7) == 0 && plan.masks != 0 &&
-        behaviorValid && postWakeValid;
+        behaviorValid && postWakeValid && armValid;
     if (!valid) {
         fprintf(stderr, "RC DUO WORKER_IO script_plan=INVALID\n");
         RCIOTransfer(client, &ack, sizeof(ack), YES);
         return NO;
     }
     fprintf(stderr,
-        "RC DUO WORKER_IO script_plan=PASS seq=%u helper=0x%016llx dummy=0x%016llx target_tro=0x%016llx mutex=0x%016llx behavior=0x%x flavor=%u post_wake=%d\n",
+        "RC DUO WORKER_IO script_plan=PASS seq=%u helper=0x%016llx dummy=0x%016llx target_tro=0x%016llx mutex=0x%016llx behavior=0x%x flavor=%u post_wake=%d arm=%d\n",
         request->sequence, plan.helperThread, plan.dummyThread,
         plan.targetTro, plan.dummyMutex, plan.behavior, plan.flavor,
-        hasPostWake);
+        hasPostWake, hasArm);
     RCIOWorkerTrace(
-        "WORKER TRO seq=%u plan=PASS mutex=0x%016llx owner=0x%x",
-        request->sequence, plan.dummyMutex, plan.ownerCtid);
+        "WORKER TRO seq=%u plan=PASS mutex=0x%016llx owner=0x%x arm=%d",
+        request->sequence, plan.dummyMutex, plan.ownerCtid, hasArm);
     RCIOWorkerTrace(
         "WORKER TRO seq=%u owner=begin", request->sequence);
-    // Use the composed exact path here: it performs the zero+max pair and
-    // waits H18's 1.2 s hardware completion window before this worker sends
-    // the owner ACK.  A max store that is still in flight when the helper is
-    // resumed can let thread_set_exception_ports take an unlocked mutex and
-    // corrupt the TRO park.  The dummy thread is suspended while it is
-    // zeroed, so the transient clear is unobserved.
-    int status = krw_kwrite64_exact(
+    // Keep the max carrier (no transient zero on the dummy mutex) and wait
+    // H18's 1.2 s hardware completion window before ACK so the owner store is
+    // visible before the controller resumes the helper.
+    int status = krw_kmax64(
         plan.dummyMutex, (uint64_t)plan.ownerCtid);
+    if (status == KRWStatusOK) usleep(1200 * 1000);
     RCIOWorkerTrace(
         "WORKER TRO seq=%u owner=done status=%d", request->sequence, status);
     fprintf(stderr,
@@ -1162,10 +1172,32 @@ complete:;
 
     result.phase = 8;
     result.flags &= ~RCDuoTROResultQuiesced;
-    finalStatus = krw_kmax64(
-        plan.postWake.triggerAddress, plan.postWake.triggerValue);
+    finalStatus = KRWStatusOK;
+    if (hasArm) {
+        // The helper has returned, so the live exception port is installed.
+        // Arm the target's guard exception fields now, immediately before the
+        // AST trigger: a real guard during the TRO setup window can no longer
+        // hit a no-port/fatal combination.
+        finalStatus = krw_kmax64(
+            plan.armAddress[1], plan.armValue[1]);
+        if (finalStatus == KRWStatusOK) {
+            finalStatus = krw_kmax64(
+                plan.armAddress[2], plan.armValue[2]);
+        }
+        if (finalStatus == KRWStatusOK) {
+            finalStatus = krw_kwrite64_exact(
+                plan.armAddress[0], plan.armValue[0]);
+        }
+        RCIOWorkerTrace(
+            "WORKER TRO seq=%u arm status=%d", request->sequence, finalStatus);
+    }
+    if (finalStatus == KRWStatusOK) {
+        finalStatus = krw_kmax64(
+            plan.postWake.triggerAddress, plan.postWake.triggerValue);
+    }
     fprintf(stderr,
-        "RC DUO WORKER_IO post_wake_trigger address=0x%016llx value=0x%016llx status=%d\n",
+        "RC DUO WORKER_IO post_wake_trigger arm_status=0x%x address=0x%016llx value=0x%016llx status=%d\n",
+        hasArm ? (unsigned)finalStatus : 0U,
         plan.postWake.triggerAddress, plan.postWake.triggerValue,
         finalStatus);
     if (finalStatus == KRWStatusOK) {

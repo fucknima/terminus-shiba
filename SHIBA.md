@@ -85,7 +85,7 @@ or grab the unsigned IPA from the GitHub Actions artifact / release of this repo
   `UIWindow` made from the Terminus RemoteCall session.
 - No reboot is needed after a successful run; after a failed/cancelled run follow upstream
   Terminus advice (reboot before retrying if `Documents/bulk_session.open` survives).
-- v1.4 clears the exception-action ports installed on the SpringBoard thread
+- v1.4/v1.5 clears the exception-action ports installed on the SpringBoard thread
   when each RemoteCall or hide session finishes (the target action array is a
   normal kernel allocation; its port fields are written to `IP_NULL`).  A later
   app launch therefore never finds a dead exception port on SpringBoard's main
@@ -94,6 +94,20 @@ or grab the unsigned IPA from the GitHub Actions artifact / release of this repo
   build left stale action ports, the next launch also clears them before arming
   the thread guard.  The thread's persistent NO_PTRAUTH machine flag stays set
   so the action slot remains replaceable in the same boot and resets on reboot.
+
+## v1.5 hardening (hide-session reboot)
+
+- Guard arming (`task_exc_guard` + thread `mach_exc_info`/`code`) is no longer
+  written before the TRO helper is prepared.  The worker TRO script now arms
+  those fields itself inside the Trigger step — after the helper has returned
+  and the live exception port is installed — and only then issues `AST_GUARD`.
+  This removes the multi-second window where SpringBoard's main thread had an
+  armed guard policy with no live exception port (a real guard violation there
+  could wedge/kill SpringBoard, freezing or restarting the device during 收走).
+- TRO owner store returns to the max carrier plus an explicit 1.2 s H18
+  settle window (no transient zero on the dummy mutex).
+- Worker TRO steps and the controller helper setup steps now log to
+  `Documents/worker.log` and `Documents/Demo.log`.
 
 ## Credits / license
 

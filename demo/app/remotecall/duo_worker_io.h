@@ -34,6 +34,11 @@ typedef struct {
     uint32_t behavior;
     uint32_t flavor;
     RCDuoTROPostWakePlan postWake;
+    /* Pre-trigger guard arming executed only after the TRO helper has
+     * installed the live exception port: [0]=task guard word (exact),
+     * [1]=thread mach_exc_info (max), [2]=thread mach_exc_code (max). */
+    uint64_t armAddress[3];
+    uint64_t armValue[3];
 } RCDuoTROPlan;
 
 typedef struct {
