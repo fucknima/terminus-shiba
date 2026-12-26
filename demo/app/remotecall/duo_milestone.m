@@ -9543,6 +9543,7 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
 
     const KRWDuoRemoteCallOffsets *o = &kKRWDuoRemoteCallOffsetsCurrent;
     NSError *operationError = nil;
+    NSError *replySessionError = nil;
     mach_port_t selfThreadMach = MACH_PORT_NULL;
     mach_port_t dummyThreadMach = MACH_PORT_NULL;
     mach_port_t exceptionPort = MACH_PORT_NULL;
@@ -10008,7 +10009,6 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
      * restore all write thread_options through krw_kwrite64_observed, which
      * removes the 1.2 s H18 control settle and the unload visibility wait
      * from each write. */
-    NSError *replySessionError = nil;
     replyReadSessionOpen = RCReadSessionBegin(&replySessionError,
                                               @"reply-bulk");
     if (replyReadSessionOpen) {
@@ -10189,7 +10189,6 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
 
 cleanup:
     if (replyReadSessionOpen) {
-        NSError *replySessionError = nil;
         if (RCReadSessionEnd(&replySessionError,
                              @"reply-bulk cleanup")) {
             replyReadSessionOpen = NO;
