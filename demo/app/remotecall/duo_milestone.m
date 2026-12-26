@@ -828,69 +828,6 @@ static pid_t RCSBSProcessIDForDisplayIdentifier(const char *identifier) {
     return pid;
 }
 
-static pid_t RCXPCServicePID(const char *serviceName) {
-    if (!serviceName || !*serviceName) return -1;
-    typedef void *(*RCSXPCCreateFn)(const char *, dispatch_queue_t,
-                                    unsigned long);
-    typedef void (*RCSXPCSetHandlerFn)(void *, dispatch_queue_t,
-                                       void (^)(void *));
-    typedef void (*RCSXPCResumeFn)(void *);
-    typedef pid_t (*RCSXPCGetPidFn)(void *);
-    typedef void (*RCSXPCCancelFn)(void *);
-    typedef void (*RCSXPCReleaseFn)(void *);
-    static void *handle;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        handle = dlopen("/usr/lib/libxpc.dylib", RTLD_NOW);
-        if (!handle)
-            handle = dlopen("/usr/lib/system/libxpc.dylib", RTLD_NOW);
-    });
-    void *source = handle ?: RTLD_DEFAULT;
-    RCSXPCCreateFn create = (RCSXPCCreateFn)dlsym(
-        source, "xpc_connection_create_mach_service");
-    if (!create)
-        create = (RCSXPCCreateFn)dlsym(RTLD_DEFAULT,
-                                       "xpc_connection_create_mach_service");
-    RCSXPCSetHandlerFn setHandler = (RCSXPCSetHandlerFn)dlsym(
-        source, "xpc_connection_set_event_handler");
-    if (!setHandler)
-        setHandler = (RCSXPCSetHandlerFn)dlsym(
-            RTLD_DEFAULT, "xpc_connection_set_event_handler");
-    RCSXPCResumeFn resume =
-        (RCSXPCResumeFn)dlsym(source, "xpc_connection_resume");
-    if (!resume)
-        resume = (RCSXPCResumeFn)dlsym(RTLD_DEFAULT,
-                                       "xpc_connection_resume");
-    RCSXPCGetPidFn getPid =
-        (RCSXPCGetPidFn)dlsym(source, "xpc_connection_get_pid");
-    if (!getPid)
-        getPid = (RCSXPCGetPidFn)dlsym(RTLD_DEFAULT,
-                                       "xpc_connection_get_pid");
-    RCSXPCCancelFn cancel =
-        (RCSXPCCancelFn)dlsym(source, "xpc_connection_cancel");
-    if (!cancel)
-        cancel = (RCSXPCCancelFn)dlsym(RTLD_DEFAULT,
-                                       "xpc_connection_cancel");
-    RCSXPCReleaseFn release =
-        (RCSXPCReleaseFn)dlsym(source, "xpc_release");
-    if (!create || !setHandler || !resume || !getPid) return -1;
-    void *connection = create(serviceName, NULL, 0);
-    if (!connection) return -1;
-    setHandler(connection,
-               dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0),
-               ^(void *event) { (void)event; });
-    resume(connection);
-    pid_t pid = -1;
-    for (int attempt = 0; attempt < 20; ++attempt) {
-        pid = getPid(connection);
-        if (pid > 1) break;
-        usleep(5000);
-    }
-    if (cancel) cancel(connection);
-    if (release) release(connection);
-    return pid > 1 ? pid : -1;
-}
-
 static pid_t RCProcListSpringBoardPID(void) {
     typedef int (*RCProcListPidsFn)(uint32_t, uint32_t, void *, int);
     typedef int (*RCProcNameFn)(int, char *, int);
@@ -935,29 +872,17 @@ static int RCCollectSpringBoardPIDCandidates(pid_t *candidates, int capacity,
     if (!candidates || capacity <= 0) return 0;
     pid_t sysctlPID = RCSysctlSpringBoardPID();
     pid_t parentPID = getppid();
+    RCLog(logger, @"RC DUO PIDLOOKUP sysctl=%d ppid=%d", sysctlPID,
+          parentPID);
+    /* SpringBoardServices MIG lookup: a proper client call, not XPC. */
     pid_t sbsPID = RCSBSProcessIDForDisplayIdentifier(
         "com.apple.springboard");
     if (sbsPID <= 1) {
         sbsPID = RCSBSProcessIDForDisplayIdentifier("com.apple.SpringBoard");
     }
-    pid_t xpcPID = -1;
-    const char *xpcNames[] = {
-        "com.apple.SpringBoard",
-        "com.apple.springboard.services",
-        "com.apple.springboard",
-    };
-    for (size_t index = 0;
-         index < sizeof(xpcNames) / sizeof(xpcNames[0]); ++index) {
-        pid_t candidate = RCXPCServicePID(xpcNames[index]);
-        if (candidate > 1) {
-            xpcPID = candidate;
-            break;
-        }
-    }
+    RCLog(logger, @"RC DUO PIDLOOKUP sbs=%d", sbsPID);
     pid_t listPID = RCProcListSpringBoardPID();
-    RCLog(logger,
-          @"RC DUO PIDLOOKUP sysctl=%d ppid=%d sbs=%d xpc=%d listpids=%d",
-          sysctlPID, parentPID, sbsPID, xpcPID, listPID);
+    RCLog(logger, @"RC DUO PIDLOOKUP listpids=%d", listPID);
     int count = 0;
 #define RC_ADD_PID_CANDIDATE(value) do { \
         pid_t _candidate = (value); \
@@ -970,7 +895,6 @@ static int RCCollectSpringBoardPIDCandidates(pid_t *candidates, int capacity,
         } \
     } while (0)
     RC_ADD_PID_CANDIDATE(sbsPID);
-    RC_ADD_PID_CANDIDATE(xpcPID);
     RC_ADD_PID_CANDIDATE(sysctlPID);
     RC_ADD_PID_CANDIDATE(listPID);
     RC_ADD_PID_CANDIDATE(parentPID);
@@ -9589,6 +9513,15 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
         springBoardPID = gRCDuoLastSpringBoardPID;
         discoverySource = "cached";
     }
+    /* Collect local PID candidates before opening the bulk read session so a
+     * misbehaving userland probe can never leave the kernel host-statistics
+     * cache frozen if the app is killed. */
+    pid_t localPIDCandidates[6] = {0};
+    int localPIDCandidateCount = 0;
+    if (!explicitTargetPID && springBoardPID <= 1) {
+        localPIDCandidateCount = RCCollectSpringBoardPIDCandidates(
+            localPIDCandidates, 6, logger);
+    }
     if (!RCReadSessionBegin(&operationError,
                             @"remote-call discovery")) goto cleanup;
     readSessionOpen = YES;
@@ -9620,13 +9553,14 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
         }
     }
     if (!targetResolved && !explicitTargetPID) {
-        pid_t candidates[6] = {0};
-        int candidateCount = RCCollectSpringBoardPIDCandidates(
-            candidates, 6, logger);
+        if (localPIDCandidateCount == 0) {
+            localPIDCandidateCount = RCCollectSpringBoardPIDCandidates(
+                localPIDCandidates, 6, logger);
+        }
         for (int candidateIndex = 0;
-             candidateIndex < candidateCount && !targetResolved;
+             candidateIndex < localPIDCandidateCount && !targetResolved;
              ++candidateIndex) {
-            pid_t candidatePID = candidates[candidateIndex];
+            pid_t candidatePID = localPIDCandidates[candidateIndex];
             uint64_t candidateProc = 0;
             NSError *candidateError = nil;
             char candidateName[17] = {0};

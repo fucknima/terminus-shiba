@@ -28,13 +28,14 @@ supported Terminus targets are unchanged.
   leaving the overlay behind).
 - **v1.2/v1.3 speed-ups** (same target, no behaviour change to the overlay):
   - SpringBoard PID lookup: `kern.proc.all` sysctl is denied by the iOS sandbox, so
-    the app now probes `SBSProcessIDForDisplayIdentifier` (SpringBoardServices),
-    XPC service connections (`xpc_connection_get_pid` for `com.apple.SpringBoard` /
-    `com.apple.springboard.services`), `proc_listpids`+`proc_name` and `getppid()`
-    as candidates, validating each candidate's kernel `p_comm` before use and
-    logging `RC DUO PIDLOOKUP ...`.  The discovered PID is cached for the stop
-    session.  Only if none names SpringBoard does the kernel `allproc` walk run
-    (with the 3-byte `p_comm` prefilter).
+    the app probes `SBSProcessIDForDisplayIdentifier` (SpringBoardServices MIG
+    client call), `proc_listpids`+`proc_name` and `getppid()` as candidates,
+    validating each candidate's kernel `p_comm` before use and logging
+    `RC DUO PIDLOOKUP ...` after each step.  (An XPC service probe was removed
+    after it crashed SpringBoard by sending XPC traffic to its MIG service.)
+    The discovered PID is cached for the stop session.  Only if none names
+    SpringBoard does the kernel `allproc` walk run (with the 3-byte `p_comm`
+    prefilter).
   - The reply-phase bulk read session now opens right after the first trap and
     stays open through the getpid preflight, every overlay/hide RemoteCall, guard
     restore and state restore, so all `thread_options` clears run through
