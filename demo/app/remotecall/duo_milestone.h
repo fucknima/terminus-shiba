@@ -151,8 +151,20 @@ FOUNDATION_EXPORT BOOL krw_duo_remotecall_getpid(
     krw_log_block_t _Nullable logger,
     NSError **error);
 
+/// Progress stages emitted by krw_duo_remote_call(); mapped to the numbered
+/// UI steps in demo_run.m / content_view.swift.
+typedef NS_ENUM(NSInteger, RCDuoProgressStage) {
+    RCDuoProgressFindProcess = 0,
+    RCDuoProgressTakeOver = 1,
+    RCDuoProgressRemoteTest = 2,
+    RCDuoProgressOverlayWindow = 3,
+    RCDuoProgressOverlayImage = 4,
+    RCDuoProgressOverlayAnimation = 5,
+    RCDuoProgressRestore = 6,
+};
+
 /// Runs ForceQuit's three-phase SpringBoard overlay through the exact Duo
-/// target-key PAC session. Progress values 0...3 match rc_run().
+/// target-key PAC session. Progress values follow RCDuoProgressStage.
 FOUNDATION_EXPORT BOOL krw_duo_remote_call(
     void (^ _Nullable progress)(NSInteger stage),
     krw_log_block_t _Nullable logger,
@@ -160,7 +172,7 @@ FOUNDATION_EXPORT BOOL krw_duo_remote_call(
 
 /// Takes down the overlay window installed by krw_duo_remote_call(), through
 /// the same exact-target RemoteCall session. Call it while the app is still
-/// alive; the overlay also arms a one-shot hide timer as a safety net.
+/// alive; the overlay only hides on this explicit call (no auto-hide timer).
 FOUNDATION_EXPORT BOOL krw_duo_remote_hide_overlay(
     krw_log_block_t _Nullable logger,
     NSError **error);

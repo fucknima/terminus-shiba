@@ -1,16 +1,21 @@
 #import <Foundation/Foundation.h>
 
-// UI phases reported to SwiftUI. Keep in sync with content_view.swift.
+// UI steps reported to SwiftUI.  The numeric value is the step number shown in
+// the live list (1...9); Done/Failed are terminal states.  Keep in sync with
+// content_view.swift and RCDuoProgressStage in duo_milestone.h.
 typedef NS_ENUM(NSInteger, DemoPhase) {
     DemoPhaseIdle = 0,
-    DemoPhaseKASLR = 1,
-    DemoPhaseExploit = 2,
-    DemoPhaseFind = 3,
-    DemoPhaseRemoteCall = 4,   // remotecall'ing... (1/3)
-    DemoPhaseDone = 5,
-    DemoPhaseFailed = 6,
-    DemoPhaseRemoteCall2 = 7,  // remotecall'ing... (2/3)
-    DemoPhaseRemoteCall3 = 8,  // remotecall'ing... (3/3)
+    DemoPhaseKASLR = 1,        // 1. 解析内核滑动 (KASLR)
+    DemoPhaseKRW = 2,          // 2. 初始化内核读写
+    DemoPhaseFind = 3,         // 3. 查找 SpringBoard 进程
+    DemoPhaseTakeOver = 4,     // 4. 接管 SpringBoard 线程
+    DemoPhaseRemoteTest = 5,   // 5. 远程调用测试
+    DemoPhaseWindow = 6,       // 6. 搭建柴犬窗口
+    DemoPhaseImage = 7,        // 7. 放置柴犬图片
+    DemoPhaseAnimation = 8,    // 8. 启动弹跳动画
+    DemoPhaseRestore = 9,      // 9. 恢复现场并完成
+    DemoPhaseDone = 10,
+    DemoPhaseFailed = 11,
 };
 
 /// Runs KASLR + the kernel exploit (via the KRW engine) and then the RemoteCall

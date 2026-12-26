@@ -36,9 +36,12 @@ static void ReportRemoteCallStage(void (^report)(DemoPhase), NSInteger stage)
 {
     switch (stage) {
         case 0: report(DemoPhaseFind); break;
-        case 1: report(DemoPhaseRemoteCall); break;
-        case 2: report(DemoPhaseRemoteCall2); break;
-        case 3: report(DemoPhaseRemoteCall3); break;
+        case 1: report(DemoPhaseTakeOver); break;
+        case 2: report(DemoPhaseRemoteTest); break;
+        case 3: report(DemoPhaseWindow); break;
+        case 4: report(DemoPhaseImage); break;
+        case 5: report(DemoPhaseAnimation); break;
+        case 6: report(DemoPhaseRestore); break;
         default: break;
     }
 }
@@ -179,7 +182,7 @@ void RemoteCallRun(void (^phase)(DemoPhase))
             DemoLog(line);
             if ([line containsString:@"KASLR RESOLVED"] ||
                 [line containsString:@"KASLR CACHE HIT"]) {
-                report(DemoPhaseExploit);
+                report(DemoPhaseKRW);
             }
         });
         if (status != KRWStatusOK) {
@@ -193,6 +196,7 @@ void RemoteCallRun(void (^phase)(DemoPhase))
         DemoLog([NSString stringWithFormat:@"krw ready slide=%#llx base=%#llx",
             info.kernelSlide, info.kernelBase]);
 
+        report(DemoPhaseFind);
         BOOL x1RemoteCall = target == RCDemoTargetDuo24A94425 ||
             target == RCDemoTargetX1Phone24A446;
         BOOL passed = x1RemoteCall ? RunDuo(report) :

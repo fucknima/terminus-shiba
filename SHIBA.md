@@ -26,6 +26,20 @@ supported Terminus targets are unchanged.
   "柴犬已收走 ✅" and the user exits the app manually.
 - `ContentView` no longer suspends and exits by itself after `done` (upstream does that,
   leaving the overlay behind).
+- **v1.2 speed-ups** (same target, no behaviour change to the overlay):
+  - `RCRunDuoRemoteCall` first resolves SpringBoard's PID from the local
+    `kern.proc.all` sysctl process list (the same source the legacy path uses) and
+    only falls back to the kernel `allproc` name walk when that fails.  The fallback
+    walk screens each process by the first 3 bytes of `p_comm` (one 16-byte bulk
+    window) and reads `p_pid` only on a name match.
+  - A bulk read session stays open across `RCDuoRunOverlay`, so each remote call's
+    `thread_options` clear runs through `krw_kwrite64_observed` (HostStatistics
+    observed store, immediate unload acknowledgement) instead of the composed exact
+    route with its fixed 1.2 s H18 control settle and 1.5 s unload visibility wait.
+  - Removed the `CAMediaTimingFunction` linear timing remote calls.
+  - The app UI now shows a live numbered step list (1–9) after tapping
+    **放柴犬出去**: KASLR → KRW init → find SpringBoard → take over thread → remote
+    call test → build window → place image → start animation → restore & finish.
 
 Everything else is upstream Terminus. Overlay logic lives in
 `demo/app/remotecall/duo_milestone.m` (`RCDuoRunOverlay` / `RCDuoRunHideOverlay`) and the
@@ -44,7 +58,8 @@ xcodebuild -project demo/Demo.xcodeproj -target Demo -configuration Release \
 
 or grab the unsigned IPA from the GitHub Actions artifact / release of this repo.
 
-1. Open the app, tap **放柴犬出去**.
+1. Open the app, tap **放柴犬出去**.  The numbered step list shows the current
+   stage in real time and ticks each step off as it completes.
 2. When the state reaches `done`, a Shiba head starts bouncing on SpringBoard.
 3. Tap **收走柴犬** to hide the window (setHidden:YES). When the app shows
    "柴犬已收走 ✅" you can leave the app manually (Home / app switcher).
