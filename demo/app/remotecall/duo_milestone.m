@@ -9218,7 +9218,7 @@ static BOOL RCDuoSetViewStruct(
     return RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
         exceptionPort, pending, pendingActive, objcMsgSend, object,
         "setValue:forKey:", 2, value, keyString, 0, 0, NULL, logger,
-        error, label);
+        error);
 }
 
 static BOOL RCDuoRunOverlay(
