@@ -9257,14 +9257,13 @@ static BOOL RCDuoRunOverlay(
     uint64_t imageClass = RCDuoClass(signer, "UIImage");
     uint64_t imageViewClass = RCDuoClass(signer, "UIImageView");
     uint64_t buttonClass = RCDuoClass(signer, "UIButton");
-    uint64_t colorClass = RCDuoClass(signer, "UIColor");
     uint64_t stringClass = RCDuoClass(signer, "NSString");
     uint64_t numberClass = RCDuoClass(signer, "NSNumber");
     uint64_t mutableArrayClass = RCDuoClass(signer, "NSMutableArray");
     uint64_t valueClass = RCDuoClass(signer, "NSValue");
     uint64_t animationClass = RCDuoClass(signer, "CABasicAnimation");
     if (!appClass || !windowClass || !imageClass || !imageViewClass ||
-        !buttonClass || !colorClass || !stringClass || !numberClass ||
+        !buttonClass || !stringClass || !numberClass ||
         !mutableArrayClass || !valueClass || !animationClass) {
         if (error) *error = RCError(165,
             @"desktop-pet UIKit class resolution failed");
@@ -9410,16 +9409,6 @@ static BOOL RCDuoRunOverlay(
             &windowRect, sizeof(windowRect), logger, error,
             @"pet-window-frame")) return NO;
 
-    uint64_t clearColor = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, colorClass,
-            "clearColor", 0, 0, 0, 0, 0, &clearColor, logger, error) ||
-        !clearColor ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, window,
-            "setBackgroundColor:", 1, clearColor, 0, 0, 0, NULL, logger,
-            error)) return NO;
-
     if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive,
             RCDuoOverlayPhasePauseSeconds, difftimeFn, runLoopFn,
@@ -9515,10 +9504,6 @@ static BOOL RCDuoRunOverlay(
             &buttonRect, sizeof(buttonRect), logger, error,
             @"pet-button-frame")) return NO;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, button,
-            "setBackgroundColor:", 1, clearColor, 0, 0, 0, NULL, logger,
-            error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, button,
             "setUserInteractionEnabled:", 1, 1, 0, 0, 0, NULL, logger,
             error)) return NO;
