@@ -228,6 +228,14 @@ static uint64_t gRCDuoOverlayWindow;
 static pid_t gRCDuoLastSpringBoardPID = -1;
 /* Set only while krw_duo_remote_hide_overlay() runs its session. */
 static BOOL gRCDuoCleanupRequested;
+/* App-supplied screen size (points) for positioning the pet window. */
+static double gRCDuoOverlayScreenWidth = 402.0;
+static double gRCDuoOverlayScreenHeight = 874.0;
+
+void krw_duo_set_overlay_screen_size(double width, double height) {
+    if (width > 100.0 && width < 4000.0) gRCDuoOverlayScreenWidth = width;
+    if (height > 100.0 && height < 4000.0) gRCDuoOverlayScreenHeight = height;
+}
 enum { RCDuoRetainedExceptionPortCapacity = 2 };
 static mach_port_t
     gRCDuoRetainedExceptionPorts[RCDuoRetainedExceptionPortCapacity];
@@ -8847,7 +8855,7 @@ cleanup:
 
 enum {
     RCDuoOverlaySpillBytes = 80,
-    RCDuoOverlayTableMax = 0x140,
+    RCDuoOverlayTableMax = 0x800,
     RCDuoOverlayPhasePauseSeconds = 12,
 };
 
@@ -9148,6 +9156,71 @@ static BOOL RCClearInstalledExceptionActions(uint64_t targetThread,
     return failed == 0;
 }
 
+typedef struct {
+    double x;
+    double y;
+    double width;
+    double height;
+} RCDuoRect;
+
+static BOOL RCDuoRemoteWriteBytes(
+    RCDuoPACSigner *signer, uint64_t targetThread,
+    uint64_t targetOriginalOptions, mach_port_t exceptionPort,
+    RCDuoExceptionMessage *pending, BOOL *pendingActive,
+    uint64_t setjmpFn, uint64_t destination,
+    const void *bytes, size_t length,
+    krw_log_block_t logger, NSError **error, NSString *label) {
+    const size_t chunk = (size_t)RCDuoOverlaySpillBytes;
+    size_t spills = (length + chunk - 1) / chunk;
+    for (size_t spill = 0; spill < spills; ++spill) {
+        uint64_t data[10] = {0};
+        size_t amount = length - spill * chunk;
+        if (amount > chunk) amount = chunk;
+        memcpy(data, (const uint8_t *)bytes + spill * chunk, amount);
+        uint64_t arguments[8] = {0};
+        arguments[0] = destination + spill * chunk;
+        if (!RCDuoRemoteDispatch(signer, targetThread,
+                targetOriginalOptions, exceptionPort, pending,
+                pendingActive, setjmpFn, arguments, 1, data, 10, NULL,
+                logger, error,
+                [label stringByAppendingString:@"-bytes"])) {
+            return NO;
+        }
+    }
+    return YES;
+}
+
+static BOOL RCDuoSetViewStruct(
+    RCDuoPACSigner *signer, uint64_t targetThread,
+    uint64_t targetOriginalOptions, mach_port_t exceptionPort,
+    RCDuoExceptionMessage *pending, BOOL *pendingActive,
+    uint64_t objcMsgSend, uint64_t setjmpFn, uint64_t valueClass,
+    uint64_t scratch, uint64_t typeCString, uint64_t keyString,
+    uint64_t object, const void *bytes, size_t length,
+    krw_log_block_t logger, NSError **error, NSString *label) {
+    if (!RCDuoRemoteWriteBytes(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, setjmpFn, scratch,
+            bytes, length, logger, error, label)) {
+        return NO;
+    }
+    uint64_t value = 0;
+    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, valueClass,
+            "valueWithBytes:objCType:", 2, scratch, typeCString, 0, 0,
+            &value, logger, error)) {
+        return NO;
+    }
+    if (!value) {
+        if (error) *error = RCError(172,
+            [label stringByAppendingString:@" NSValue creation failed"]);
+        return NO;
+    }
+    return RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+        exceptionPort, pending, pendingActive, objcMsgSend, object,
+        "setValue:forKey:", 2, value, keyString, 0, 0, NULL, logger,
+        error, label);
+}
+
 static BOOL RCDuoRunOverlay(
     RCDuoPACSigner *signer, uint64_t targetThread,
     uint64_t targetOriginalOptions, mach_port_t exceptionPort,
@@ -9183,73 +9256,107 @@ static BOOL RCDuoRunOverlay(
     uint64_t windowClass = RCDuoClass(signer, "UIWindow");
     uint64_t imageClass = RCDuoClass(signer, "UIImage");
     uint64_t imageViewClass = RCDuoClass(signer, "UIImageView");
-    uint64_t configurationClass = RCDuoClass(
-        signer, "UIImageSymbolConfiguration");
+    uint64_t buttonClass = RCDuoClass(signer, "UIButton");
+    uint64_t colorClass = RCDuoClass(signer, "UIColor");
     uint64_t stringClass = RCDuoClass(signer, "NSString");
     uint64_t numberClass = RCDuoClass(signer, "NSNumber");
+    uint64_t mutableArrayClass = RCDuoClass(signer, "NSMutableArray");
+    uint64_t valueClass = RCDuoClass(signer, "NSValue");
     uint64_t animationClass = RCDuoClass(signer, "CABasicAnimation");
     if (!appClass || !windowClass || !imageClass || !imageViewClass ||
-        !stringClass || !numberClass || !animationClass) {
-        if (error) *error = RCError(165, @"UIKit class resolution failed");
+        !buttonClass || !colorClass || !stringClass || !numberClass ||
+        !mutableArrayClass || !valueClass || !animationClass) {
+        if (error) *error = RCError(165,
+            @"desktop-pet UIKit class resolution failed");
         return NO;
     }
 
-    NSString *imagePath = [NSBundle.mainBundle
+    NSString *idlePath = [NSBundle.mainBundle
         pathForResource:@"revealer_squircle" ofType:@"png"];
-    if (!imagePath.length) {
+    if (!idlePath.length) {
         if (error) *error = RCError(166, @"overlay image is missing");
         return NO;
     }
+    NSString *tap1Path = [NSBundle.mainBundle
+        pathForResource:@"shiba_tap_1" ofType:@"png"];
+    NSString *tap2Path = [NSBundle.mainBundle
+        pathForResource:@"shiba_tap_2" ofType:@"png"];
+    NSString *tap3Path = [NSBundle.mainBundle
+        pathForResource:@"shiba_tap_3" ofType:@"png"];
 
     char table[RCDuoOverlayTableMax] = {0};
     size_t length = 0;
-    const char *path = imagePath.fileSystemRepresentation;
-    size_t pathLength = strlen(path) + 1;
-    if (pathLength >= sizeof(table)) return NO;
-    memcpy(table, path, pathLength);
-    length = pathLength;
-#define RC_DUO_APPEND_TEXT(variable, text) \
-    size_t variable = length; \
+#define RC_DUO_PET_TEXT(variable, text) do { \
+    variable = length; \
+    if (length + sizeof(text) > sizeof(table)) return NO; \
     memcpy(table + length, text, sizeof(text)); \
-    length += sizeof(text)
-    RC_DUO_APPEND_TEXT(offsetKeyX, "position.x");
-    RC_DUO_APPEND_TEXT(offsetKeyY, "position.y");
-    RC_DUO_APPEND_TEXT(offsetKeyBX, "x");
-    RC_DUO_APPEND_TEXT(offsetKeyBY, "y");
-    RC_DUO_APPEND_TEXT(offsetDurationX, "2.4");
-    RC_DUO_APPEND_TEXT(offsetDurationY, "3.2");
-    RC_DUO_APPEND_TEXT(offsetStar, "star.fill");
-#undef RC_DUO_APPEND_TEXT
+    length += sizeof(text); \
+} while (0)
+    size_t idleOffset = length;
+    const char *idleRep = idlePath.fileSystemRepresentation;
+    size_t idleLen = strlen(idleRep) + 1;
+    if (length + idleLen > sizeof(table)) return NO;
+    memcpy(table + length, idleRep, idleLen);
+    length += idleLen;
+    size_t tapOffsets[3] = {idleOffset, idleOffset, idleOffset};
+    NSString *tapPaths[3] = {tap1Path, tap2Path, tap3Path};
+    for (unsigned index = 0; index < 3; ++index) {
+        if (!tapPaths[index].length) continue;
+        const char *pathRep = tapPaths[index].fileSystemRepresentation;
+        size_t pathLen = strlen(pathRep) + 1;
+        if (length + pathLen > sizeof(table)) return NO;
+        tapOffsets[index] = length;
+        memcpy(table + length, pathRep, pathLen);
+        length += pathLen;
+    }
+    size_t offsetFrame = 0, offsetCGRect = 0, offsetKeyY = 0;
+    size_t offsetKeyBob = 0, offsetTapDuration = 0, offsetBobDuration = 0;
+    RC_DUO_PET_TEXT(offsetFrame, "frame");
+    RC_DUO_PET_TEXT(offsetCGRect, "{CGRect={CGPoint=dd}{CGSize=dd}}");
+    RC_DUO_PET_TEXT(offsetKeyY, "position.y");
+    RC_DUO_PET_TEXT(offsetKeyBob, "bob");
+    RC_DUO_PET_TEXT(offsetTapDuration, "0.78");
+    RC_DUO_PET_TEXT(offsetBobDuration, "1.5");
+#undef RC_DUO_PET_TEXT
     if (length > sizeof(table)) return NO;
 
     uint64_t result = 0;
     uint64_t arguments[8] = {0};
     if (progress) progress(3);
-    arguments[0] = 0x400;
+    arguments[0] = RCDuoOverlayTableMax;
     if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, mallocFn, arguments, 1,
-            NULL, 0, &result, logger, error, @"malloc")) return NO;
+            NULL, 0, &result, logger, error, @"pet-malloc")) return NO;
     uint64_t buffer = result;
-    if (!buffer) return NO;
+    if (!buffer) {
+        if (error) *error = RCError(166, @"pet heap buffer allocation failed");
+        return NO;
+    }
     arguments[0] = buffer;
     arguments[1] = 0;
-    arguments[2] = 0x400;
+    arguments[2] = RCDuoOverlayTableMax;
     if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, memsetFn, arguments, 3,
-            NULL, 0, NULL, logger, error, @"memset")) return NO;
-    NSUInteger spills = (length + RCDuoOverlaySpillBytes - 1) /
-        RCDuoOverlaySpillBytes;
-    for (NSUInteger spill = 0; spill < spills; ++spill) {
-        uint64_t data[10] = {0};
-        size_t amount = length - spill * RCDuoOverlaySpillBytes;
-        if (amount > RCDuoOverlaySpillBytes)
-            amount = RCDuoOverlaySpillBytes;
-        memcpy(data, table + spill * RCDuoOverlaySpillBytes, amount);
-        arguments[0] = buffer + spill * RCDuoOverlaySpillBytes;
-        if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, setjmpFn, arguments, 1,
-                data, 10, NULL, logger, error, @"setjmp-spill")) return NO;
+            NULL, 0, NULL, logger, error, @"pet-memset")) return NO;
+    if (!RCDuoRemoteWriteBytes(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, setjmpFn, buffer,
+            table, length, logger, error, @"pet-table")) return NO;
+
+    arguments[0] = 0x100;
+    if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, mallocFn, arguments, 1,
+            NULL, 0, &result, logger, error, @"pet-scratch-malloc")) return NO;
+    uint64_t scratch = result;
+    if (!scratch) {
+        if (error) *error = RCError(166, @"pet scratch allocation failed");
+        return NO;
     }
+    arguments[0] = scratch;
+    arguments[1] = 0;
+    arguments[2] = 0x100;
+    if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, memsetFn, arguments, 3,
+            NULL, 0, NULL, logger, error, @"pet-scratch-memset")) return NO;
 
     uint64_t app = 0, windows = 0, host = 0, scene = 0, window = 0;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
@@ -9271,17 +9378,46 @@ static BOOL RCDuoRunOverlay(
             exceptionPort, pending, pendingActive, objcMsgSend, window,
             "initWithWindowScene:", 1, scene, 0, 0, 0, &window, logger,
             error) || !window) return NO;
+
     arguments[0] = 1000000;
     arguments[1] = 0;
     if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, difftimeFn, arguments, 2,
-            NULL, 0, NULL, logger, error, @"window-level") ||
+            NULL, 0, NULL, logger, error, @"pet-window-level") ||
         !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, window,
             "setWindowLevel:", 0, 0, 0, 0, 0, NULL, logger, error) ||
         !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, window,
-            "setUserInteractionEnabled:", 1, 0, 0, 0, 0, NULL, logger,
+            "setUserInteractionEnabled:", 1, 1, 0, 0, 0, NULL, logger,
+            error)) return NO;
+
+    uint64_t keyFrame = 0;
+    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, stringClass,
+            "stringWithUTF8String:", 1, buffer + offsetFrame, 0, 0, 0,
+            &keyFrame, logger, error) || !keyFrame) return NO;
+    RCDuoRect windowRect;
+    windowRect.width = 160.0;
+    windowRect.height = 180.0;
+    windowRect.x = gRCDuoOverlayScreenWidth - windowRect.width - 8.0;
+    if (windowRect.x < 8.0) windowRect.x = 8.0;
+    windowRect.y = gRCDuoOverlayScreenHeight - windowRect.height - 70.0;
+    if (windowRect.y < 60.0) windowRect.y = 60.0;
+    if (!RCDuoSetViewStruct(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, setjmpFn,
+            valueClass, scratch, buffer + offsetCGRect, keyFrame, window,
+            &windowRect, sizeof(windowRect), logger, error,
+            @"pet-window-frame")) return NO;
+
+    uint64_t clearColor = 0;
+    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, colorClass,
+            "clearColor", 0, 0, 0, 0, 0, &clearColor, logger, error) ||
+        !clearColor ||
+        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, window,
+            "setBackgroundColor:", 1, clearColor, 0, 0, 0, NULL, logger,
             error)) return NO;
 
     if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
@@ -9290,60 +9426,36 @@ static BOOL RCDuoRunOverlay(
             runLoopMode, logger, error, @"phase-1")) return NO;
     if (progress) progress(4);
 
-    uint64_t pathString = 0, image = 0;
+    uint64_t pathString = 0, idleImage = 0;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, stringClass,
-            "stringWithUTF8String:", 1, buffer, 0, 0, 0, &pathString,
-            logger, error)) return NO;
-    if (pathString && !RCDuoRemoteMessage(
-            signer, targetThread, targetOriginalOptions, exceptionPort,
-            pending, pendingActive, objcMsgSend, imageClass,
-            "imageWithContentsOfFile:", 1, pathString, 0, 0, 0, &image,
-            logger, error)) return NO;
-    if (!image) {
-        uint64_t star = 0, configuration = 0;
-        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            "stringWithUTF8String:", 1, buffer + idleOffset, 0, 0, 0,
+            &pathString, logger, error) || !pathString ||
+        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, imageClass,
+            "imageWithContentsOfFile:", 1, pathString, 0, 0, 0, &idleImage,
+            logger, error) || !idleImage) {
+        if (error && !*error) *error = RCError(166,
+            @"pet idle image load failed");
+        return NO;
+    }
+    uint64_t tapImages[3] = {idleImage, idleImage, idleImage};
+    for (unsigned index = 0; index < 3; ++index) {
+        if (tapOffsets[index] == idleOffset) continue;
+        uint64_t tapString = 0, tapImage = 0;
+        if (RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
                 exceptionPort, pending, pendingActive, objcMsgSend,
                 stringClass, "stringWithUTF8String:", 1,
-                buffer + offsetStar, 0, 0, 0, &star, logger, error)) return NO;
-        if (configurationClass) {
-            arguments[0] = 100;
-            arguments[1] = 0;
-            if (!RCDuoRemoteDispatch(signer, targetThread,
-                    targetOriginalOptions, exceptionPort, pending,
-                    pendingActive, difftimeFn, arguments, 2, NULL, 0, NULL,
-                    logger, error, @"symbol-size") ||
-                !RCDuoRemoteMessage(signer, targetThread,
-                    targetOriginalOptions, exceptionPort, pending,
-                    pendingActive, objcMsgSend, configurationClass,
-                    "configurationWithPointSize:", 0, 0, 0, 0, 0,
-                    &configuration, logger, error)) return NO;
+                buffer + tapOffsets[index], 0, 0, 0, &tapString, logger,
+                error) && tapString &&
+            RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend,
+                imageClass, "imageWithContentsOfFile:", 1, tapString, 0, 0,
+                0, &tapImage, logger, error) && tapImage) {
+            tapImages[index] = tapImage;
         }
-        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend,
-                imageClass, configuration ?
-                    "systemImageNamed:withConfiguration:" :
-                    "systemImageNamed:", configuration ? 2 : 1,
-                star, configuration, 0, 0, &image, logger, error)) return NO;
     }
-    if (!image) return NO;
-    uint64_t cgImage = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, image,
-            "CGImage", 0, 0, 0, 0, 0, &cgImage, logger, error)) return NO;
-    if (cgImage) {
-        arguments[0] = 2;
-        arguments[1] = 0;
-        if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, difftimeFn, arguments,
-                2, NULL, 0, NULL, logger, error, @"image-scale")) return NO;
-        uint64_t scaled = 0;
-        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend,
-                imageClass, "imageWithCGImage:scale:orientation:", 2,
-                cgImage, 0, 0, 0, &scaled, logger, error)) return NO;
-        if (scaled) image = scaled;
-    }
+
     uint64_t imageView = 0, layer = 0;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend,
@@ -9351,41 +9463,79 @@ static BOOL RCDuoRunOverlay(
             error) ||
         !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, imageView,
-            "initWithImage:", 1, image, 0, 0, 0, &imageView, logger,
-            error) || !imageView ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, window,
-            "addSubview:", 1, imageView, 0, 0, 0, NULL, logger, error) ||
+            "initWithImage:", 1, idleImage, 0, 0, 0, &imageView, logger,
+            error) || !imageView) return NO;
+    RCDuoRect imageRect = {0.0, 14.0, 160.0, 160.0};
+    if (!RCDuoSetViewStruct(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, setjmpFn,
+            valueClass, scratch, buffer + offsetCGRect, keyFrame, imageView,
+            &imageRect, sizeof(imageRect), logger, error,
+            @"pet-image-frame")) return NO;
+
+    uint64_t imagesArray = 0;
+    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend,
+            mutableArrayClass, "array", 0, 0, 0, 0, 0, &imagesArray, logger,
+            error) || !imagesArray) return NO;
+    for (unsigned index = 0; index < 3; ++index) {
+        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend,
+                imagesArray, "addObject:", 1, tapImages[index], 0, 0, 0,
+                NULL, logger, error)) return NO;
+    }
+    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, imageView,
+            "setAnimationImages:", 1, imagesArray, 0, 0, 0, NULL, logger,
+            error)) return NO;
+    arguments[0] = buffer + offsetTapDuration;
+    if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, atofFn, arguments, 1,
+            NULL, 0, NULL, logger, error, @"pet-tap-duration") ||
         !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, imageView,
-            "layer", 0, 0, 0, 0, 0, &layer, logger, error)) return NO;
+            "setAnimationDuration:", 0, 0, 0, 0, 0, NULL, logger, error) ||
+        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, imageView,
+            "setAnimationRepeatCount:", 1, 1, 0, 0, 0, NULL, logger,
+            error) ||
+        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, window,
+            "addSubview:", 1, imageView, 0, 0, 0, NULL, logger, error))
+        return NO;
 
-    uint64_t keyX = 0, keyY = 0, animationX = 0;
-    uint64_t number50 = 0, number325 = 0;
+    uint64_t button = 0;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, stringClass,
-            "stringWithUTF8String:", 1, buffer + offsetKeyX, 0, 0, 0,
-            &keyX, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, stringClass,
-            "stringWithUTF8String:", 1, buffer + offsetKeyY, 0, 0, 0,
-            &keyY, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend,
-            animationClass, "animationWithKeyPath:", 1, keyX, 0, 0, 0,
-            &animationX, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, numberClass,
-            "numberWithInt:", 1, 50, 0, 0, 0, &number50, logger, error))
-        return NO;
-    if (animationX && number50 && !RCDuoRemoteMessage(
-            signer, targetThread, targetOriginalOptions, exceptionPort,
-            pending, pendingActive, objcMsgSend, animationX,
-            "setFromValue:", 1, number50, 0, 0, 0, NULL, logger, error))
-        return NO;
+            exceptionPort, pending, pendingActive, objcMsgSend, buttonClass,
+            "buttonWithType:", 1, 0, 0, 0, 0, &button, logger, error) ||
+        !button) return NO;
+    RCDuoRect buttonRect = {0.0, 0.0, 160.0, 180.0};
+    if (!RCDuoSetViewStruct(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, setjmpFn,
+            valueClass, scratch, buffer + offsetCGRect, keyFrame, button,
+            &buttonRect, sizeof(buttonRect), logger, error,
+            @"pet-button-frame")) return NO;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, numberClass,
-            "numberWithInt:", 1, 325, 0, 0, 0, &number325, logger, error))
+            exceptionPort, pending, pendingActive, objcMsgSend, button,
+            "setBackgroundColor:", 1, clearColor, 0, 0, 0, NULL, logger,
+            error) ||
+        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, button,
+            "setUserInteractionEnabled:", 1, 1, 0, 0, 0, NULL, logger,
+            error)) return NO;
+    uint64_t startAnimatingSelector = RCDuoSelector(signer,
+                                                     "startAnimating");
+    if (!startAnimatingSelector) {
+        if (error) *error = RCError(173,
+            @"startAnimating selector translation failed");
+        return NO;
+    }
+    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, button,
+            "addTarget:action:forControlEvents:", 3, imageView,
+            startAnimatingSelector, 1, 0, NULL, logger, error) ||
+        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, window,
+            "addSubview:", 1, button, 0, 0, 0, NULL, logger, error))
         return NO;
 
     if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
@@ -9394,107 +9544,81 @@ static BOOL RCDuoRunOverlay(
             runLoopMode, logger, error, @"phase-2")) return NO;
     if (progress) progress(5);
 
-    if (animationX && number325 && !RCDuoRemoteMessage(
-            signer, targetThread, targetOriginalOptions, exceptionPort,
-            pending, pendingActive, objcMsgSend, animationX, "setToValue:",
-            1, number325, 0, 0, 0, NULL, logger, error)) return NO;
-    arguments[0] = buffer + offsetDurationX;
-    if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, atofFn, arguments, 1,
-            NULL, 0, NULL, logger, error, @"duration-x") ||
-        (animationX && !RCDuoRemoteMessage(signer, targetThread,
-            targetOriginalOptions, exceptionPort, pending, pendingActive,
-            objcMsgSend, animationX, "setDuration:", 0, 0, 0, 0, 0, NULL,
-            logger, error))) return NO;
-    arguments[0] = 1000000000;
-    arguments[1] = 0;
-    if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, difftimeFn, arguments, 2,
-            NULL, 0, NULL, logger, error, @"repeat-duration-x") ||
-        (animationX && !RCDuoRemoteMessage(signer, targetThread,
-            targetOriginalOptions, exceptionPort, pending, pendingActive,
-            objcMsgSend, animationX, "setRepeatDuration:", 0, 0, 0, 0, 0,
-            NULL, logger, error)) ||
-        (animationX && !RCDuoRemoteMessage(signer, targetThread,
-            targetOriginalOptions, exceptionPort, pending, pendingActive,
-            objcMsgSend, animationX, "setAutoreverses:", 1, 1, 0, 0, 0,
-            NULL, logger, error))) return NO;
-
-    /* The remaining phase performs enough exception round trips to exceed
-     * SpringBoard's watchdog window on a busy device. Service its main run
-     * loop once here while the overlay is still hidden. */
-    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, 1, difftimeFn, runLoopFn,
-            runLoopMode, logger, error, @"phase-3-checkin")) return NO;
-
-    uint64_t keyBX = 0, keyBY = 0, animationY = 0, number617 = 0;
+    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, imageView,
+            "layer", 0, 0, 0, 0, 0, &layer, logger, error) || !layer)
+        return NO;
+    uint64_t keyY = 0, animationBob = 0;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, stringClass,
-            "stringWithUTF8String:", 1, buffer + offsetKeyBX, 0, 0, 0,
-            &keyBX, logger, error) ||
+            "stringWithUTF8String:", 1, buffer + offsetKeyY, 0, 0, 0,
+            &keyY, logger, error) || !keyY ||
         !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend,
             animationClass, "animationWithKeyPath:", 1, keyY, 0, 0, 0,
-            &animationY, logger, error)) return NO;
-    if (animationY && number50 && !RCDuoRemoteMessage(
-            signer, targetThread, targetOriginalOptions, exceptionPort,
-            pending, pendingActive, objcMsgSend, animationY,
-            "setFromValue:", 1, number50, 0, 0, 0, NULL, logger, error))
-        return NO;
+            &animationBob, logger, error) || !animationBob) return NO;
+    uint64_t numberFrom = 0, numberTo = 0;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, numberClass,
-            "numberWithInt:", 1, 617, 0, 0, 0, &number617, logger, error))
+            "numberWithInt:", 1, 94, 0, 0, 0, &numberFrom, logger, error) ||
+        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, numberClass,
+            "numberWithInt:", 1, 84, 0, 0, 0, &numberTo, logger, error) ||
+        !numberFrom || !numberTo ||
+        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, animationBob,
+            "setFromValue:", 1, numberFrom, 0, 0, 0, NULL, logger, error) ||
+        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, animationBob,
+            "setToValue:", 1, numberTo, 0, 0, 0, NULL, logger, error))
         return NO;
-    if (animationY && number617 && !RCDuoRemoteMessage(
-            signer, targetThread, targetOriginalOptions, exceptionPort,
-            pending, pendingActive, objcMsgSend, animationY, "setToValue:",
-            1, number617, 0, 0, 0, NULL, logger, error)) return NO;
-    arguments[0] = buffer + offsetDurationY;
+    arguments[0] = buffer + offsetBobDuration;
     if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, atofFn, arguments, 1,
-            NULL, 0, NULL, logger, error, @"duration-y") ||
-        (animationY && !RCDuoRemoteMessage(signer, targetThread,
-            targetOriginalOptions, exceptionPort, pending, pendingActive,
-            objcMsgSend, animationY, "setDuration:", 0, 0, 0, 0, 0, NULL,
-            logger, error))) return NO;
+            NULL, 0, NULL, logger, error, @"pet-bob-duration") ||
+        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, animationBob,
+            "setDuration:", 0, 0, 0, 0, 0, NULL, logger, error)) return NO;
     arguments[0] = 1000000000;
     arguments[1] = 0;
     if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, difftimeFn, arguments, 2,
-            NULL, 0, NULL, logger, error, @"repeat-duration-y") ||
-        (animationY && !RCDuoRemoteMessage(signer, targetThread,
-            targetOriginalOptions, exceptionPort, pending, pendingActive,
-            objcMsgSend, animationY, "setRepeatDuration:", 0, 0, 0, 0, 0,
-            NULL, logger, error)) ||
-        (animationY && !RCDuoRemoteMessage(signer, targetThread,
-            targetOriginalOptions, exceptionPort, pending, pendingActive,
-            objcMsgSend, animationY, "setAutoreverses:", 1, 1, 0, 0, 0,
-            NULL, logger, error))) return NO;
+            NULL, 0, NULL, logger, error, @"pet-bob-repeat") ||
+        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, animationBob,
+            "setRepeatDuration:", 0, 0, 0, 0, 0, NULL, logger, error) ||
+        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, animationBob,
+            "setAutoreverses:", 1, 1, 0, 0, 0, NULL, logger, error))
+        return NO;
+    uint64_t keyBob = 0;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, stringClass,
-            "stringWithUTF8String:", 1, buffer + offsetKeyBY, 0, 0, 0,
-            &keyBY, logger, error)) return NO;
-    if (layer && animationX && keyBX && !RCDuoRemoteMessage(
-            signer, targetThread, targetOriginalOptions, exceptionPort,
-            pending, pendingActive, objcMsgSend, layer,
-            "addAnimation:forKey:", 2, animationX, keyBX, 0, 0, NULL,
+            "stringWithUTF8String:", 1, buffer + offsetKeyBob, 0, 0, 0,
+            &keyBob, logger, error) || !keyBob ||
+        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, layer,
+            "addAnimation:forKey:", 2, animationBob, keyBob, 0, 0, NULL,
             logger, error)) return NO;
-    if (layer && animationY && keyBY && !RCDuoRemoteMessage(
-            signer, targetThread, targetOriginalOptions, exceptionPort,
-            pending, pendingActive, objcMsgSend, layer,
-            "addAnimation:forKey:", 2, animationY, keyBY, 0, 0, NULL,
-            logger, error)) return NO;
+
+    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, 1, difftimeFn, runLoopFn,
+            runLoopMode, logger, error, @"phase-3-checkin")) return NO;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, window,
             "setHidden:", 1, 0, 0, 0, 0, NULL, logger, error)) return NO;
+    // A scene-backed UIWindow can be resized to the screen when it first
+    // becomes visible; re-assert the small interactive frame afterwards so
+    // touches outside the pet keep passing through to SpringBoard.
+    if (!RCDuoSetViewStruct(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, setjmpFn,
+            valueClass, scratch, buffer + offsetCGRect, keyFrame, window,
+            &windowRect, sizeof(windowRect), logger, error,
+            @"pet-window-frame-visible")) return NO;
     gRCDuoOverlayWindow = window;
-    /* Do not enter another nested SpringBoard run loop after unhiding the
-     * window.  Restore the captured outer main-loop state immediately; that
-     * loop performs the normal CoreAnimation commit without keeping the
-     * watchdog dependency on this app alive. */
     RCLog(logger,
-        @"RC DUO CALL overlay=PASS window=0x%016llx image_view=0x%016llx restore=outer-run-loop",
-        window, imageView);
+        @"RC DUO CALL overlay=PASS mode=interactive-pet window=0x%016llx image_view=0x%016llx button=0x%016llx frame=%.0f,%.0f size=160x180 tap=UIImageView.startAnimating restore=outer-run-loop",
+        window, imageView, button, windowRect.x, windowRect.y);
     return YES;
 }
 

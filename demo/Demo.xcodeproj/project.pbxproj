@@ -30,6 +30,9 @@
 		A10000000000000000000024 /* content_view.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000039 /* content_view.swift */; };
 		A10000000000000000000025 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003A /* Assets.xcassets */; };
 		A10000000000000000000026 /* revealer_squircle.png in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003B /* revealer_squircle.png */; };
+		A100000000000000000000F1 /* shiba_tap_1.png in Resources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F1 /* shiba_tap_1.png */; };
+		A100000000000000000000F2 /* shiba_tap_2.png in Resources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F2 /* shiba_tap_2.png */; };
+		A100000000000000000000F3 /* shiba_tap_3.png in Resources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F3 /* shiba_tap_3.png */; };
 		B10000000000000000000001 /* kernelcache.iphone19,2-24A446 in Resources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000001 /* kernelcache.iphone19,2-24A446 */; };
 		A10000000000000000000027 /* duo_milestone.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003D /* duo_milestone.m */; };
 		A10000000000000000000028 /* duo_worker_io.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003F /* duo_worker_io.m */; };
@@ -80,6 +83,9 @@
 		A20000000000000000000039 /* content_view.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = content_view.swift; sourceTree = "<group>"; };
 		A2000000000000000000003A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A2000000000000000000003B /* revealer_squircle.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = revealer_squircle.png; sourceTree = "<group>"; };
+		A200000000000000000000F1 /* shiba_tap_1.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = shiba_tap_1.png; sourceTree = "<group>"; };
+		A200000000000000000000F2 /* shiba_tap_2.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = shiba_tap_2.png; sourceTree = "<group>"; };
+		A200000000000000000000F3 /* shiba_tap_3.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = shiba_tap_3.png; sourceTree = "<group>"; };
 		B20000000000000000000001 /* kernelcache.iphone19,2-24A446 */ = {isa = PBXFileReference; lastKnownFileType = file; path = "kernelcache.iphone19,2-24A446"; sourceTree = "<group>"; };
 		A2000000000000000000003C /* duo_milestone.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = duo_milestone.h; sourceTree = "<group>"; };
 		A2000000000000000000003D /* duo_milestone.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = duo_milestone.m; sourceTree = "<group>"; };
@@ -151,6 +157,9 @@
 				A20000000000000000000036 /* remotecall.m */,
 				A2000000000000000000003A /* Assets.xcassets */,
 				A2000000000000000000003B /* revealer_squircle.png */,
+				A200000000000000000000F1 /* shiba_tap_1.png */,
+				A200000000000000000000F2 /* shiba_tap_2.png */,
+				A200000000000000000000F3 /* shiba_tap_3.png */,
 				B20000000000000000000001 /* kernelcache.iphone19,2-24A446 */,
 			);
 			path = app;
@@ -315,6 +324,9 @@
 				A1000000000000000000000D /* zero_h18_template.hwx in Resources */,
 				A10000000000000000000025 /* Assets.xcassets in Resources */,
 				A10000000000000000000026 /* revealer_squircle.png in Resources */,
+				A100000000000000000000F1 /* shiba_tap_1.png in Resources */,
+				A100000000000000000000F2 /* shiba_tap_2.png in Resources */,
+				A100000000000000000000F3 /* shiba_tap_3.png in Resources */,
 				B10000000000000000000001 /* kernelcache.iphone19,2-24A446 in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

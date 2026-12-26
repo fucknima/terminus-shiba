@@ -31,7 +31,7 @@ struct ContentView: View {
         Step(number: 5, title: "远程调用测试"),
         Step(number: 6, title: "搭建柴犬窗口"),
         Step(number: 7, title: "放置柴犬图片"),
-        Step(number: 8, title: "启动弹跳动画"),
+        Step(number: 8, title: "启动桌宠互动"),
         Step(number: 9, title: "恢复现场并完成"),
     ]
 
@@ -129,7 +129,7 @@ struct ContentView: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 24)
                 } else {
-                    Text("柴犬在屏幕上弹跳 🐕").font(.headline)
+                    Text("柴犬桌宠在屏幕上 🐕").font(.headline)
                     Button(action: stop) {
                         HStack(spacing: 8) {
                             if stopping {
@@ -151,6 +151,11 @@ struct ContentView: View {
                                 .padding(.horizontal, 24)
                         }
                     } else {
+                        Text("点点柴犬会开心地跳一下；只有柴犬本身接收点击，其他区域照常使用。")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
                         Text("不会自动收起，需要手动点上面的按钮。")
                             .font(.footnote)
                             .foregroundColor(.secondary)

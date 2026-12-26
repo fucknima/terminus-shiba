@@ -165,6 +165,10 @@ typedef NS_ENUM(NSInteger, RCDuoProgressStage) {
 
 /// Runs ForceQuit's three-phase SpringBoard overlay through the exact Duo
 /// target-key PAC session. Progress values follow RCDuoProgressStage.
+/// Supplies the current screen size in points for the desktop-pet window.
+FOUNDATION_EXPORT void krw_duo_set_overlay_screen_size(double width,
+                                                      double height);
+
 FOUNDATION_EXPORT BOOL krw_duo_remote_call(
     void (^ _Nullable progress)(NSInteger stage),
     krw_log_block_t _Nullable logger,

@@ -6,6 +6,7 @@
 #import "krw.h"
 #import "rc_compat.h"
 #import "remotecall.h"
+#import <UIKit/UIKit.h>
 #import <unistd.h>
 
 static void DemoLog(NSString *line)
@@ -48,6 +49,8 @@ static void ReportRemoteCallStage(void (^report)(DemoPhase), NSInteger stage)
 
 static BOOL RunDuo(void (^report)(DemoPhase))
 {
+    CGSize screenSize = UIScreen.mainScreen.bounds.size;
+    krw_duo_set_overlay_screen_size(screenSize.width, screenSize.height);
     RCDuoWorkerIOPrepareLocalToken();
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         RCDuoWorkerIOServer();

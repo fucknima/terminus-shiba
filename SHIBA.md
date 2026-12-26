@@ -14,6 +14,14 @@ supported Terminus targets are unchanged.
   (rendered from `shiba_head.svg`, 200×200, transparent). Same size/scale as upstream, so
   the bounce ranges and timing (x 50→325, y 50→617, 2.4 s / 3.2 s, autoreverse forever)
   are unchanged.
+- **Interactive desktop pet (v1.6)**: the overlay is now a small 160x180 pt pet window
+  anchored near the bottom-right corner instead of a full-screen bouncing image.  A
+  transparent `UIButton` over the Shiba receives touches; tapping it calls
+  `-[UIImageView startAnimating]` on three bundled frames (`shiba_tap_1..3.png`, happy
+  face -> hop -> idle) while a CoreAnimation `position.y` bob keeps it alive at rest.
+  Only the pet window's small frame accepts touches; everything outside passes through
+  to SpringBoard / the foreground app as usual.  The hide path is unchanged
+  (`setHidden:YES` on the same window).
 - **No auto-hide**: the 30-second `NSTimer` from the previous build is gone. The overlay
   stays until the user taps the app's `收走柴犬` button (v1.1 request: manual exit only).
 - **Collect**: after the demo reaches `done`, the app stays in the foreground and shows a
