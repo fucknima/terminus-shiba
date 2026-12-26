@@ -173,7 +173,10 @@ FOUNDATION_EXPORT BOOL krw_duo_remote_call(
 /// Takes down the overlay window installed by krw_duo_remote_call(), through
 /// the same exact-target RemoteCall session. Call it while the app is still
 /// alive; the overlay only hides on this explicit call (no auto-hide timer).
+/// Progress uses the same RCDuoProgressStage stages as remote_call:
+/// FindProcess, TakeOver, RemoteTest, OverlayWindow (hide), Restore.
 FOUNDATION_EXPORT BOOL krw_duo_remote_hide_overlay(
+    void (^ _Nullable progress)(NSInteger stage),
     krw_log_block_t _Nullable logger,
     NSError **error);
 

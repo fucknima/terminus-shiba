@@ -23,6 +23,7 @@ typedef NS_ENUM(NSInteger, DemoPhase) {
 /// queue and must hop to the main queue itself.
 void RemoteCallRun(void (^phase)(DemoPhase phase));
 
-/// Hides/detaches the overlay installed by RemoteCallRun (fresh RemoteCall
-/// session).  The block is called on a background queue with the result.
-void RemoteCallStop(void (^done)(BOOL ok));
+/// Hides the overlay installed by RemoteCallRun (fresh RemoteCall session).
+/// The progress block reports stop step numbers 1...5 on the background
+/// queue; the done block is called on the background queue with the result.
+void RemoteCallStop(void (^progress)(NSInteger step), void (^done)(BOOL ok));

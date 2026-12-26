@@ -75,7 +75,7 @@ static BOOL RunDuo(void (^report)(DemoPhase))
     return passed;
 }
 
-static BOOL RunDuoStop(void)
+static BOOL RunDuoStop(void (^progress)(NSInteger step))
 {
     DemoLog(@"[Stop] begin");
     RCDuoWorkerIOPrepareLocalToken();
@@ -91,9 +91,22 @@ static BOOL RunDuoStop(void)
     BOOL attached = connected && krw_duo_attach_worker_io(&io, &error);
     DemoLog([NSString stringWithFormat:@"[Stop] attached=%d error=%@",
         attached, error.localizedDescription ?: @"none"]);
-    BOOL passed = attached && krw_duo_remote_hide_overlay(^(NSString *line) {
-        DemoLog(line);
-    }, &error);
+    BOOL passed = attached && krw_duo_remote_hide_overlay(
+        ^(NSInteger stage) {
+            NSInteger step = 0;
+            switch (stage) {
+                case 0: step = 1; break;  // find SpringBoard
+                case 1: step = 2; break;  // take over SpringBoard thread
+                case 2: step = 3; break;  // remote getpid check
+                case 3: step = 4; break;  // hide the overlay window
+                case 6: step = 5; break;  // restore state and finish
+                default: break;
+            }
+            if (step > 0 && progress) progress(step);
+        },
+        ^(NSString *line) {
+            DemoLog(line);
+        }, &error);
     DemoLog([NSString stringWithFormat:@"[Stop] hide_overlay=%d error=%@",
         passed, error.localizedDescription ?: @"none"]);
 
@@ -109,8 +122,9 @@ static BOOL RunDuoStop(void)
     return passed;
 }
 
-void RemoteCallStop(void (^done)(BOOL))
+void RemoteCallStop(void (^progress)(NSInteger step), void (^done)(BOOL))
 {
+    void (^stepBlock)(NSInteger) = [progress copy];
     void (^report)(BOOL) = [done copy];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         RCDemoTarget target = RCDemoCurrentTarget(NULL, NULL);
@@ -122,7 +136,8 @@ void RemoteCallStop(void (^done)(BOOL))
             return;
         }
         DemoLog(@"[Stop] requested by app");
-        report(RunDuoStop());
+        if (stepBlock) stepBlock(1);
+        report(RunDuoStop(stepBlock));
     });
 }
 

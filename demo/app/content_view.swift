@@ -35,6 +35,14 @@ struct ContentView: View {
         Step(number: 9, title: "恢复现场并完成"),
     ]
 
+    private static let stopSteps: [Step] = [
+        Step(number: 1, title: "查找 SpringBoard 进程"),
+        Step(number: 2, title: "接管 SpringBoard 线程"),
+        Step(number: 3, title: "远程调用测试"),
+        Step(number: 4, title: "收起柴犬窗口"),
+        Step(number: 5, title: "恢复现场并完成"),
+    ]
+
     private enum StepState: Equatable {
         case pending
         case current
@@ -44,6 +52,7 @@ struct ContentView: View {
 
     @State private var phase: Phase = .idle
     @State private var lastStep: Int = 0
+    @State private var stopStep: Int = 0
     @State private var stopping = false
     @State private var stopped = false
     @State private var stopFailed = false
@@ -52,17 +61,17 @@ struct ContentView: View {
         phase == .idle || phase == .failed
     }
 
-    private func state(for step: Int) -> StepState {
-        if phase == .done { return .completed }
-        if phase == .failed {
-            if step < lastStep { return .completed }
-            if step == lastStep { return .failed }
-            return .pending
-        }
-        let current = phase.rawValue
+    private var runCurrentStep: Int {
+        if phase == .failed { return lastStep }
+        if phase.rawValue >= 1 && phase.rawValue <= 9 { return phase.rawValue }
+        return 0
+    }
+
+    private func stepState(for step: Int, current: Int,
+                           failed: Bool) -> StepState {
         if current == 0 { return .pending }
         if step < current { return .completed }
-        if step == current { return .current }
+        if step == current { return failed ? .failed : .current }
         return .pending
     }
 
@@ -75,10 +84,12 @@ struct ContentView: View {
         }
     }
 
-    private var stepList: some View {
+    private func stepList(steps: [Step], current: Int,
+                          failed: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(Self.steps, id: \.number) { step in
-                let st = state(for: step.number)
+            ForEach(steps, id: \.number) { step in
+                let st = stepState(for: step.number, current: current,
+                                   failed: failed)
                 HStack(spacing: 8) {
                     Text("\(step.number).")
                         .font(.system(.body, design: .monospaced))
@@ -128,11 +139,24 @@ struct ContentView: View {
                         }
                     }
                     .disabled(stopping)
-                    Text(stopFailed ? "收走失败，可再点一次。" : "不会自动收起，需要手动点上面的按钮。")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
+                    if stopping || stopFailed {
+                        stepList(steps: Self.stopSteps,
+                                 current: max(stopStep, 1),
+                                 failed: stopFailed)
+                        if stopFailed {
+                            Text("收走失败，可再点一次。")
+                                .font(.footnote)
+                                .foregroundColor(.secondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 24)
+                        }
+                    } else {
+                        Text("不会自动收起，需要手动点上面的按钮。")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
+                    }
                 }
             } else if phase == .idle {
                 Button(action: run) {
@@ -152,7 +176,8 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                     .disabled(!isEnabled)
                 }
-                stepList
+                stepList(steps: Self.steps, current: runCurrentStep,
+                         failed: phase == .failed)
             }
             Spacer()
         }
@@ -195,15 +220,24 @@ struct ContentView: View {
         guard phase == .done, !stopping, !stopped else { return }
         stopping = true
         stopFailed = false
-        RemoteCallStop { ok in
+        stopStep = 1
+        RemoteCallStop({ step in
+            DispatchQueue.main.async {
+                let value = Int(step)
+                if value >= 1 && value <= Self.stopSteps.count {
+                    stopStep = value
+                }
+            }
+        }, { ok in
             DispatchQueue.main.async {
                 stopping = false
                 if ok {
                     stopped = true
+                    stopStep = 0
                 } else {
                     stopFailed = true
                 }
             }
-        }
+        })
     }
 }
