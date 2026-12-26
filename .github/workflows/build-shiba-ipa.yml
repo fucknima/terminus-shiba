@@ -1,0 +1,59 @@
+name: Build Shiba Demo IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show / select Xcode
+        run: |
+          set -euo pipefail
+          echo "--- installed Xcodes ---"
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          # Prefer the newest stable Xcode; fall back to whatever xcode-select has.
+          pick="$(ls -d /Applications/Xcode*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1 || true)"
+          if [ -n "$pick" ]; then
+            sudo xcode-select -s "$pick/Contents/Developer"
+          fi
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphone || true
+
+      - name: Build Demo (unsigned)
+        run: |
+          set -euo pipefail
+          cd demo
+          xcodebuild -project Demo.xcodeproj -target Demo -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee "$RUNNER_TEMP/build.log" | tail -n 60
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP="$(find demo -name 'Demo.app' -type d | head -n 1)"
+          echo "APP=${APP}"
+          test -d "${APP}"
+          rm -rf "$RUNNER_TEMP/pkg"
+          mkdir -p "$RUNNER_TEMP/pkg/Payload"
+          cp -R "${APP}" "$RUNNER_TEMP/pkg/Payload/"
+          cd "$RUNNER_TEMP/pkg"
+          zip -qry "$RUNNER_TEMP/TerminusShiba-unsigned.ipa" Payload
+          shasum -a 256 "$RUNNER_TEMP/TerminusShiba-unsigned.ipa"
+          ls -lh "$RUNNER_TEMP/TerminusShiba-unsigned.ipa"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminus-shiba-unsigned-ipa
+          path: ${{ runner.temp }}/TerminusShiba-unsigned.ipa
+          compression-level: 0
