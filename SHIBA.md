@@ -63,3 +63,19 @@ or grab the unsigned IPA from the GitHub Actions artifact / release of this repo
 Fork of [Revealer-team/Terminus](https://github.com/Revealer-team/Terminus) (GPL-3.0,
 with the upstream Dopamine/MIT-fork exception). The Shiba Inu artwork is an original
 SVG drawn for this fork (public domain, CC0).
+
+## Bundled kernelcache (offline KASLR)
+
+The first build failed on device with `KASLR KERNELCACHE download failed` —
+libgrabkernel2 could not fetch the exact-build kernelcache at runtime. This
+fork bundles the kernelcache instead:
+
+- Source: `kernelcache.release.v6x-pandia` from
+  `iPhone19,2_27.0.1_24A446_Restore.ipsw` (Apple CDN link from AppleDB),
+  23,847,493 bytes, IM4P + LZFSE.
+- Decoded Mach-O: 78,315,520 bytes, SHA-256
+  `dec73956a9a443c5bb2e4aa7d6310c4133720e7333a8c42280f8fd79f54b3e13`,
+  matching `device_profiles/iphone19,2-24a446.json`.
+- Installed in the app bundle as `kernelcache.iphone19,2-24A446`, which
+  `bundledKernelcachePath` resolves before any network path, so `krw_init`
+  skips the download and goes straight to the KASLR disclosure step.
