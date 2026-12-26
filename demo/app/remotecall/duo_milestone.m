@@ -93,6 +93,13 @@ enum {
 static const uint64_t kDuoTROStackSlotFromKernelSP = 0x128;
 static const uint64_t kDuoTROMaskFromKernelSP = 0x138;
 
+/* Exception classes installed on the target thread by a RemoteCall session.
+ * The same mask is cleared from the target's action array before the process
+ * can die, so a stale dead exception port is never left behind. */
+static const exception_mask_t kRCDuoRemoteExceptionMask =
+    EXC_MASK_GUARD | EXC_MASK_BAD_ACCESS | EXC_MASK_BAD_INSTRUCTION |
+    EXC_MASK_BREAKPOINT | EXC_MASK_ARITHMETIC;
+
 typedef struct {
     uint64_t x[29];
     uint64_t fp;
@@ -9053,6 +9060,63 @@ static BOOL RCDuoEnableNoPtrauthThreadState(
     return YES;
 }
 
+/* Clear the exception-action ports installed on the target thread while the
+ * target is running again.  The action array is a kalloc_type object pointed
+ * to by thread_ro+0x30; clearing its port fields to IP_NULL leaves no dead
+ * receive right behind after this app exits.  Without this, the next real
+ * guard violation on the thread wedges in the kernel waiting for a reply from
+ * a port that died with the previous app process, freezing SpringBoard. */
+static BOOL RCClearInstalledExceptionActions(uint64_t targetThread,
+                                              exception_mask_t masks,
+                                              NSString *phase,
+                                              krw_log_block_t logger,
+                                              NSError **error) {
+    const KRWDuoRemoteCallOffsets *o = &kKRWDuoRemoteCallOffsetsCurrent;
+    uint64_t currentTro = 0, rawActions = 0, actions = 0;
+    if (!RCReadPointer(targetThread + o->thread_t_tro, &currentTro, error,
+                       @"action-clear thread_ro") ||
+        !RCRead64(currentTro + o->thread_ro_exc_actions, &rawActions, error,
+                  @"action-clear array pointer")) {
+        return NO;
+    }
+    if (rawActions == 0) {
+        RCLog(logger,
+              @"RC DUO ACTIONS phase=%@ cleared=0 reason=no-action-array",
+              phase);
+        return YES;
+    }
+    actions = RCPointerForAccess(rawActions);
+    if (!RCIsKernelPointer(actions)) {
+        if (error) *error = RCError(170, [NSString stringWithFormat:
+            @"exception action array pointer invalid: 0x%016llx",
+            rawActions]);
+        return NO;
+    }
+    unsigned cleared = 0, failed = 0;
+    // Clear EXC_GUARD first: a real guard violation is the concrete wedge
+    // source, so defuse that slot before anything else.
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        for (unsigned type = 1; type < EXC_TYPES_COUNT; ++type) {
+            BOOL isGuard = (type == EXC_GUARD);
+            if ((pass == 0) != isGuard) continue;
+            if ((masks & ((exception_mask_t)1 << type)) == 0) continue;
+            uint64_t slot = actions + (uint64_t)type * 0x20;
+            NSError *writeError = nil;
+            if (!RCWrite64(slot, 0, &writeError,
+                           @"exception action port clear")) {
+                ++failed;
+                if (!*error) *error = writeError;
+                continue;
+            }
+            ++cleared;
+        }
+    }
+    RCLog(logger,
+          @"RC DUO ACTIONS phase=%@ cleared=%u failed=%u actions=0x%016llx",
+          phase, cleared, failed, actions);
+    return failed == 0;
+}
+
 static BOOL RCDuoRunOverlay(
     RCDuoPACSigner *signer, uint64_t targetThread,
     uint64_t targetOriginalOptions, mach_port_t exceptionPort,
@@ -9654,12 +9718,14 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
         goto cleanup;
     }
     if (originalActionsPointer != 0) {
-        /* A previous RemoteCall process may have exited after restoring the
-         * thread but before its null-port TRO rotation completed. The
-         * persistent x1 state-mode bit is the provenance marker that lets the
-         * next launch safely replace that stale action through XNU. */
+        /* A previous RemoteCall process may have exited with its exception
+         * action port still installed.  The persistent x1 state-mode bit is
+         * the provenance marker that lets the next launch safely replace that
+         * stale action through XNU.  Clear the dead port slots now, before
+         * arming task_exc_guard, so no real guard violation can wedge the
+         * thread in the kernel while the TRO helper is being prepared. */
         RCLog(logger,
-            @"RC DUO HANDLER stale_action=0x%016llx provenance=no-ptrauth replacing=1",
+            @"RC DUO HANDLER stale_action=0x%016llx provenance=no-ptrauth replacing=1 clearing_ports=1",
             originalActionsPointer);
     }
     if ((targetRopKey | targetJopKey) == 0) {
@@ -9714,6 +9780,11 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
         operationError = RCError(67,
             @"guard exception fields were not monotonic on H18");
         goto cleanup;
+    }
+    if (originalActionsPointer != 0) {
+        if (!RCClearInstalledExceptionActions(
+                targetThread, kRCDuoRemoteExceptionMask,
+                @"session-start", logger, &operationError)) goto cleanup;
     }
     RCLog(logger,
         @"RC DUO TARGET pid=%d proc=0x%016llx task=0x%016llx thread=0x%016llx tro=0x%016llx ctid=0x%x list=head-oldest",
@@ -9879,8 +9950,7 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
         goto cleanup;
     }
 
-    exception_mask_t masks = EXC_MASK_GUARD | EXC_MASK_BAD_ACCESS |
-        EXC_MASK_BAD_INSTRUCTION | EXC_MASK_BREAKPOINT | EXC_MASK_ARITHMETIC;
+    exception_mask_t masks = kRCDuoRemoteExceptionMask;
     RCDuoTROPostWakePlan postWake = {
         .triggerAddress = astWordAddress,
         .triggerValue = astWord,
@@ -10054,11 +10124,20 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
     if (!RCWrite64(guardWordAddress, originalGuardWord, &operationError,
                    @"task_exc_guard restore")) goto cleanup;
     guardPatched = NO;
+    // While the target is still parked, clear every exception class except
+    // BAD_ACCESS.  A rejected restore reply re-faults 0x401 (BAD_ACCESS), so
+    // keep that slot until after the restore is verified; GUARD (the class a
+    // real system guard violation would use) is already gone before the target
+    // resumes.
+    if (!RCClearInstalledExceptionActions(
+            targetThread,
+            kRCDuoRemoteExceptionMask & ~EXC_MASK_BAD_ACCESS,
+            @"pre-reply", logger, &operationError)) goto cleanup;
     if (!RCPrepareCrossProcessExceptionReply(
             targetThread, targetOriginalOptions, @"restore", logger,
             &operationError)) goto cleanup;
     RCLog(logger,
-          @"RC DUO RESTORE fields=exact state=%@ handler=retained",
+          @"RC DUO RESTORE fields=exact state=%@ handler=clearing",
           validReturnTrap ? @"no-ptrauth-first-exception" :
                             @"second-exception-verbatim");
     if (!RCReplyException(&returnException, &restoreState, &operationError,
@@ -10083,6 +10162,13 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
         goto cleanup;
     }
     RCLog(logger, @"RC DUO RESTORE verified=1 repeat_exception=0");
+
+    // The target is running again.  Clear the last (BAD_ACCESS) handler slot
+    // so no dead-port handler survives the app process on SpringBoard's main
+    // thread (a later real guard would wedge there).
+    if (!RCClearInstalledExceptionActions(
+            targetThread, EXC_MASK_BAD_ACCESS, @"post-restore", logger,
+            &operationError)) goto cleanup;
 
     // All objects targeted by delayed models (dummy and PAC helpers included)
     // remain alive until this drain completes.  SpringBoard is already running
@@ -10115,7 +10201,7 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
     }
     if (remotePID) *remotePID = observedPID;
     RCLog(logger,
-        @"RC DUO PASS function=%@ pid=%d thread=0x%016llx restore=state,fields,task-guard handler=retained replaceable_same_boot=1",
+        @"RC DUO PASS function=%@ pid=%d thread=0x%016llx restore=state,fields,task-guard handler=cleared replaceable_same_boot=1",
         runOverlay ? @"remote-call" :
             (gRCDuoCleanupRequested ? @"hide-overlay" : @"getpid"),
         observedPID, targetThread);

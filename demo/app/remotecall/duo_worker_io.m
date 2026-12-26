@@ -5,11 +5,15 @@
 
 #import <arpa/inet.h>
 #import <errno.h>
+#import <fcntl.h>
 #import <limits.h>
+#import <stdarg.h>
+#import <stdio.h>
 #import <mach/arm/thread_status.h>
 #import <mach/exception_types.h>
 #import <netinet/in.h>
 #import <stddef.h>
+#import <stdlib.h>
 #import <string.h>
 #import <sys/select.h>
 #import <sys/socket.h>
@@ -111,6 +115,44 @@ _Static_assert(sizeof(RCDuoWorkerTROCommandFrame) == 16,
 static NSError *RCIOError(NSInteger code, NSString *message) {
     return [NSError errorWithDomain:RCDuoWorkerIOErrorDomain code:code
                           userInfo:@{NSLocalizedDescriptionKey: message}];
+}
+
+/* Durable worker-side trace.  The worker only logs to stderr otherwise, which
+ * is not captured in Demo.log; a device hang would otherwise leave the last
+ * worker stage unknown.  Keep this out of the hot read loop. */
+static void RCIOWorkerTrace(const char *format, ...) {
+    char line[768];
+    va_list arguments;
+    va_start(arguments, format);
+    int length = vsnprintf(line, sizeof(line), format, arguments);
+    va_end(arguments);
+    if (length <= 0) return;
+    size_t size = strlen(line);
+    if (size != 0 && line[size - 1] != '\n' && size + 1 < sizeof(line)) {
+        line[size++] = '\n';
+        line[size] = 0;
+    }
+    const char *home = getenv("HOME");
+    if (home && *home) {
+        char path[512];
+        int pathLength = snprintf(path, sizeof(path),
+                                  "%s/Documents/worker.log", home);
+        if (pathLength > 0 && pathLength < (int)sizeof(path)) {
+            int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0600);
+            if (fd >= 0) {
+                size_t offset = 0;
+                while (offset < size) {
+                    ssize_t written = write(fd, line + offset, size - offset);
+                    if (written < 0 && errno == EINTR) continue;
+                    if (written <= 0) break;
+                    offset += (size_t)written;
+                }
+                fsync(fd);
+                close(fd);
+            }
+        }
+    }
+    fprintf(stderr, "%s", line);
 }
 
 static uint8_t gRCDuoLocalToken[16];
@@ -720,6 +762,9 @@ static BOOL RCIOWorkerSendResultFrame(int client, uint32_t sequence,
         "RC DUO WORKER_IO script_result_frame seq=%u status=%d phase=%u flags=0x%x sent=%d terminal=%d errno=%d\n",
         sequence, status, result->phase, result->flags, sent, terminal,
         sent ? 0 : errno);
+    RCIOWorkerTrace(
+        "WORKER TRO seq=%u frame status=%d phase=%u flags=0x%x sent=%d terminal=%d",
+        sequence, status, result->phase, result->flags, sent, terminal);
     return sent;
 }
 
@@ -831,21 +876,41 @@ static BOOL RCIOWorkerTROScript(
         request->sequence, plan.helperThread, plan.dummyThread,
         plan.targetTro, plan.dummyMutex, plan.behavior, plan.flavor,
         hasPostWake);
-    int status = krw_kmax64(
-        plan.dummyMutex, plan.ownerCtid);
+    RCIOWorkerTrace(
+        "WORKER TRO seq=%u plan=PASS mutex=0x%016llx owner=0x%x",
+        request->sequence, plan.dummyMutex, plan.ownerCtid);
+    RCIOWorkerTrace(
+        "WORKER TRO seq=%u owner=begin", request->sequence);
+    // Use the composed exact path here: it performs the zero+max pair and
+    // waits H18's 1.2 s hardware completion window before this worker sends
+    // the owner ACK.  A max store that is still in flight when the helper is
+    // resumed can let thread_set_exception_ports take an unlocked mutex and
+    // corrupt the TRO park.  The dummy thread is suspended while it is
+    // zeroed, so the transient clear is unobserved.
+    int status = krw_kwrite64_exact(
+        plan.dummyMutex, (uint64_t)plan.ownerCtid);
+    RCIOWorkerTrace(
+        "WORKER TRO seq=%u owner=done status=%d", request->sequence, status);
     fprintf(stderr,
         "RC DUO WORKER_IO script_owner status=%d mutex=0x%016llx owner=0x%x\n",
         status, plan.dummyMutex, plan.ownerCtid);
     ack.status = status;
-    if (!RCIOTransfer(client, &ack, sizeof(ack), YES) ||
-        status != KRWStatusOK) return NO;
+    BOOL ackSent = RCIOTransfer(client, &ack, sizeof(ack), YES);
+    RCIOWorkerTrace(
+        "WORKER TRO seq=%u ack sent=%d status=%d",
+        request->sequence, ackSent, status);
+    if (!ackSent || status != KRWStatusOK) return NO;
 
     // The controller resumes the helper only after receiving the owner ACK,
     // then sends this fixed nonblocking start frame. Waiting for it removes
     // the old race where the worker sampled a zero kstack before the helper
     // had entered thread_set_exception_ports.
+    RCIOWorkerTrace(
+        "WORKER TRO seq=%u start=wait", request->sequence);
     if (!RCIOWorkerWaitCommandFrame(client, request->sequence,
                                     RCDuoWorkerCommandStart, 30000)) {
+        RCIOWorkerTrace(
+            "WORKER TRO seq=%u start=timeout", request->sequence);
         fprintf(stderr,
             "RC DUO WORKER_IO script_start=TIMEOUT seq=%u\n",
             request->sequence);
@@ -858,6 +923,8 @@ static BOOL RCIOWorkerTROScript(
     }
 
     // All following kernel I/O is initiated here, with no controller request.
+    RCIOWorkerTrace(
+        "WORKER TRO seq=%u start=received", request->sequence);
     usleep(100000);
     RCDuoTROResult result = {.phase = 1};
     uint64_t raw = 0, kstack = 0, savedSP = 0;
@@ -908,6 +975,9 @@ static BOOL RCIOWorkerTROScript(
     fprintf(stderr,
         "RC DUO WORKER_IO script_signature=PASS sp=0x%016llx slot=0x%016llx\n",
         result.kernelSP, result.troSlot);
+    RCIOWorkerTrace(
+        "WORKER TRO seq=%u signature=PASS sp=0x%016llx slot=0x%016llx",
+        request->sequence, result.kernelSP, result.troSlot);
     status = krw_kread_bulk_session_end();
     readSessionOpen = NO;
     if (status != KRWStatusOK) {
@@ -922,6 +992,8 @@ static BOOL RCIOWorkerTROScript(
     fprintf(stderr,
         "RC DUO WORKER_IO script_retarget status=%d slot=0x%016llx\n",
         status, result.troSlot);
+    RCIOWorkerTrace(
+        "WORKER TRO seq=%u retarget status=%d", request->sequence, status);
     if (status != KRWStatusOK) goto release_mutex;
     result.flags |= RCDuoTROResultRetargeted;
 
@@ -938,6 +1010,8 @@ static BOOL RCIOWorkerTROScript(
     fprintf(stderr,
         "RC DUO WORKER_IO script_handoff status=%d mutex=0x%016llx post_store_readback=skipped\n",
         status, plan.dummyMutex);
+    RCIOWorkerTrace(
+        "WORKER TRO seq=%u handoff status=%d", request->sequence, status);
     if (status != KRWStatusOK) goto complete;
     result.flags |= RCDuoTROResultOwnerless;
     result.phase = 7;
@@ -1059,6 +1133,9 @@ complete:;
         "RC DUO WORKER_IO script_result status=%d phase=%u flags=0x%x sp=0x%016llx slot=0x%016llx handoff=0x%016llx\n",
         finalStatus, result.phase, result.flags, result.kernelSP,
         result.troSlot, result.mutexReadback);
+    RCIOWorkerTrace(
+        "WORKER TRO seq=%u result status=%d phase=%u flags=0x%x",
+        request->sequence, finalStatus, result.phase, result.flags);
     BOOL published = RCIOWorkerSendResultFrame(
         client, request->sequence, finalStatus, &result,
         !success || !hasPostWake);

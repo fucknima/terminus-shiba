@@ -85,8 +85,15 @@ or grab the unsigned IPA from the GitHub Actions artifact / release of this repo
   `UIWindow` made from the Terminus RemoteCall session.
 - No reboot is needed after a successful run; after a failed/cancelled run follow upstream
   Terminus advice (reboot before retrying if `Documents/bulk_session.open` survives).
-- Like upstream, a successful RemoteCall retains one exception action on the SpringBoard
-  thread; it is replaceable in the same boot and resets on reboot.
+- v1.4 clears the exception-action ports installed on the SpringBoard thread
+  when each RemoteCall or hide session finishes (the target action array is a
+  normal kernel allocation; its port fields are written to `IP_NULL`).  A later
+  app launch therefore never finds a dead exception port on SpringBoard's main
+  thread, and a real Mach-port guard violation cannot wedge the thread waiting
+  for a reply from a port that died with the previous app process.  If an older
+  build left stale action ports, the next launch also clears them before arming
+  the thread guard.  The thread's persistent NO_PTRAUTH machine flag stays set
+  so the action slot remains replaceable in the same boot and resets on reboot.
 
 ## Credits / license
 
