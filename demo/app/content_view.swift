@@ -33,7 +33,7 @@ struct ContentView: View {
         Step(number: 5, title: "远程调用测试"),
         Step(number: 6, title: "搭建柴犬窗口"),
         Step(number: 7, title: "放置柴犬图片"),
-        Step(number: 8, title: "启动柴犬散步"),
+        Step(number: 8, title: "启动麦麦散步"),
         Step(number: 9, title: "恢复现场并完成"),
     ]
 
@@ -131,7 +131,7 @@ struct ContentView: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 24)
                 } else {
-                    Text("柴犬正在屏幕上散步 🐕").font(.headline)
+                    Text("麦麦在屏幕上玩耍 🐶").font(.headline)
                     Button(action: stop) {
                         HStack(spacing: 8) {
                             if stopping {
@@ -153,7 +153,7 @@ struct ContentView: View {
                                 .padding(.horizontal, 24)
                         }
                     } else {
-                        Text("柴犬会自己满屏幕随机走动，也会迈腿小跑；点它会开心地跳一下。把 App 留在后台柴犬才会继续走，不要上滑杀掉。")
+                        Text("麦麦会在整个屏幕上随机散步、坐下、打盹、追蝴蝶……点它会随机撒娇互动。把 App 留在后台麦麦才会继续玩，不要上滑杀掉。")
                             .font(.footnote)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)

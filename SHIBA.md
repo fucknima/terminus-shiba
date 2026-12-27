@@ -14,24 +14,24 @@ supported Terminus targets are unchanged.
   (rendered from `shiba_head.svg`, 200×200, transparent). Same size/scale as upstream, so
   the bounce ranges and timing (x 50→325, y 50→617, 2.4 s / 3.2 s, autoreverse forever)
   are unchanged.
-- **Interactive walking desktop pet (v1.9)**: the overlay is a 160x160 pt pet window
-  (96x96 full-body cartoon Shiba with 4 walking frames) floating above everything.  The
-  dog's wander is drawn by a single repeat-forever `CAKeyframeAnimation` on the window
-  layer: a 24-keyframe randomized path that changes heading every few steps and bounces
-  off the screen bounds, rendered at 60 fps by CoreAnimation with no per-frame remote
-  calls.  A tiny app-side loop wakes only about twice a second to align the window's
-  real frame with the analytic path position (so tap hit-testing stays on the visible
-  dog; the 160x160 hit area covers the one-step lag) and then lets SpringBoard's main
-  run loop run for 0.5 s so the rest of the system keeps normal frame rate.  Two
-  `UIImageView`s share the 96x96 slot: the base view runs a continuous 4-frame walk
-  cycle (`shiba_walk_1..4.png`, 0.64 s, infinite), and a transparent overlay view
-  (`shiba_blank.png`) plays the happy tap frames (`shiba_tap_1..3.png`, 0.78 s, once)
-  when the transparent `UIButton` is touched.  Only the pet window's 160x160 frame
-  accepts touches; everything outside passes through as usual.  The app holds a silent
-  looping `AVAudioPlayer` (`UIBackgroundModes: audio`) so the sparse tracker keeps
-  running while the app is in the background; `收走柴犬` signals the loop to
-  `setHidden:YES` the same window before restoring the target thread, and a best-effort
-  `applicationWillTerminate` hook requests the loop to stop first.
+- **Mugi desktop pet (v2.0)**: the overlay is a 168x168 pt pet window showing the
+  full-body cartoon Shiba from the `mugi-in-app` branch (24 poses: stand/sit/wave/beg/
+  jump/fetch/sleep/... plus 6 FX icons).  The walker covers the whole screen with the
+  branch's 3x4 zone bag: each round visits all 12 zones, picks a jittered point inside
+  the chosen zone (weighted near, 18% long excursions, edges reachable), walks a straight
+  CA animation route (52-70 pt/s, paused between actions), and at each destination either
+  starts the next route (28%) or plays a random idle clip from a 10-clip bag (listen,
+  stretch, scratch, nap with zzz, sniff, butterfly, watch, happy, yawn, sit).  Tapping
+  the pet plays one of 12 tap reactions from a no-repeat bag (hello, giggle, kiss, beg,
+  play, leap, roll, curious, snack, music, highFive, bounce) with the matching FX icon.
+  A sparse app loop wakes ~0.5 s (walking) / ~0.4 s (action) to poll the UIImageView tap
+  sensor, sync the window's real frame to the route, swap action poses and then let
+  SpringBoard's main run loop run for most of the interval (0.48 s / 0.26 s), keeping
+  system frame rate normal.  The app holds a silent looping `AVAudioPlayer`
+  (`UIBackgroundModes: audio`) so the loop keeps running in the background; `收走柴犬`
+  signals the loop to `setHidden:YES` the same window before restoring the target
+  thread, and a best-effort `applicationWillTerminate` hook requests the loop to stop
+  first.
 - **No auto-hide**: the 30-second `NSTimer` from the previous build is gone. The overlay
   stays until the user taps the app's `收走柴犬` button (v1.1 request: manual exit only).
 - **Collect**: after the demo reaches `done`, the app stays in the foreground and shows a
