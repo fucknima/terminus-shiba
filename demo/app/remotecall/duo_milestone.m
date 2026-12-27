@@ -3,9 +3,11 @@
 #import "offsets_24a94425.h"
 
 #import <CoreFoundation/CoreFoundation.h>
+#import <dispatch/dispatch.h>
 #import <dlfcn.h>
 #import <errno.h>
 #import <mach/arm/thread_status.h>
+#import <math.h>
 #import <mach/mach.h>
 #import <mach/mach_port.h>
 #import <mach/task_info.h>
@@ -222,8 +224,6 @@ static BOOL gRCDuoWorkerIOQuarantined;
 /* SpringBoard-side UIWindow pointer for the overlay, kept only as a numeric
  * address so the cleanup session can hide/release the same window. */
 static uint64_t gRCDuoOverlayWindow;
-/* UIDynamicAnimator that keeps the pet window walking inside SpringBoard. */
-static uint64_t gRCDuoOverlayAnimator;
 /* SpringBoard PID discovered by the last RemoteCall session.  Reused by the
  * stop session so it does not repeat the kernel process-list walk.  Every use
  * is re-validated against the kernel p_comm and cleared on mismatch. */
@@ -233,10 +233,82 @@ static BOOL gRCDuoCleanupRequested;
 /* App-supplied screen size (points) for positioning the pet window. */
 static double gRCDuoOverlayScreenWidth = 402.0;
 static double gRCDuoOverlayScreenHeight = 874.0;
+/* Walking-pet session state shared between the RemoteCall thread and the app
+ * UI thread.  0 = idle, 1 = looping inside SpringBoard, 2 = stopped cleanly,
+ * 3 = loop ended with an error. */
+static _Atomic int gRCDuoPetState;
+static _Atomic BOOL gRCDuoPetStopRequested;
+static dispatch_semaphore_t gRCDuoPetDoneSemaphore;
+/* Per-tick RemoteCall tracing is suppressed so the walk does not fsync a
+ * dozen Demo.log lines per step; the loop logs a one-second summary itself. */
+static _Atomic BOOL gRCDuoQuietLogs;
 
 void krw_duo_set_overlay_screen_size(double width, double height) {
     if (width > 100.0 && width < 4000.0) gRCDuoOverlayScreenWidth = width;
     if (height > 100.0 && height < 4000.0) gRCDuoOverlayScreenHeight = height;
+}
+
+void krw_duo_remote_pet_reset(void) {
+    atomic_store_explicit(&gRCDuoPetStopRequested, NO, memory_order_release);
+    gRCDuoPetDoneSemaphore = dispatch_semaphore_create(0);
+    atomic_store_explicit(&gRCDuoPetState, 0, memory_order_release);
+}
+
+void krw_duo_remote_pet_request_stop(void) {
+    atomic_store_explicit(&gRCDuoPetStopRequested, YES,
+                          memory_order_release);
+}
+
+BOOL krw_duo_remote_pet_is_active(void) {
+    return atomic_load_explicit(&gRCDuoPetState, memory_order_acquire) == 1;
+}
+
+BOOL krw_duo_remote_pet_had_session(void) {
+    return atomic_load_explicit(&gRCDuoPetState, memory_order_acquire) != 0;
+}
+
+BOOL krw_duo_remote_pet_is_finished(BOOL *ok) {
+    int state = atomic_load_explicit(&gRCDuoPetState, memory_order_acquire);
+    if (state != 2 && state != 3) return NO;
+    if (ok) *ok = state == 2;
+    return YES;
+}
+
+BOOL krw_duo_remote_pet_wait_done(double timeoutSeconds, BOOL *ok) {
+    int state = atomic_load_explicit(&gRCDuoPetState, memory_order_acquire);
+    if (state == 2 || state == 3) {
+        if (ok) *ok = state == 2;
+        return YES;
+    }
+    if (state != 1) {
+        if (ok) *ok = NO;
+        return NO;
+    }
+    dispatch_semaphore_t semaphore = gRCDuoPetDoneSemaphore;
+    if (!semaphore) {
+        if (ok) *ok = NO;
+        return NO;
+    }
+    dispatch_time_t deadline = dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(timeoutSeconds * (double)NSEC_PER_SEC));
+    if (dispatch_semaphore_wait(semaphore, deadline) != 0) {
+        if (ok) *ok = NO;
+        return NO;
+    }
+    state = atomic_load_explicit(&gRCDuoPetState, memory_order_acquire);
+    if (ok) *ok = state == 2;
+    return state == 2 || state == 3;
+}
+
+void krw_duo_remote_pet_note_finished(BOOL ok) {
+    int expected = 1;
+    int desired = ok ? 2 : 3;
+    if (!atomic_compare_exchange_strong_explicit(&gRCDuoPetState, &expected,
+            desired, memory_order_acq_rel, memory_order_acquire)) {
+        return;
+    }
+    dispatch_semaphore_t semaphore = gRCDuoPetDoneSemaphore;
+    if (semaphore) dispatch_semaphore_signal(semaphore);
 }
 enum { RCDuoRetainedExceptionPortCapacity = 2 };
 static mach_port_t
@@ -447,6 +519,7 @@ BOOL krw_duo_remotecall_milestone_is_supported(void) {
 }
 
 static void RCLog(krw_log_block_t logger, NSString *format, ...) {
+    if (atomic_load_explicit(&gRCDuoQuietLogs, memory_order_relaxed)) return;
     va_list args;
     va_start(args, format);
     NSString *line = [[NSString alloc] initWithFormat:format arguments:args];
@@ -9224,191 +9297,137 @@ static BOOL RCDuoSetViewStruct(
 }
 
 
-/* Start autonomous roaming for the pet UIWindow with a SpringBoard-side
- * UIDynamicAnimator.  The physics engine runs on SpringBoard's own display
- * link and updates the window's real center each frame, so the walk keeps
- * going without the app process and touch hit-testing follows the visible
- * Shiba.  The reference view is an empty, non-interactive screen-sized view
- * in the pet window that only supplies coordinate bounds for the physics
- * engine; the window itself stays a small touch-receiving overlay.  It is
- * best-effort: failure leaves the already visible pet in place. */
-static BOOL RCDuoStartPetWalk(
+/* Walk the small pet window around the whole screen from the app process.
+ * Each step moves the window with KVC frame (so the window's real frame moves
+ * and touch hit-testing stays on the visible Shiba), then runs SpringBoard's
+ * main run loop for a short slice so SpringBoard keeps servicing touches,
+ * timers and animations while we hold the RemoteCall session.  The loop ends
+ * when the app sets gRCDuoPetStopRequested (收走柴犬) or on a remote-call error;
+ * on a normal stop it hides the window with setHidden:YES before returning so
+ * the outer session restore can run. */
+static BOOL RCDuoWalkPetLoop(
     RCDuoPACSigner *signer, uint64_t targetThread,
     uint64_t targetOriginalOptions, mach_port_t exceptionPort,
     RCDuoExceptionMessage *pending, BOOL *pendingActive,
     uint64_t objcMsgSend, uint64_t setjmpFn, uint64_t atofFn,
-    uint64_t difftimeFn, uint64_t runLoopFn, uint64_t runLoopMode,
-    uint64_t mutableArrayClass, uint64_t valueClass, uint64_t window,
-    uint64_t buffer, uint64_t scratch, size_t offsetCGRect,
-    uint64_t keyFrame, size_t offsetWalkElasticity,
-    size_t offsetWalkResistance, size_t offsetWalkFriction,
-    size_t offsetWalkMagnitude, size_t offsetWalkAngle,
-    krw_log_block_t logger, NSError **error) {
-    uint64_t viewClass = RCDuoClass(signer, "UIView");
-    uint64_t animatorClass = RCDuoClass(signer, "UIDynamicAnimator");
-    uint64_t itemBehaviorClass = RCDuoClass(signer, "UIDynamicItemBehavior");
-    uint64_t collisionClass = RCDuoClass(signer, "UICollisionBehavior");
-    uint64_t pushClass = RCDuoClass(signer, "UIPushBehavior");
-    if (!viewClass || !animatorClass || !itemBehaviorClass ||
-        !collisionClass || !pushClass) {
-        if (error) *error = RCError(174,
-            @"UIKit Dynamics classes unavailable in SpringBoard");
-        return NO;
-    }
+    uint64_t runLoopFn, uint64_t runLoopMode,
+    uint64_t valueClass, uint64_t window, uint64_t buffer, uint64_t scratch,
+    size_t offsetCGRect, uint64_t keyFrame, size_t offsetWalkSlice,
+    RCDuoRect initialRect, krw_log_block_t logger, NSError **error) {
+    const double speed = 55.0;
+    /* Angle -2.4 rad in UIKit coordinates: start at the bottom-right corner
+     * and head left/up across the screen. */
+    double vx = -speed * 0.7374;
+    double vy = -speed * 0.6755;
+    const double halfWidth = initialRect.width * 0.5;
+    const double halfHeight = initialRect.height * 0.5;
+    double minX = halfWidth + 4.0;
+    double maxX = gRCDuoOverlayScreenWidth - halfWidth - 4.0;
+    if (maxX < minX) maxX = minX;
+    double minY = halfHeight + 4.0;
+    double maxY = gRCDuoOverlayScreenHeight - halfHeight - 4.0;
+    if (maxY < minY) maxY = minY;
+    double centerX = initialRect.x + halfWidth;
+    double centerY = initialRect.y + halfHeight;
+    if (centerX < minX) centerX = minX;
+    if (centerX > maxX) centerX = maxX;
+    if (centerY < minY) centerY = minY;
+    if (centerY > maxY) centerY = maxY;
 
-    NSError *checkError = nil;
-    uint64_t frameBefore = 0;
-    BOOL capturedBefore = RCDuoRemoteMessage(signer, targetThread,
-        targetOriginalOptions, exceptionPort, pending, pendingActive,
-        objcMsgSend, window, "valueForKey:", 1, keyFrame, 0, 0, 0,
-        &frameBefore, logger, &checkError) && frameBefore;
-
-    uint64_t refView = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, viewClass,
-            "alloc", 0, 0, 0, 0, 0, &refView, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, refView,
-            "init", 0, 0, 0, 0, 0, &refView, logger, error) || !refView)
-        return NO;
-    RCDuoRect screenRect = {0.0, 0.0, gRCDuoOverlayScreenWidth,
-                            gRCDuoOverlayScreenHeight};
-    if (!RCDuoSetViewStruct(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, setjmpFn,
-            valueClass, scratch, buffer + offsetCGRect, keyFrame, refView,
-            &screenRect, sizeof(screenRect), logger, error,
-            @"walk-ref-frame") ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, refView,
-            "setUserInteractionEnabled:", 1, 0, 0, 0, 0, NULL, logger,
-            error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, window,
-            "addSubview:", 1, refView, 0, 0, 0, NULL, logger, error))
-        return NO;
-
-    uint64_t animator = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, animatorClass,
-            "alloc", 0, 0, 0, 0, 0, &animator, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, animator,
-            "initWithReferenceView:", 1, refView, 0, 0, 0, &animator, logger,
-            error) || !animator) return NO;
-    gRCDuoOverlayAnimator = animator;
-
-    uint64_t items = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend,
-            mutableArrayClass, "array", 0, 0, 0, 0, 0, &items, logger,
-            error) || !items ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, items,
-            "addObject:", 1, window, 0, 0, 0, NULL, logger, error))
-        return NO;
-
-    uint64_t itemBehavior = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend,
-            itemBehaviorClass, "alloc", 0, 0, 0, 0, 0, &itemBehavior, logger,
-            error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, itemBehavior,
-            "initWithItems:", 1, items, 0, 0, 0, &itemBehavior, logger,
-            error) || !itemBehavior) return NO;
-
+    CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();
+    CFAbsoluteTime lastStep = started;
+    CFAbsoluteTime lastReport = started;
+    unsigned long ticks = 0;
+    BOOL failed = NO;
     uint64_t arguments[8] = {0};
-    const char *itemSelectors[3] = {
-        "setElasticity:", "setResistance:", "setFriction:",
-    };
-    size_t itemOffsets[3] = {
-        offsetWalkElasticity, offsetWalkResistance, offsetWalkFriction,
-    };
-    for (unsigned index = 0; index < 3; ++index) {
-        arguments[0] = buffer + itemOffsets[index];
-        if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
+
+    while (YES) {
+        if (atomic_load_explicit(&gRCDuoPetStopRequested,
+                                 memory_order_acquire) ||
+            gRCDuoCleanupRequested) {
+            break;
+        }
+        CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+        double dt = now - lastStep;
+        lastStep = now;
+        if (dt < 0.002) dt = 0.002;
+        if (dt > 0.50) dt = 0.50;
+        centerX += vx * dt;
+        centerY += vy * dt;
+        if (centerX < minX) {
+            centerX = minX + (minX - centerX);
+            vx = fabs(vx);
+        }
+        if (centerX > maxX) {
+            centerX = maxX - (centerX - maxX);
+            vx = -fabs(vx);
+        }
+        if (centerY < minY) {
+            centerY = minY + (minY - centerY);
+            vy = fabs(vy);
+        }
+        if (centerY > maxY) {
+            centerY = maxY - (centerY - maxY);
+            vy = -fabs(vy);
+        }
+        if (centerX < minX) centerX = minX;
+        if (centerX > maxX) centerX = maxX;
+        if (centerY < minY) centerY = minY;
+        if (centerY > maxY) centerY = maxY;
+
+        RCDuoRect frame = {centerX - halfWidth, centerY - halfHeight,
+                           initialRect.width, initialRect.height};
+        atomic_store_explicit(&gRCDuoQuietLogs, YES, memory_order_relaxed);
+        BOOL ok = RCDuoSetViewStruct(signer, targetThread,
+            targetOriginalOptions, exceptionPort, pending, pendingActive,
+            objcMsgSend, setjmpFn, valueClass, scratch, buffer + offsetCGRect,
+            keyFrame, window, &frame, sizeof(frame), logger, error,
+            @"pet-walk-move");
+        if (ok) {
+            arguments[0] = buffer + offsetWalkSlice;
+            ok = RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
                 exceptionPort, pending, pendingActive, atofFn, arguments, 1,
-                NULL, 0, NULL, logger, error, @"walk-item-value") ||
-            !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend,
-                itemBehavior, itemSelectors[index], 0, 0, 0, 0, 0, NULL,
-                logger, error)) return NO;
-    }
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, itemBehavior,
-            "setAllowsRotation:", 1, 0, 0, 0, 0, NULL, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, animator,
-            "addBehavior:", 1, itemBehavior, 0, 0, 0, NULL, logger, error))
-        return NO;
-
-    uint64_t collision = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend,
-            collisionClass, "alloc", 0, 0, 0, 0, 0, &collision, logger,
-            error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, collision,
-            "initWithItems:", 1, items, 0, 0, 0, &collision, logger, error) ||
-        !collision ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, collision,
-            "setTranslatesReferenceBoundsIntoBoundary:", 1, 1, 0, 0, 0, NULL,
-            logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, animator,
-            "addBehavior:", 1, collision, 0, 0, 0, NULL, logger, error))
-        return NO;
-
-    uint64_t push = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, pushClass,
-            "alloc", 0, 0, 0, 0, 0, &push, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, push,
-            "initWithItems:mode:", 2, items, 1, 0, 0, &push, logger, error) ||
-        !push) return NO;
-    arguments[0] = buffer + offsetWalkMagnitude;
-    if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, atofFn, arguments, 1,
-            NULL, 0, NULL, logger, error, @"walk-push-magnitude") ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, push,
-            "setMagnitude:", 0, 0, 0, 0, 0, NULL, logger, error)) return NO;
-    arguments[0] = buffer + offsetWalkAngle;
-    if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, atofFn, arguments, 1,
-            NULL, 0, NULL, logger, error, @"walk-push-angle") ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, push,
-            "setAngle:", 0, 0, 0, 0, 0, NULL, logger, error)) return NO;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, animator,
-            "addBehavior:", 1, push, 0, 0, 0, NULL, logger, error))
-        return NO;
-
-    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, 1, difftimeFn, runLoopFn,
-            runLoopMode, logger, error, @"walk-checkin")) return NO;
-
-    uint64_t frameAfter = 0;
-    BOOL capturedAfter = RCDuoRemoteMessage(signer, targetThread,
-        targetOriginalOptions, exceptionPort, pending, pendingActive,
-        objcMsgSend, window, "valueForKey:", 1, keyFrame, 0, 0, 0,
-        &frameAfter, logger, &checkError) && frameAfter;
-    int moved = -1;
-    if (capturedBefore && capturedAfter) {
-        uint64_t equal = 1;
-        if (RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend,
-                frameBefore, "isEqual:", 1, frameAfter, 0, 0, 0, &equal,
-                logger, &checkError)) {
-            moved = equal == 0 ? 1 : 0;
+                NULL, 0, NULL, logger, error, @"pet-walk-slice-value");
+        }
+        if (ok) {
+            arguments[0] = runLoopMode;
+            arguments[1] = 0;
+            uint64_t reason = 0;
+            ok = RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, runLoopFn, arguments,
+                2, NULL, 0, &reason, logger, error, @"pet-walk-slice");
+        }
+        atomic_store_explicit(&gRCDuoQuietLogs, NO, memory_order_relaxed);
+        if (!ok) {
+            failed = YES;
+            break;
+        }
+        ++ticks;
+        CFAbsoluteTime after = CFAbsoluteTimeGetCurrent();
+        if (after - lastReport >= 1.0) {
+            RCLog(logger,
+                @"RC DUO WALK ticks=%lu pos=%.0f,%.0f step_ms=%.0f total_ms=%.0f",
+                ticks, centerX, centerY, (after - now) * 1000.0,
+                (after - started) * 1000.0);
+            lastReport = after;
         }
     }
+
+    if (failed) {
+        RCLog(logger,
+            @"RC DUO WALK STOP ticks=%lu pos=%.0f,%.0f reason=error",
+            ticks, centerX, centerY);
+        return NO;
+    }
+    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, window,
+            "setHidden:", 1, 1, 0, 0, 0, NULL, logger, error)) {
+        return NO;
+    }
+    gRCDuoOverlayWindow = 0;
     RCLog(logger,
-        @"RC DUO CALL walk=PASS animator=0x%016llx ref=0x%016llx moved=%d behavior=0x%016llx collision=0x%016llx push=0x%016llx",
-        animator, refView, moved, itemBehavior, collision, push);
+        @"RC DUO WALK STOP ticks=%lu pos=%.0f,%.0f reason=requested setHidden=1",
+        ticks, centerX, centerY);
     return YES;
 }
 
@@ -9501,20 +9520,14 @@ static BOOL RCDuoRunOverlay(
     }
     size_t offsetFrame = 0, offsetCGRect = 0, offsetKeyY = 0;
     size_t offsetKeyBob = 0, offsetTapDuration = 0, offsetBobDuration = 0;
-    size_t offsetWalkElasticity = 0, offsetWalkResistance = 0;
-    size_t offsetWalkFriction = 0, offsetWalkMagnitude = 0;
-    size_t offsetWalkAngle = 0;
+    size_t offsetWalkSlice = 0;
     RC_DUO_PET_TEXT(offsetFrame, "frame");
     RC_DUO_PET_TEXT(offsetCGRect, "{CGRect={CGPoint=dd}{CGSize=dd}}");
     RC_DUO_PET_TEXT(offsetKeyY, "position.y");
     RC_DUO_PET_TEXT(offsetKeyBob, "bob");
     RC_DUO_PET_TEXT(offsetTapDuration, "0.78");
     RC_DUO_PET_TEXT(offsetBobDuration, "1.5");
-    RC_DUO_PET_TEXT(offsetWalkElasticity, "1.0");
-    RC_DUO_PET_TEXT(offsetWalkResistance, "0.0");
-    RC_DUO_PET_TEXT(offsetWalkFriction, "0.0");
-    RC_DUO_PET_TEXT(offsetWalkMagnitude, "1.45");
-    RC_DUO_PET_TEXT(offsetWalkAngle, "-2.35");
+    RC_DUO_PET_TEXT(offsetWalkSlice, "0.06");
 #undef RC_DUO_PET_TEXT
     if (length > sizeof(table)) return NO;
 
@@ -9800,18 +9813,17 @@ static BOOL RCDuoRunOverlay(
             &windowRect, sizeof(windowRect), logger, error,
             @"pet-window-frame-visible")) return NO;
     gRCDuoOverlayWindow = window;
-    NSError *walkError = nil;
-    BOOL walked = RCDuoStartPetWalk(signer, targetThread,
-        targetOriginalOptions, exceptionPort, pending,
-        &pendingActive, objcMsgSend, setjmpFn, atofFn, difftimeFn,
-        runLoopFn, runLoopMode, mutableArrayClass, valueClass, window,
-        buffer, scratch, offsetCGRect, keyFrame, offsetWalkElasticity,
-        offsetWalkResistance, offsetWalkFriction, offsetWalkMagnitude,
-        offsetWalkAngle, logger, &walkError);
     RCLog(logger,
-        @"RC DUO CALL overlay=PASS mode=walking-pet window=0x%016llx image_view=0x%016llx button=0x%016llx frame=%.0f,%.0f size=120x130 walk=%d error=%@ tap=UIImageView.startAnimating restore=outer-run-loop",
-        window, imageView, button, windowRect.x, windowRect.y, walked,
-        walkError.localizedDescription ?: @"none");
+        @"RC DUO CALL overlay=PASS mode=walking-pet window=0x%016llx image_view=0x%016llx button=0x%016llx frame=%.0f,%.0f size=120x130 tap=UIImageView.startAnimating walk=loop",
+        window, imageView, button, windowRect.x, windowRect.y);
+    atomic_store_explicit(&gRCDuoPetState, 1, memory_order_release);
+    if (progress) progress(7);
+    BOOL walked = RCDuoWalkPetLoop(signer, targetThread,
+        targetOriginalOptions, exceptionPort, pending, &pendingActive,
+        objcMsgSend, setjmpFn, atofFn, runLoopFn, runLoopMode, valueClass,
+        window, buffer, scratch, offsetCGRect, keyFrame, offsetWalkSlice,
+        windowRect, logger, error);
+    if (!walked) return NO;
     return YES;
 }
 
@@ -9829,18 +9841,6 @@ static BOOL RCDuoRunHideOverlay(
     if (!objcMsgSend || !window) {
         if (error) *error = RCError(171, @"no overlay window to hide");
         return NO;
-    }
-    /* Stop the walking animator first so a hidden pet does not keep moving
-     * or burning SpringBoard frames. */
-    uint64_t animator = gRCDuoOverlayAnimator;
-    if (animator) {
-        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend, animator,
-                "removeAllBehaviors", 0, 0, 0, 0, 0, NULL, logger, error))
-            return NO;
-        gRCDuoOverlayAnimator = 0;
-        RCLog(logger, @"RC DUO HIDE animator=0x%016llx behaviors=removed",
-            animator);
     }
     /* Only setHidden: — the same call that safely showed the window.  Do not
      * call removeFromSuperview or setWindowScene: on a UIWindow; those are

@@ -14,19 +14,22 @@ supported Terminus targets are unchanged.
   (rendered from `shiba_head.svg`, 200×200, transparent). Same size/scale as upstream, so
   the bounce ranges and timing (x 50→325, y 50→617, 2.4 s / 3.2 s, autoreverse forever)
   are unchanged.
-- **Interactive walking desktop pet (v1.7)**: the overlay is a small 120x130 pt pet
-  window floating above everything instead of a full-screen bouncing image.  In the same
-  RemoteCall session a SpringBoard-side `UIDynamicAnimator` is attached to the window:
-  an instantaneous push plus elastic screen-boundary collision (no resistance, no
-  rotation) makes the Shiba walk/bounce across the whole screen on SpringBoard's own
-  display link, with no app process or background audio needed.  Because the animator
-  updates the window's real frame each frame, tap hit-testing follows the visible dog.
-  A transparent `UIButton` over the Shiba receives touches; tapping it calls
-  `-[UIImageView startAnimating]` on three bundled frames (`shiba_tap_1..3.png`, happy
-  face -> hop -> idle) while a CoreAnimation `position.y` bob keeps it lively.  Only the
-  pet window's small frame accepts touches; everything outside passes through to
-  SpringBoard / the foreground app as usual.  The hide path stops the animator's
-  behaviours (`removeAllBehaviors`) and then calls `setHidden:YES` on the same window.
+- **Interactive walking desktop pet (v1.8)**: the overlay is a small 120x130 pt pet
+  window floating above everything instead of a full-screen bouncing image.  After the
+  window is shown, the same RemoteCall session stays alive in a walking loop: the app
+  sets the window's real frame via KVC (`setValue:forKey:@"frame"`) every step and then
+  runs SpringBoard's main run loop for a short slice (`CFRunLoopRunInMode` with a 0.06 s
+  timeout) so SpringBoard keeps servicing touches, timers and animations.  The Shiba
+  bounces around the whole screen at a constant speed; because the window's real frame
+  moves, tap hit-testing follows the visible dog.  A transparent `UIButton` over the
+  Shiba receives touches; tapping it calls `-[UIImageView startAnimating]` on three
+  bundled frames (`shiba_tap_1..3.png`, happy face -> hop -> idle) while a CoreAnimation
+  `position.y` bob keeps it lively.  Only the pet window's small frame accepts touches;
+  everything outside passes through to SpringBoard / the foreground app as usual.
+  The app holds a silent looping `AVAudioPlayer` (`UIBackgroundModes: audio`) so the
+  walking loop keeps running while the app is in the background, and `收走柴犬` signals
+  the loop to `setHidden:YES` the same window before restoring the target thread.  A
+  best-effort `applicationWillTerminate` hook also requests the loop to stop first.
 - **No auto-hide**: the 30-second `NSTimer` from the previous build is gone. The overlay
   stays until the user taps the app's `收走柴犬` button (v1.1 request: manual exit only).
 - **Collect**: after the demo reaches `done`, the app stays in the foreground and shows a

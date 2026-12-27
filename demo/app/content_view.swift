@@ -1,3 +1,5 @@
+import AVFoundation
+import Combine
 import SwiftUI
 import UIKit
 
@@ -151,7 +153,7 @@ struct ContentView: View {
                                 .padding(.horizontal, 24)
                         }
                     } else {
-                        Text("柴犬会自己满屏幕走动；点它会开心地跳一下，其他区域照常使用。")
+                        Text("柴犬会自己满屏幕走动；点它会开心地跳一下。把 App 留在后台柴犬才会继续走，不要上滑杀掉。")
                             .font(.footnote)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
@@ -196,6 +198,10 @@ struct ContentView: View {
                 }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(
+            for: UIApplication.willTerminateNotification)) { _ in
+            RemoteCallPetTerminateCleanup()
+        }
     }
 
     private func run() {
@@ -215,6 +221,11 @@ struct ContentView: View {
                     phase = mapped
                     if mapped == .failed || mapped == .done {
                         UIApplication.shared.isIdleTimerDisabled = false
+                    }
+                    if mapped == .done {
+                        PetAudioKeepalive.shared.start()
+                    } else if mapped == .failed {
+                        PetAudioKeepalive.shared.stop()
                     }
                 }
             }
@@ -239,10 +250,112 @@ struct ContentView: View {
                 if ok {
                     stopped = true
                     stopStep = 0
+                    PetAudioKeepalive.shared.stop()
                 } else {
                     stopFailed = true
                 }
             }
         })
+    }
+}
+
+
+/// Silent looping audio keeps the app running in the background while the
+/// walking pet's RemoteCall loop is active.  The pet itself lives in
+/// SpringBoard's window, but the per-step window moves are driven from the
+/// app process, so the app must not get suspended before the user taps
+/// 收走柴犬.
+final class PetAudioKeepalive: NSObject {
+    static let shared = PetAudioKeepalive()
+    private var player: AVAudioPlayer?
+
+    private override init() {
+        super.init()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(handleInterruption(_:)),
+            name: AVAudioSession.interruptionNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(handleMediaReset),
+            name: AVAudioSession.mediaServicesWereResetNotification,
+            object: nil)
+    }
+
+    @objc private func handleInterruption(_ note: Notification) {
+        guard let info = note.userInfo,
+              let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: raw),
+              type == .ended else { return }
+        if player != nil {
+            try? AVAudioSession.sharedInstance().setActive(true)
+            player?.play()
+        }
+    }
+
+    @objc private func handleMediaReset() {
+        let wasRunning = player != nil
+        player = nil
+        if wasRunning { start() }
+    }
+
+    func start() {
+        if player != nil { return }
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode: .default,
+                                    options: [.mixWithOthers])
+            try session.setActive(true)
+        } catch {
+            // Without an active session the pet still walks while the app is
+            // foreground; only background continuation is lost.
+        }
+        let sampleRate = 8000
+        let sampleCount = sampleRate
+        let dataSize = sampleCount * 2
+        var wav = Data(capacity: 44 + dataSize)
+        func appendLE32(_ value: UInt32) {
+            var v = value.littleEndian
+            withUnsafeBytes(of: &v) { wav.append(contentsOf: $0) }
+        }
+        func appendLE16(_ value: UInt16) {
+            var v = value.littleEndian
+            withUnsafeBytes(of: &v) { wav.append(contentsOf: $0) }
+        }
+        wav.append(contentsOf: Array("RIFF".utf8))
+        appendLE32(UInt32(36 + dataSize))
+        wav.append(contentsOf: Array("WAVEfmt ".utf8))
+        appendLE32(16)
+        appendLE16(1)                         // PCM
+        appendLE16(1)                         // mono
+        appendLE32(UInt32(sampleRate))
+        appendLE32(UInt32(sampleRate * 2))    // byte rate
+        appendLE16(2)                         // block align
+        appendLE16(16)                        // bits per sample
+        wav.append(contentsOf: Array("data".utf8))
+        appendLE32(UInt32(dataSize))
+        let samples = [Int16](repeating: 1, count: sampleCount)
+        samples.withUnsafeBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return }
+            wav.append(UnsafeBufferPointer(
+                start: UnsafeRawPointer(base).assumingMemoryBound(to: UInt8.self),
+                count: dataSize))
+        }
+        do {
+            let audioPlayer = try AVAudioPlayer(data: wav)
+            audioPlayer.numberOfLoops = -1
+            audioPlayer.volume = 0.01
+            audioPlayer.prepareToPlay()
+            if audioPlayer.play() {
+                player = audioPlayer
+            }
+        } catch {
+            player = nil
+        }
+    }
+
+    func stop() {
+        player?.stop()
+        player = nil
+        try? AVAudioSession.sharedInstance().setActive(
+            false, options: [.notifyOthersOnDeactivation])
     }
 }

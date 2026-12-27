@@ -27,3 +27,7 @@ void RemoteCallRun(void (^phase)(DemoPhase phase));
 /// The progress block reports stop step numbers 1...5 on the background
 /// queue; the done block is called on the background queue with the result.
 void RemoteCallStop(void (^progress)(NSInteger step), void (^done)(BOOL ok));
+
+/// Best-effort synchronous stop used from applicationWillTerminate so a
+/// walking pet does not leave SpringBoard parked while the app exits.
+void RemoteCallPetTerminateCleanup(void);
