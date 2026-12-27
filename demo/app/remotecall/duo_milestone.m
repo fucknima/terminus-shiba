@@ -9801,7 +9801,7 @@ static BOOL RCDuoRunOverlay(
             @"pet-window-frame-visible")) return NO;
     gRCDuoOverlayWindow = window;
     NSError *walkError = nil;
-    BOOL walked = RCDuoStartPetWalk(&pacSigner, targetThread,
+    BOOL walked = RCDuoStartPetWalk(signer, targetThread,
         targetOriginalOptions, exceptionPort, pending,
         &pendingActive, objcMsgSend, setjmpFn, atofFn, difftimeFn,
         runLoopFn, runLoopMode, mutableArrayClass, valueClass, window,
