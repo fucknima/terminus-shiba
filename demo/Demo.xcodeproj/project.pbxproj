@@ -33,6 +33,11 @@
 		A100000000000000000000F1 /* shiba_tap_1.png in Resources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F1 /* shiba_tap_1.png */; };
 		A100000000000000000000F2 /* shiba_tap_2.png in Resources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F2 /* shiba_tap_2.png */; };
 		A100000000000000000000F3 /* shiba_tap_3.png in Resources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F3 /* shiba_tap_3.png */; };
+		A100000000000000000000F4 /* shiba_walk_1.png in Resources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F4 /* shiba_walk_1.png */; };
+		A100000000000000000000F5 /* shiba_walk_2.png in Resources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F5 /* shiba_walk_2.png */; };
+		A100000000000000000000F6 /* shiba_walk_3.png in Resources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F6 /* shiba_walk_3.png */; };
+		A100000000000000000000F7 /* shiba_walk_4.png in Resources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F7 /* shiba_walk_4.png */; };
+		A100000000000000000000F8 /* shiba_blank.png in Resources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F8 /* shiba_blank.png */; };
 		B10000000000000000000001 /* kernelcache.iphone19,2-24A446 in Resources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000001 /* kernelcache.iphone19,2-24A446 */; };
 		A10000000000000000000027 /* duo_milestone.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003D /* duo_milestone.m */; };
 		A10000000000000000000028 /* duo_worker_io.m in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003F /* duo_worker_io.m */; };
@@ -86,6 +91,11 @@
 		A200000000000000000000F1 /* shiba_tap_1.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = shiba_tap_1.png; sourceTree = "<group>"; };
 		A200000000000000000000F2 /* shiba_tap_2.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = shiba_tap_2.png; sourceTree = "<group>"; };
 		A200000000000000000000F3 /* shiba_tap_3.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = shiba_tap_3.png; sourceTree = "<group>"; };
+		A200000000000000000000F4 /* shiba_walk_1.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = shiba_walk_1.png; sourceTree = "<group>"; };
+		A200000000000000000000F5 /* shiba_walk_2.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = shiba_walk_2.png; sourceTree = "<group>"; };
+		A200000000000000000000F6 /* shiba_walk_3.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = shiba_walk_3.png; sourceTree = "<group>"; };
+		A200000000000000000000F7 /* shiba_walk_4.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = shiba_walk_4.png; sourceTree = "<group>"; };
+		A200000000000000000000F8 /* shiba_blank.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = shiba_blank.png; sourceTree = "<group>"; };
 		B20000000000000000000001 /* kernelcache.iphone19,2-24A446 */ = {isa = PBXFileReference; lastKnownFileType = file; path = "kernelcache.iphone19,2-24A446"; sourceTree = "<group>"; };
 		A2000000000000000000003C /* duo_milestone.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = duo_milestone.h; sourceTree = "<group>"; };
 		A2000000000000000000003D /* duo_milestone.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = duo_milestone.m; sourceTree = "<group>"; };
@@ -160,6 +170,11 @@
 				A200000000000000000000F1 /* shiba_tap_1.png */,
 				A200000000000000000000F2 /* shiba_tap_2.png */,
 				A200000000000000000000F3 /* shiba_tap_3.png */,
+				A200000000000000000000F4 /* shiba_walk_1.png */,
+				A200000000000000000000F5 /* shiba_walk_2.png */,
+				A200000000000000000000F6 /* shiba_walk_3.png */,
+				A200000000000000000000F7 /* shiba_walk_4.png */,
+				A200000000000000000000F8 /* shiba_blank.png */,
 				B20000000000000000000001 /* kernelcache.iphone19,2-24A446 */,
 			);
 			path = app;
@@ -327,6 +342,11 @@
 				A100000000000000000000F1 /* shiba_tap_1.png in Resources */,
 				A100000000000000000000F2 /* shiba_tap_2.png in Resources */,
 				A100000000000000000000F3 /* shiba_tap_3.png in Resources */,
+				A100000000000000000000F4 /* shiba_walk_1.png in Resources */,
+				A100000000000000000000F5 /* shiba_walk_2.png in Resources */,
+				A100000000000000000000F6 /* shiba_walk_3.png in Resources */,
+				A100000000000000000000F7 /* shiba_walk_4.png in Resources */,
+				A100000000000000000000F8 /* shiba_blank.png in Resources */,
 				B10000000000000000000001 /* kernelcache.iphone19,2-24A446 in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

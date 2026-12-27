@@ -153,7 +153,7 @@ struct ContentView: View {
                                 .padding(.horizontal, 24)
                         }
                     } else {
-                        Text("柴犬会自己满屏幕走动；点它会开心地跳一下。把 App 留在后台柴犬才会继续走，不要上滑杀掉。")
+                        Text("柴犬会自己满屏幕随机走动，也会迈腿小跑；点它会开心地跳一下。把 App 留在后台柴犬才会继续走，不要上滑杀掉。")
                             .font(.footnote)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
