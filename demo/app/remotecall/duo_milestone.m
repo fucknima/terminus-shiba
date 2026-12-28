@@ -4,6 +4,7 @@
 #import "krw_private.h"
 
 #import <CoreFoundation/CoreFoundation.h>
+#import <UIKit/UIKit.h>
 #import <dispatch/dispatch.h>
 #import <dlfcn.h>
 #import <errno.h>
@@ -9291,6 +9292,8 @@ typedef struct {
     uint64_t basicAnimationClass;
     uint64_t keyframeAnimationClass;
     uint64_t tapClass;
+    uint64_t dataClass;
+    uint64_t unarchiverClass;
     uint64_t buffer;
     uint64_t scratch;
     size_t offsetCGRect;
@@ -9356,6 +9359,15 @@ static BOOL RCDuoPetSelector(RCDuoPetSetup *setup, const char *name,
     NSNumber *cached = cache[key];
     if (cached) {
         *selectorOut = cached.unsignedLongLongValue;
+        return YES;
+    }
+    uint64_t localSelector = (uint64_t)(uintptr_t)sel_registerName(name);
+    uint64_t translatedSelector = 0;
+    if (localSelector &&
+        RCDuoTranslateSharedCacheAddress(setup->signer, localSelector, YES,
+            &translatedSelector, NULL, @"pet-selector")) {
+        cache[key] = @(translatedSelector);
+        *selectorOut = translatedSelector;
         return YES;
     }
     size_t length = strlen(name) + 1;
@@ -9424,6 +9436,74 @@ static BOOL RCDuoPetNumber(RCDuoPetSetup *setup, size_t offset,
         return NO;
     }
     *numberOut = value;
+    return YES;
+}
+
+static BOOL RCDuoPetLoadColors(RCDuoPetSetup *setup, uint64_t *colors,
+                               unsigned count) {
+    UIColor *white = [UIColor whiteColor];
+    NSArray *source = @[
+        [UIColor orangeColor],
+        white,
+        [UIColor blackColor],
+        [UIColor redColor],
+        [UIColor yellowColor],
+        [UIColor purpleColor],
+        [UIColor clearColor],
+        [white colorWithAlphaComponent:0.93],
+        [white colorWithAlphaComponent:0.85],
+        [[UIColor redColor] colorWithAlphaComponent:0.25],
+    ];
+    if (source.count < count) return NO;
+    NSData *archive = [NSKeyedArchiver archivedDataWithRootObject:source];
+    if (!archive.length) {
+        RCDuoPetSetError(setup, 183, @"pet color archive failed");
+        return NO;
+    }
+    size_t bytes = archive.length;
+    size_t allocation = ((bytes + 79) / 80) * 80;
+    uint64_t arguments[2] = {allocation, 0};
+    uint64_t buffer = 0;
+    if (!RCDuoRemoteDispatch(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
+            setup->pendingActive, setup->mallocFn, arguments, 1, NULL, 0,
+            &buffer, setup->logger, RCDuoPetError(setup),
+            @"pet-color-buffer") || !buffer) {
+        RCDuoPetSetError(setup, 183, @"pet color buffer failed");
+        return NO;
+    }
+    if (!RCDuoRemoteWriteBytes(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
+            setup->pendingActive, setup->setjmpFn, buffer, archive.bytes,
+            bytes, setup->logger, RCDuoPetError(setup),
+            @"pet-color-bytes")) return NO;
+    uint64_t data = 0;
+    if (!RCDuoPetMsg(setup, setup->dataClass, "dataWithBytes:length:", 2,
+            buffer, (uint64_t)bytes, 0, 0, &data) || !data) {
+        RCDuoPetSetError(setup, 183, @"pet color NSData failed");
+        return NO;
+    }
+    uint64_t array = 0;
+    if (!RCDuoPetMsg(setup, setup->unarchiverClass,
+            "unarchiveObjectWithData:", 1, data, 0, 0, 0, &array) || !array) {
+        RCDuoPetSetError(setup, 183, @"pet color unarchive failed");
+        return NO;
+    }
+    uint64_t arrayCount = 0;
+    if (!RCDuoPetMsg(setup, array, "count", 0, 0, 0, 0, 0, &arrayCount) ||
+        arrayCount < count) {
+        RCDuoPetSetError(setup, 183, @"pet color array malformed");
+        return NO;
+    }
+    for (unsigned index = 0; index < count; ++index) {
+        uint64_t color = 0;
+        if (!RCDuoPetMsg(setup, array, "objectAtIndex:", 1, index, 0, 0, 0,
+                &color) || !color) {
+            RCDuoPetSetError(setup, 183, @"pet color unbox failed");
+            return NO;
+        }
+        colors[index] = color;
+    }
     return YES;
 }
 
@@ -9951,7 +10031,10 @@ static BOOL RCDuoRunOverlay(
         !RCDuoPetTargetClass(&setup, "CAKeyframeAnimation",
             &setup.keyframeAnimationClass) ||
         !RCDuoPetTargetClass(&setup, "UITapGestureRecognizer",
-            &setup.tapClass)) {
+            &setup.tapClass) ||
+        !RCDuoPetTargetClass(&setup, "NSData", &setup.dataClass) ||
+        !RCDuoPetTargetClass(&setup, "NSKeyedUnarchiver",
+            &setup.unarchiverClass)) {
         RCDuoPetSetError(&setup, 165,
             @"code-pet UIKit class resolution failed");
         return NO;
@@ -9960,19 +10043,35 @@ static BOOL RCDuoRunOverlay(
         @"RC DUO PET classes color=0x%016llx view=0x%016llx image=0x%016llx tap=0x%016llx",
         setup.colorClass, setup.viewClass, setup.imageClass, setup.tapClass);
 
-    uint64_t orange = 0, white = 0, black = 0, red = 0, yellow = 0;
-    uint64_t purple = 0, clear = 0, cream = 0, softWhite = 0, blush = 0;
-    if (!RCDuoPetNamedColor(&setup, "orangeColor", &orange) ||
-        !RCDuoPetNamedColor(&setup, "whiteColor", &white) ||
-        !RCDuoPetNamedColor(&setup, "blackColor", &black) ||
-        !RCDuoPetNamedColor(&setup, "redColor", &red) ||
-        !RCDuoPetNamedColor(&setup, "yellowColor", &yellow) ||
-        !RCDuoPetNamedColor(&setup, "purpleColor", &purple) ||
-        !RCDuoPetNamedColor(&setup, "clearColor", &clear) ||
-        !RCDuoPetColorAlpha(&setup, white, offsetAlphaCream, &cream) ||
-        !RCDuoPetColorAlpha(&setup, white, offsetAlphaSoft, &softWhite) ||
-        !RCDuoPetColorAlpha(&setup, red, offsetAlphaBlush, &blush))
-        return NO;
+    uint64_t colorValues[10] = {0};
+    void *savedErrorRef = setup.errorRef;
+    setup.errorRef = NULL;
+    BOOL directColors =
+        RCDuoPetNamedColor(&setup, "orangeColor", &colorValues[0]) &&
+        RCDuoPetNamedColor(&setup, "whiteColor", &colorValues[1]) &&
+        RCDuoPetNamedColor(&setup, "blackColor", &colorValues[2]) &&
+        RCDuoPetNamedColor(&setup, "redColor", &colorValues[3]) &&
+        RCDuoPetNamedColor(&setup, "yellowColor", &colorValues[4]) &&
+        RCDuoPetNamedColor(&setup, "purpleColor", &colorValues[5]) &&
+        RCDuoPetNamedColor(&setup, "clearColor", &colorValues[6]) &&
+        RCDuoPetColorAlpha(&setup, colorValues[1], offsetAlphaCream,
+            &colorValues[7]) &&
+        RCDuoPetColorAlpha(&setup, colorValues[1], offsetAlphaSoft,
+            &colorValues[8]) &&
+        RCDuoPetColorAlpha(&setup, colorValues[3], offsetAlphaBlush,
+            &colorValues[9]);
+    setup.errorRef = savedErrorRef;
+    if (!directColors) {
+        if (!RCDuoPetLoadColors(&setup, colorValues, 10)) return NO;
+    }
+    uint64_t orange = colorValues[0], white = colorValues[1];
+    uint64_t black = colorValues[2], red = colorValues[3];
+    uint64_t yellow = colorValues[4], purple = colorValues[5];
+    uint64_t clear = colorValues[6], cream = colorValues[7];
+    uint64_t softWhite = colorValues[8], blush = colorValues[9];
+    RCLog(logger,
+        @"RC DUO PET colors orange=0x%016llx white=0x%016llx black=0x%016llx",
+        orange, white, black);
 
     uint64_t keyFrame = 0, keyPosition = 0, keyRotation = 0;
     uint64_t keyScaleY = 0, keyTranslationY = 0;
