@@ -1,0 +1,60 @@
+name: Build Shiba Demo IPA (macOS 15)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | grep -v -i beta | sort -V | tail -1)/Contents/Developer" 2>/dev/null || true
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphone || true
+
+      - name: Audit static invariants
+        run: python3 demo/tests/audit_static.py
+
+      - name: Build Demo (unsigned)
+        run: |
+          set -euo pipefail
+          cd demo
+          xcodebuild -project Demo.xcodeproj -target Demo -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee "$RUNNER_TEMP/build.log" | tail -n 200
+
+      - name: Verify app bundle and package IPA
+        run: |
+          set -euo pipefail
+          APP="$(find demo -name 'Demo.app' -type d | head -n 1)"
+          echo "APP=${APP}"
+          test -d "${APP}"
+          test -f "${APP}/kernelcache.iphone19,2-24A446"
+          n=$(ls "${APP}" | grep -c '^mugi_.*\.png$')
+          test "$n" -eq 48 || { echo "expected 48 mugi sprites, found $n"; exit 1; }
+          rm -rf "$RUNNER_TEMP/pkg"
+          mkdir -p "$RUNNER_TEMP/pkg/Payload"
+          cp -R "${APP}" "$RUNNER_TEMP/pkg/Payload/"
+          cd "$RUNNER_TEMP/pkg"
+          zip -qry "$RUNNER_TEMP/TerminusShiba-unsigned.ipa" Payload
+          unzip -tqq "$RUNNER_TEMP/TerminusShiba-unsigned.ipa"
+          cd "$RUNNER_TEMP"
+          shasum -a 256 TerminusShiba-unsigned.ipa | tee TerminusShiba-unsigned.ipa.sha256
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminus-shiba-unsigned-ipa-m15
+          path: |
+            ${{ runner.temp }}/TerminusShiba-unsigned.ipa
+            ${{ runner.temp }}/TerminusShiba-unsigned.ipa.sha256
+          compression-level: 0
