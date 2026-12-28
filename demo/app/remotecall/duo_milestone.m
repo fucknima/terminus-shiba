@@ -9147,6 +9147,31 @@ static BOOL RCDuoRemotePhasePause(
     return YES;
 }
 
+static BOOL RCDuoRemotePhasePauseString(
+    RCDuoPACSigner *signer, uint64_t targetThread,
+    uint64_t targetOriginalOptions, mach_port_t exceptionPort,
+    RCDuoExceptionMessage *pending, BOOL *pendingActive,
+    uint64_t secondsStringAddress, uint64_t atofFn, uint64_t runLoopFn,
+    uint64_t runLoopMode, krw_log_block_t logger, NSError **error,
+    NSString *phase) {
+    uint64_t arguments[2] = {secondsStringAddress, 0};
+    if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, atofFn, arguments, 1,
+            NULL, 0, NULL, logger, error,
+            [phase stringByAppendingString:@"-duration"])) return NO;
+    arguments[0] = runLoopMode;
+    arguments[1] = 0;
+    uint64_t reason = 0;
+    if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, runLoopFn, arguments, 2,
+            NULL, 0, &reason, logger, error,
+            [phase stringByAppendingString:@"-run-loop"])) return NO;
+    RCLog(logger,
+        @"RC DUO CALL phase=%@ resumed=1 method=remote-run-loop seconds=fractional reason=%llu",
+        phase, reason);
+    return YES;
+}
+
 static BOOL RCDuoEnableNoPtrauthThreadState(
     uint64_t targetThread, uint64_t originalMachineFlagsWord,
     krw_log_block_t logger, NSError **error) {
@@ -9536,6 +9561,7 @@ typedef struct {
     double petSize;
     double minX, maxX, minY, maxY;
     double x, y;
+    double modelX, modelY;
     int flip;
     BOOL routeActive;
     double routeX0, routeY0, routeX1, routeY1;
@@ -9591,6 +9617,8 @@ static BOOL RCDuoPetSetModel(RCDuoPetContext *ctx, double cx, double cy,
     if (fy < 0.0) fy = 0.0;
     if (fy > maxY) fy = maxY;
     RCDuoRect frame = {fx, fy, ctx->windowSize, ctx->windowSize};
+    ctx->modelX = cx;
+    ctx->modelY = cy;
     return RCDuoSetViewStruct(ctx->signer, ctx->targetThread,
         ctx->targetOriginalOptions, ctx->exceptionPort, ctx->pending,
         ctx->pendingActive, ctx->objcMsgSend, ctx->setjmpFn, ctx->valueClass,
@@ -10030,7 +10058,7 @@ static BOOL RCDuoRunPetLoop(RCDuoPetContext *ctx,
             atomic_store_explicit(&gRCDuoQuietLogs, NO, memory_order_relaxed);
             RCLog(logger,
                 @"RC DUO PET ticks=%lu pos=%.0f,%.0f mode=%@ act=%@ taps=%u visits=%u tick_ms=%.0f",
-                ctx->ticks, ctx->x, ctx->y,
+                ctx->ticks, ctx->modelX, ctx->modelY,
                 ctx->routeActive ? @"walk" :
                     (ctx->actionActive ? @"act" : @"idle"),
                 (ctx->actionActive && ctx->actionClip) ?
@@ -10045,7 +10073,7 @@ static BOOL RCDuoRunPetLoop(RCDuoPetContext *ctx,
     if (failed) {
         RCLog(logger,
             @"RC DUO PET STOP ticks=%lu pos=%.0f,%.0f reason=error",
-            ctx->ticks, ctx->x, ctx->y);
+            ctx->ticks, ctx->modelX, ctx->modelY);
         return NO;
     }
     if (!RCDuoPetMsg(ctx, ctx->window, "setHidden:", 1, 1, 0, 0, 0, NULL,
@@ -10053,7 +10081,7 @@ static BOOL RCDuoRunPetLoop(RCDuoPetContext *ctx,
     gRCDuoOverlayWindow = 0;
     RCLog(logger,
         @"RC DUO PET STOP ticks=%lu pos=%.0f,%.0f reason=requested setHidden=1 taps=%u",
-        ctx->ticks, ctx->x, ctx->y, ctx->tapCount);
+        ctx->ticks, ctx->modelX, ctx->modelY, ctx->tapCount);
     return YES;
 }
 
@@ -10156,6 +10184,7 @@ static BOOL RCDuoRunOverlay(
     size_t offsetKeyTransform = 0, offsetTransformType = 0;
     size_t offsetWalkCycleDuration = 0, offsetSensorDuration = 0;
     size_t offsetSliceWalk = 0, offsetSliceAction = 0;
+    size_t offsetPauseShort = 0, offsetPauseCheckin = 0;
     RC_DUO_PET_TEXT(offsetFrame, "frame");
     RC_DUO_PET_TEXT(offsetCGRect, "{CGRect={CGPoint=dd}{CGSize=dd}}");
     RC_DUO_PET_TEXT(offsetCGPoint, "{CGPoint=dd}");
@@ -10168,6 +10197,8 @@ static BOOL RCDuoRunOverlay(
     RC_DUO_PET_TEXT(offsetSensorDuration, "1.4");
     RC_DUO_PET_TEXT(offsetSliceWalk, "0.48");
     RC_DUO_PET_TEXT(offsetSliceAction, "0.26");
+    RC_DUO_PET_TEXT(offsetPauseShort, "0.20");
+    RC_DUO_PET_TEXT(offsetPauseCheckin, "0.30");
 #undef RC_DUO_PET_TEXT
     enum { RCDuoPetDurationCount = 98 };
     size_t durationOffsets[RCDuoPetDurationCount] = {0};
@@ -10260,10 +10291,10 @@ static BOOL RCDuoRunOverlay(
     /* Let SpringBoard service its main run loop for a moment halfway through
      * setup so the watchdog never sees a long parked interval while the
      * 30 pet images are being loaded. */
-    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive,
-            RCDuoOverlayPhasePauseSeconds, difftimeFn, runLoopFn,
-            runLoopMode, logger, error, @"phase-1b")) return NO;
+    if (!RCDuoRemotePhasePauseString(signer, targetThread,
+            targetOriginalOptions, exceptionPort, pending, pendingActive,
+            buffer + offsetPauseShort, atofFn, runLoopFn, runLoopMode,
+            logger, error, @"phase-1b")) return NO;
 
     uint64_t app = 0, windows = 0, host = 0, scene = 0, window = 0;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
@@ -10335,10 +10366,10 @@ static BOOL RCDuoRunOverlay(
             &windowRect, sizeof(windowRect), logger, error,
             @"pet-window-frame")) return NO;
 
-    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive,
-            RCDuoOverlayPhasePauseSeconds, difftimeFn, runLoopFn,
-            runLoopMode, logger, error, @"phase-1")) return NO;
+    if (!RCDuoRemotePhasePauseString(signer, targetThread,
+            targetOriginalOptions, exceptionPort, pending, pendingActive,
+            buffer + offsetPauseShort, atofFn, runLoopFn, runLoopMode,
+            logger, error, @"phase-1")) return NO;
     if (progress) progress(4);
 
     uint64_t containerView = 0;
@@ -10513,15 +10544,16 @@ static BOOL RCDuoRunOverlay(
             "addSubview:", 1, button, 0, 0, 0, NULL, logger, error))
         return NO;
 
-    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive,
-            RCDuoOverlayPhasePauseSeconds, difftimeFn, runLoopFn,
-            runLoopMode, logger, error, @"phase-2")) return NO;
+    if (!RCDuoRemotePhasePauseString(signer, targetThread,
+            targetOriginalOptions, exceptionPort, pending, pendingActive,
+            buffer + offsetPauseShort, atofFn, runLoopFn, runLoopMode,
+            logger, error, @"phase-2")) return NO;
     if (progress) progress(5);
 
-    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, 1, difftimeFn, runLoopFn,
-            runLoopMode, logger, error, @"phase-3-checkin")) return NO;
+    if (!RCDuoRemotePhasePauseString(signer, targetThread,
+            targetOriginalOptions, exceptionPort, pending, pendingActive,
+            buffer + offsetPauseCheckin, atofFn, runLoopFn, runLoopMode,
+            logger, error, @"phase-3-checkin")) return NO;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, window,
             "setHidden:", 1, 0, 0, 0, 0, NULL, logger, error)) return NO;
@@ -10618,6 +10650,8 @@ static BOOL RCDuoRunOverlay(
     ctx.maxY = maxY;
     ctx.x = initialX;
     ctx.y = initialY;
+    ctx.modelX = initialX;
+    ctx.modelY = initialY;
     ctx.flip = 1;
     ctx.shownPose = -1;
     ctx.shownFx = 0;
