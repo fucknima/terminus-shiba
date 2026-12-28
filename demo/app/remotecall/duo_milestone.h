@@ -161,8 +161,6 @@ typedef NS_ENUM(NSInteger, RCDuoProgressStage) {
     RCDuoProgressOverlayImage = 4,
     RCDuoProgressOverlayAnimation = 5,
     RCDuoProgressRestore = 6,
-    /* Walking pet is visible and the session stays active until stop. */
-    RCDuoProgressPetActive = 7,
 };
 
 /// Runs ForceQuit's three-phase SpringBoard overlay through the exact Duo
@@ -170,18 +168,6 @@ typedef NS_ENUM(NSInteger, RCDuoProgressStage) {
 /// Supplies the current screen size in points for the desktop-pet window.
 FOUNDATION_EXPORT void krw_duo_set_overlay_screen_size(double width,
                                                       double height);
-
-/// Walking-pet session lifecycle.  krw_duo_remote_call() now blocks while the
-/// pet is walking inside SpringBoard and returns after the stop request hid
-/// the window and restored the target.  The app thread coordinates that stop.
-FOUNDATION_EXPORT void krw_duo_remote_pet_reset(void);
-FOUNDATION_EXPORT void krw_duo_remote_pet_request_stop(void);
-FOUNDATION_EXPORT BOOL krw_duo_remote_pet_is_active(void);
-FOUNDATION_EXPORT BOOL krw_duo_remote_pet_had_session(void);
-FOUNDATION_EXPORT BOOL krw_duo_remote_pet_is_finished(BOOL * _Nullable ok);
-FOUNDATION_EXPORT BOOL krw_duo_remote_pet_wait_done(double timeoutSeconds,
-                                                     BOOL * _Nullable ok);
-FOUNDATION_EXPORT void krw_duo_remote_pet_note_finished(BOOL ok);
 
 FOUNDATION_EXPORT BOOL krw_duo_remote_call(
     void (^ _Nullable progress)(NSInteger stage),

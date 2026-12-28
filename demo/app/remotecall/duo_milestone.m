@@ -1,6 +1,7 @@
 #import "duo_milestone.h"
 
 #import "offsets_24a94425.h"
+#import "krw_private.h"
 
 #import <CoreFoundation/CoreFoundation.h>
 #import <dispatch/dispatch.h>
@@ -234,83 +235,11 @@ static BOOL gRCDuoCleanupRequested;
 /* App-supplied screen size (points) for positioning the pet window. */
 static double gRCDuoOverlayScreenWidth = 402.0;
 static double gRCDuoOverlayScreenHeight = 874.0;
-/* Walking-pet session state shared between the RemoteCall thread and the app
- * UI thread.  0 = idle, 1 = looping inside SpringBoard, 2 = stopped cleanly,
- * 3 = loop ended with an error. */
-static _Atomic int gRCDuoPetState;
-static _Atomic BOOL gRCDuoPetStopRequested;
-static dispatch_semaphore_t gRCDuoPetDoneSemaphore;
-/* Per-tick RemoteCall tracing is suppressed so the walk does not fsync a
- * dozen Demo.log lines per step; the loop logs a one-second summary itself. */
-static _Atomic BOOL gRCDuoQuietLogs;
-
 void krw_duo_set_overlay_screen_size(double width, double height) {
     if (width > 100.0 && width < 4000.0) gRCDuoOverlayScreenWidth = width;
     if (height > 100.0 && height < 4000.0) gRCDuoOverlayScreenHeight = height;
 }
 
-void krw_duo_remote_pet_reset(void) {
-    atomic_store_explicit(&gRCDuoPetStopRequested, NO, memory_order_release);
-    gRCDuoPetDoneSemaphore = dispatch_semaphore_create(0);
-    atomic_store_explicit(&gRCDuoPetState, 0, memory_order_release);
-}
-
-void krw_duo_remote_pet_request_stop(void) {
-    atomic_store_explicit(&gRCDuoPetStopRequested, YES,
-                          memory_order_release);
-}
-
-BOOL krw_duo_remote_pet_is_active(void) {
-    return atomic_load_explicit(&gRCDuoPetState, memory_order_acquire) == 1;
-}
-
-BOOL krw_duo_remote_pet_had_session(void) {
-    return atomic_load_explicit(&gRCDuoPetState, memory_order_acquire) != 0;
-}
-
-BOOL krw_duo_remote_pet_is_finished(BOOL *ok) {
-    int state = atomic_load_explicit(&gRCDuoPetState, memory_order_acquire);
-    if (state != 2 && state != 3) return NO;
-    if (ok) *ok = state == 2;
-    return YES;
-}
-
-BOOL krw_duo_remote_pet_wait_done(double timeoutSeconds, BOOL *ok) {
-    int state = atomic_load_explicit(&gRCDuoPetState, memory_order_acquire);
-    if (state == 2 || state == 3) {
-        if (ok) *ok = state == 2;
-        return YES;
-    }
-    if (state != 1) {
-        if (ok) *ok = NO;
-        return NO;
-    }
-    dispatch_semaphore_t semaphore = gRCDuoPetDoneSemaphore;
-    if (!semaphore) {
-        if (ok) *ok = NO;
-        return NO;
-    }
-    dispatch_time_t deadline = dispatch_time(DISPATCH_TIME_NOW,
-        (int64_t)(timeoutSeconds * (double)NSEC_PER_SEC));
-    if (dispatch_semaphore_wait(semaphore, deadline) != 0) {
-        if (ok) *ok = NO;
-        return NO;
-    }
-    state = atomic_load_explicit(&gRCDuoPetState, memory_order_acquire);
-    if (ok) *ok = state == 2;
-    return state == 2 || state == 3;
-}
-
-void krw_duo_remote_pet_note_finished(BOOL ok) {
-    int expected = 1;
-    int desired = ok ? 2 : 3;
-    if (!atomic_compare_exchange_strong_explicit(&gRCDuoPetState, &expected,
-            desired, memory_order_acq_rel, memory_order_acquire)) {
-        return;
-    }
-    dispatch_semaphore_t semaphore = gRCDuoPetDoneSemaphore;
-    if (semaphore) dispatch_semaphore_signal(semaphore);
-}
 enum { RCDuoRetainedExceptionPortCapacity = 2 };
 static mach_port_t
     gRCDuoRetainedExceptionPorts[RCDuoRetainedExceptionPortCapacity];
@@ -520,7 +449,6 @@ BOOL krw_duo_remotecall_milestone_is_supported(void) {
 }
 
 static void RCLog(krw_log_block_t logger, NSString *format, ...) {
-    if (atomic_load_explicit(&gRCDuoQuietLogs, memory_order_relaxed)) return;
     va_list args;
     va_start(args, format);
     NSString *line = [[NSString alloc] initWithFormat:format arguments:args];
@@ -6140,10 +6068,6 @@ BOOL krw_duo_port_probe(krw_log_block_t logger, NSError **error) {
         return NO;
     }
     KRWInfo info = krw_info();
-    if (!(info.capabilities & KRWCapabilityArbitraryMappedRead)) {
-        if (error) *error = RCError(3, @"mapped kernel read unavailable");
-        return NO;
-    }
     pid_t pid = RCTargetPIDFromArguments();
     if (pid < 0) {
         if (error) *error = RCError(27,
@@ -6439,10 +6363,6 @@ BOOL krw_duo_ipc_pac_compare(krw_log_block_t logger, NSError **error) {
         return NO;
     }
     KRWInfo info = krw_info();
-    if (!(info.capabilities & KRWCapabilityArbitraryMappedRead)) {
-        if (error) *error = RCError(3, @"mapped kernel read unavailable");
-        return NO;
-    }
     uint64_t proc = 0;
     if (!RCResolveProcByPID(getpid(), info.kernelSlide, &proc, error))
         return NO;
@@ -9323,7 +9243,7 @@ static BOOL RCDuoSetViewStruct(
 }
 
 
-/* ---------- Mugi-style desktop pet ---------- */
+/* ---------- autonomous Mugi desktop pet ---------- */
 
 enum {
     RCDuoPoseStand = 0, RCDuoPoseSit, RCDuoPoseSmile, RCDuoPoseWave,
@@ -9344,16 +9264,6 @@ static const char *const kRCDuoPoseBase[RCDuoPoseCount] = {
     "mugi_walk0", "mugi_walk1", "mugi_walk2", "mugi_walk3",
     "mugi_walk4", "mugi_walk5",
 };
-enum {
-    RCDuoFxNone = 0, RCDuoFxHeart, RCDuoFxFlower, RCDuoFxNote,
-    RCDuoFxStar, RCDuoFxSleep, RCDuoFxBall, RCDuoFxCount
-};
-static const char *const kRCDuoFxBase[RCDuoFxCount] = {
-    "", "mugi_fx_heart", "mugi_fx_flower", "mugi_fx_note",
-    "mugi_fx_star", "mugi_fx_sleep", "mugi_fx_ball",
-};
-static uint64_t gRCDuoPetPoseImages[RCDuoPoseCount];
-static uint64_t gRCDuoPetFxImages[RCDuoFxCount];
 
 typedef struct {
     uint8_t pose;
@@ -9363,75 +9273,9 @@ typedef struct {
 typedef struct {
     const char *name;
     double duration;
-    uint8_t fx;
     const RCDuoClipStep *steps;
     uint8_t stepCount;
 } RCDuoClip;
-
-static const RCDuoClipStep kRCDuoStepsHello[] = {
-    {RCDuoPoseWave, 0.0}, {RCDuoPoseSmile, 0.35},
-    {RCDuoPoseWave, 0.48}, {RCDuoPoseSit, 0.89},
-};
-static const RCDuoClipStep kRCDuoStepsGiggle[] = {
-    {RCDuoPoseSmile, 0.0}, {RCDuoPoseRelax, 0.37},
-    {RCDuoPoseSmile, 0.52}, {RCDuoPoseSit, 0.87},
-};
-static const RCDuoClipStep kRCDuoStepsKiss[] = {
-    {RCDuoPoseRelax, 0.0}, {RCDuoPoseBeg, 0.26},
-    {RCDuoPoseSmile, 0.57}, {RCDuoPoseRelax, 0.84},
-};
-static const RCDuoClipStep kRCDuoStepsBeg[] = {
-    {RCDuoPoseBeg, 0.0}, {RCDuoPoseTilt, 0.46},
-    {RCDuoPoseBeg, 0.62}, {RCDuoPoseSit, 0.92},
-};
-static const RCDuoClipStep kRCDuoStepsPlay[] = {
-    {RCDuoPoseBow, 0.0}, {RCDuoPoseFetch, 0.22},
-    {RCDuoPoseCuddle, 0.56}, {RCDuoPoseBow, 0.90},
-};
-static const RCDuoClipStep kRCDuoStepsLeap[] = {
-    {RCDuoPoseBow, 0.0}, {RCDuoPoseJump, 0.14},
-    {RCDuoPoseBow, 0.64}, {RCDuoPoseSmile, 0.76},
-};
-static const RCDuoClipStep kRCDuoStepsRoll[] = {
-    {RCDuoPoseBow, 0.0}, {RCDuoPoseBelly, 0.16},
-    {RCDuoPoseBow, 0.78}, {RCDuoPoseSmile, 0.91},
-};
-static const RCDuoClipStep kRCDuoStepsCurious[] = {
-    {RCDuoPoseTilt, 0.0}, {RCDuoPoseSit, 0.37},
-    {RCDuoPoseTilt, 0.51}, {RCDuoPoseWave, 0.84},
-};
-static const RCDuoClipStep kRCDuoStepsSnack[] = {
-    {RCDuoPoseBeg, 0.0}, {RCDuoPoseSnack, 0.22},
-    {RCDuoPoseRelax, 0.72}, {RCDuoPoseSmile, 0.86},
-};
-static const RCDuoClipStep kRCDuoStepsMusic[] = {
-    {RCDuoPoseSmile, 0.0}, {RCDuoPoseWave, 0.27},
-    {RCDuoPoseSmile, 0.48}, {RCDuoPoseWave, 0.69},
-    {RCDuoPoseRelax, 0.88},
-};
-static const RCDuoClipStep kRCDuoStepsHighFive[] = {
-    {RCDuoPoseWave, 0.0}, {RCDuoPoseJump, 0.27},
-    {RCDuoPoseWave, 0.63}, {RCDuoPoseSmile, 0.87},
-};
-static const RCDuoClipStep kRCDuoStepsBounce[] = {
-    {RCDuoPoseBow, 0.0}, {RCDuoPoseJump, 0.11},
-    {RCDuoPoseBow, 0.36}, {RCDuoPoseJump, 0.46},
-    {RCDuoPoseBow, 0.79}, {RCDuoPoseSmile, 0.89},
-};
-static const RCDuoClip kRCDuoTapClips[12] = {
-    {"hello", 1.55, RCDuoFxFlower, kRCDuoStepsHello, 4},
-    {"giggle", 1.55, RCDuoFxHeart, kRCDuoStepsGiggle, 4},
-    {"kiss", 1.65, RCDuoFxHeart, kRCDuoStepsKiss, 4},
-    {"beg", 1.70, RCDuoFxStar, kRCDuoStepsBeg, 4},
-    {"play", 2.14, RCDuoFxFlower, kRCDuoStepsPlay, 4},
-    {"leap", 1.30, RCDuoFxStar, kRCDuoStepsLeap, 4},
-    {"roll", 2.00, RCDuoFxHeart, kRCDuoStepsRoll, 4},
-    {"curious", 1.95, RCDuoFxFlower, kRCDuoStepsCurious, 4},
-    {"snack", 2.15, RCDuoFxHeart, kRCDuoStepsSnack, 4},
-    {"music", 1.92, RCDuoFxNote, kRCDuoStepsMusic, 5},
-    {"highFive", 1.64, RCDuoFxStar, kRCDuoStepsHighFive, 4},
-    {"bounce", 1.85, RCDuoFxNote, kRCDuoStepsBounce, 6},
-};
 
 static const RCDuoClipStep kRCDuoStepsListen[] = {
     {RCDuoPoseSit, 0.0}, {RCDuoPoseTilt, 0.16},
@@ -9472,17 +9316,21 @@ static const RCDuoClipStep kRCDuoStepsSit[] = {
     {RCDuoPoseSit, 0.56}, {RCDuoPoseStand, 0.86},
 };
 static const RCDuoClip kRCDuoIdleClips[10] = {
-    {"listen", 1.86, RCDuoFxNone, kRCDuoStepsListen, 4},
-    {"stretch", 1.52, RCDuoFxNone, kRCDuoStepsStretch, 3},
-    {"scratch", 2.10, RCDuoFxNone, kRCDuoStepsScratch, 4},
-    {"nap", 5.00, RCDuoFxSleep, kRCDuoStepsNap, 5},
-    {"sniff", 1.26, RCDuoFxNone, kRCDuoStepsSniff, 3},
-    {"butterfly", 2.55, RCDuoFxNone, kRCDuoStepsButterfly, 3},
-    {"watch", 1.35, RCDuoFxNone, kRCDuoStepsWatch, 3},
-    {"happy", 1.52, RCDuoFxNote, kRCDuoStepsHappy, 4},
-    {"yawn", 2.15, RCDuoFxNone, kRCDuoStepsYawn, 4},
-    {"sit", 1.73, RCDuoFxNone, kRCDuoStepsSit, 4},
+    {"listen", 1.86, kRCDuoStepsListen, 4},
+    {"stretch", 1.52, kRCDuoStepsStretch, 3},
+    {"scratch", 2.10, kRCDuoStepsScratch, 4},
+    {"nap", 5.00, kRCDuoStepsNap, 5},
+    {"sniff", 1.26, kRCDuoStepsSniff, 3},
+    {"butterfly", 2.55, kRCDuoStepsButterfly, 3},
+    {"watch", 1.35, kRCDuoStepsWatch, 3},
+    {"happy", 1.52, kRCDuoStepsHappy, 4},
+    {"yawn", 2.15, kRCDuoStepsYawn, 4},
+    {"sit", 1.73, kRCDuoStepsSit, 4},
 };
+
+static uint64_t gRCDuoPetPoseImages[RCDuoPoseCount];
+static uint64_t gRCDuoPetReactImages[13];
+static uint64_t gRCDuoPetBlankImage;
 
 static double RCDuoPetRandom01(uint32_t *state) {
     uint32_t x = *state;
@@ -9501,23 +9349,210 @@ static uint8_t RCDuoPetClipPose(const RCDuoClip *clip, double elapsed) {
     return pose;
 }
 
-static int RCDuoPetPickBag(uint32_t *rng, uint8_t *bag, unsigned *count,
-                           unsigned total, int *last) {
-    if (!*count) {
-        for (unsigned index = 0; index < total; ++index) bag[index] = (uint8_t)index;
-        *count = total;
+enum {
+    RCDuoTimelineFrames = 72,     /* 0.5 s pose frames, 36 s loop */
+    RCDuoTimelineSeconds = 36,    /* 1.0 s movement/visibility steps */
+    RCDuoTimelineBlank = 255,
+    RCDuoPetTag = 0x53484942,     /* 'SHIB' */
+};
+
+/* Build a self-running 36 s behaviour loop: a random 3x4 zone patrol with
+ * turns/bounces, pauses at each destination for a random Mugi idle clip, and
+ * a final walk back to the start so the loop seams cleanly.  No app process
+ * is needed to play this timeline; it is baked into CoreAnimation/UIKit
+ * animations inside SpringBoard. */
+static void RCDuoGeneratePetTimeline(
+    uint32_t rngSeed, double startX, double startY,
+    double minX, double maxX, double minY, double maxY,
+    uint8_t poseFrames[RCDuoTimelineFrames],
+    uint8_t walkOn[RCDuoTimelineSeconds + 1],
+    double moveX[RCDuoTimelineSeconds + 1],
+    double moveY[RCDuoTimelineSeconds + 1]) {
+    double secX[RCDuoTimelineSeconds];
+    double secY[RCDuoTimelineSeconds];
+    double secClipStart[RCDuoTimelineSeconds];
+    const RCDuoClip *secClip[RCDuoTimelineSeconds];
+    uint8_t secWalk[RCDuoTimelineSeconds];
+    for (unsigned i = 0; i < RCDuoTimelineSeconds; ++i) {
+        secX[i] = startX;
+        secY[i] = startY;
+        secClipStart[i] = 0.0;
+        secClip[i] = NULL;
+        secWalk[i] = 1;
     }
-    unsigned pick = (unsigned)(RCDuoPetRandom01(rng) * (double)(*count));
-    if (pick >= *count) pick = *count - 1;
-    if (*count > 1 && (int)bag[pick] == *last) {
-        pick = (pick + 1) % (*count);
+    uint32_t rng = rngSeed ? rngSeed : 0x51b4a7e3u;
+    uint8_t cellBag[12];
+    unsigned cellBagCount = 0;
+    int lastCell = -1;
+    uint8_t idleBag[10];
+    unsigned idleBagCount = 0;
+    int lastIdle = -1;
+    double x = startX, y = startY;
+    unsigned cols = 3, rows = 4;
+    if (gRCDuoOverlayScreenWidth > gRCDuoOverlayScreenHeight) {
+        cols = 4;
+        rows = 3;
     }
-    int chosen = bag[pick];
-    bag[pick] = bag[*count - 1];
-    (*count)--;
-    *last = chosen;
-    return chosen;
+    double spanX = maxX - minX;
+    double spanY = maxY - minY;
+    double span = hypot(spanX, spanY);
+    if (span < 1.0) span = 1.0;
+    double size = 136.0;
+    int second = 0;
+    while (second < RCDuoTimelineSeconds - 4) {
+        if (!cellBagCount) {
+            for (unsigned i = 0; i < 12; ++i) cellBag[i] = (uint8_t)i;
+            cellBagCount = 12;
+        }
+        BOOL longTrip = RCDuoPetRandom01(&rng) < 0.18;
+        double px[12], py[12], weight[12], total = 0.0;
+        unsigned count = cellBagCount;
+        for (unsigned i = 0; i < count; ++i) {
+            unsigned cell = cellBag[i];
+            unsigned col = cell % cols;
+            unsigned row = cell / cols;
+            double u = RCDuoPetRandom01(&rng);
+            double fx;
+            if (u < 0.135 && col == 0) fx = 0.0;
+            else if (u > 0.865 && col == cols - 1) fx = 1.0;
+            else fx = ((double)col + RCDuoPetRandom01(&rng)) / (double)cols;
+            u = RCDuoPetRandom01(&rng);
+            double fy;
+            if (u < 0.135 && row == 0) fy = 0.0;
+            else if (u > 0.865 && row == rows - 1) fy = 1.0;
+            else fy = ((double)row + RCDuoPetRandom01(&rng)) / (double)rows;
+            px[i] = minX + spanX * fx;
+            py[i] = minY + spanY * fy;
+            double d = hypot(px[i] - x, py[i] - y);
+            double w;
+            if (longTrip) {
+                w = 0.4 + d / span;
+            } else {
+                double r = d / span;
+                w = 1.0 / (0.17 + r * r * 5.0);
+            }
+            if (d < fmin(size * 0.72, span * 0.13)) w *= 0.12;
+            if ((int)cell == lastCell && count > 1) w = 0.0;
+            weight[i] = w;
+            total += w;
+        }
+        if (total <= 0.0) {
+            total = 0.0;
+            for (unsigned i = 0; i < count; ++i) {
+                weight[i] = 1.0;
+                total += 1.0;
+            }
+        }
+        double pick = RCDuoPetRandom01(&rng) * total;
+        unsigned chosen = 0;
+        double acc = 0.0;
+        for (unsigned i = 0; i < count; ++i) {
+            acc += weight[i];
+            if (pick < acc || i + 1 == count) {
+                chosen = i;
+                break;
+            }
+        }
+        int cell = cellBag[chosen];
+        cellBag[chosen] = cellBag[count - 1];
+        cellBagCount = count - 1;
+        double tx = px[chosen], ty = py[chosen];
+        if (tx < minX) tx = minX;
+        if (tx > maxX) tx = maxX;
+        if (ty < minY) ty = minY;
+        if (ty > maxY) ty = maxY;
+        double dx = tx - x, dy = ty - y;
+        double dist = hypot(dx, dy);
+        double pace = 62.0 + RCDuoPetRandom01(&rng) * 22.0;
+        int seconds = (int)ceil(dist * 1.05 / pace);
+        if (seconds < 1) seconds = 1;
+        int budget = (RCDuoTimelineSeconds - 4) - second;
+        if (seconds > budget) seconds = budget;
+        if (seconds < 1) break;
+        for (int s = 0; s < seconds; ++s) {
+            double f = (double)(s + 1) / (double)seconds;
+            secX[second + s] = x + (tx - x) * f;
+            secY[second + s] = y + (ty - y) * f;
+            secWalk[second + s] = 1;
+            secClip[second + s] = NULL;
+        }
+        x = secX[second + seconds - 1];
+        y = secY[second + seconds - 1];
+        lastCell = cell;
+        second += seconds;
+        if (second >= RCDuoTimelineSeconds - 4) break;
+        if (RCDuoPetRandom01(&rng) < 0.45) {
+            if (!idleBagCount) {
+                for (unsigned i = 0; i < 10; ++i) idleBag[i] = (uint8_t)i;
+                idleBagCount = 10;
+            }
+            unsigned p = (unsigned)(RCDuoPetRandom01(&rng) * idleBagCount);
+            if (p >= idleBagCount) p = idleBagCount - 1;
+            if (idleBagCount > 1 && (int)idleBag[p] == lastIdle) {
+                p = (p + 1) % idleBagCount;
+            }
+            int clipIndex = idleBag[p];
+            idleBag[p] = idleBag[idleBagCount - 1];
+            idleBagCount--;
+            lastIdle = clipIndex;
+            const RCDuoClip *clip = &kRCDuoIdleClips[clipIndex];
+            int frames = (int)ceil(clip->duration);
+            if (frames < 2) frames = 2;
+            int left = (RCDuoTimelineSeconds - 4) - second;
+            if (frames <= left) {
+                double startSec = (double)second;
+                for (int s = 0; s < frames; ++s) {
+                    secX[second + s] = x;
+                    secY[second + s] = y;
+                    secWalk[second + s] = 0;
+                    secClip[second + s] = clip;
+                    secClipStart[second + s] = startSec;
+                }
+                second += frames;
+            }
+        }
+    }
+    int remain = RCDuoTimelineSeconds - second;
+    if (remain > 0) {
+        double fromX = x, fromY = y;
+        for (int s = 0; s < remain; ++s) {
+            double f = (double)(s + 1) / (double)remain;
+            secX[second + s] = fromX + (startX - fromX) * f;
+            secY[second + s] = fromY + (startY - fromY) * f;
+            secWalk[second + s] = 1;
+            secClip[second + s] = NULL;
+        }
+        second = RCDuoTimelineSeconds;
+    }
+    for (unsigned s = 0; s < RCDuoTimelineSeconds; ++s) {
+        for (unsigned half = 0; half < 2; ++half) {
+            unsigned frame = s * 2 + half;
+            if (secWalk[s] || !secClip[s]) {
+                poseFrames[frame] = RCDuoTimelineBlank;
+            } else {
+                double elapsed = (double)s + (double)half * 0.5 -
+                    secClipStart[s];
+                poseFrames[frame] = RCDuoPetClipPose(secClip[s], elapsed);
+            }
+        }
+        walkOn[s + 1] = secWalk[s] ? 1 : 0;
+        moveX[s + 1] = secX[s];
+        moveY[s + 1] = secY[s];
+    }
+    walkOn[0] = walkOn[1];
+    moveX[0] = startX;
+    moveY[0] = startY;
+    (void)second;
 }
+
+static BOOL RCDuoRemoteMessage(
+    RCDuoPACSigner *signer, uint64_t targetThread,
+    uint64_t targetOriginalOptions, mach_port_t exceptionPort,
+    RCDuoExceptionMessage *pending, BOOL *pendingActive,
+    uint64_t objcMsgSend, uint64_t receiver, const char *selector,
+    NSUInteger argumentCount, uint64_t a1, uint64_t a2, uint64_t a3,
+    uint64_t a4, uint64_t *result, krw_log_block_t logger,
+    NSError **error);
 
 typedef struct {
     RCDuoPACSigner *signer;
@@ -9529,560 +9564,101 @@ typedef struct {
     uint64_t objcMsgSend;
     uint64_t setjmpFn;
     uint64_t atofFn;
+    uint64_t difftimeFn;
     uint64_t runLoopFn;
     uint64_t runLoopMode;
     uint64_t valueClass;
+    uint64_t imageClass;
+    uint64_t stringClass;
+    uint64_t numberClass;
+    uint64_t mutableArrayClass;
     uint64_t animationClass;
-    uint64_t window;
-    uint64_t windowLayer;
-    uint64_t containerView;
-    uint64_t walkView;
-    uint64_t poseView;
-    uint64_t fxView;
-    uint64_t keyFrame;
-    uint64_t keyPosition;
-    uint64_t keyWalk;
-    uint64_t keyFillMode;
-    uint64_t keyTransform;
-    uint64_t blankImage;
-    uint64_t flipLeftValue;
-    uint64_t flipRightValue;
+    uint64_t tapClass;
     uint64_t buffer;
     uint64_t scratch;
     size_t offsetCGRect;
     size_t offsetCGPoint;
-    const size_t *durationOffsets;
-    unsigned durationCount;
-    size_t offsetSliceWalk;
-    size_t offsetSliceAction;
-    double screenWidth;
-    double screenHeight;
-    double windowSize;
-    double petSize;
-    double minX, maxX, minY, maxY;
-    double x, y;
-    double modelX, modelY;
-    int flip;
-    BOOL routeActive;
-    double routeX0, routeY0, routeX1, routeY1;
-    double routeDuration;
-    CFAbsoluteTime routeStart;
-    int arrivedCell;
-    BOOL actionActive;
-    const RCDuoClip *actionClip;
-    CFAbsoluteTime actionStart;
-    int shownPose;
-    int shownFx;
-    BOOL fxVisible;
-    BOOL walkHidden;
-    BOOL sensorWasAnimating;
-    uint32_t rng;
-    uint8_t tapBag[16];
-    unsigned tapBagCount;
-    int lastTap;
-    uint8_t idleBag[16];
-    unsigned idleBagCount;
-    int lastIdle;
-    uint8_t cellBag[12];
-    unsigned cellBagCount;
-    int lastCell;
-    double leadTime;
-    unsigned long ticks;
-    unsigned tapCount;
-    unsigned visits;
-    unsigned long actionsPlayed;
-    CFAbsoluteTime lastReport;
-} RCDuoPetContext;
+    krw_log_block_t logger;
+    NSError **error;
+} RCDuoPetSetup;
 
-static BOOL RCDuoPetMsg(RCDuoPetContext *ctx, uint64_t receiver,
+static BOOL RCDuoPetMsg(RCDuoPetSetup *setup, uint64_t receiver,
                         const char *selector, NSUInteger argc,
                         uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4,
-                        uint64_t *result, krw_log_block_t logger,
-                        NSError **error) {
-    return RCDuoRemoteMessage(ctx->signer, ctx->targetThread,
-        ctx->targetOriginalOptions, ctx->exceptionPort, ctx->pending,
-        ctx->pendingActive, ctx->objcMsgSend, receiver, selector, argc,
-        a1, a2, a3, a4, result, logger, error);
+                        uint64_t *result) {
+    return RCDuoRemoteMessage(setup->signer, setup->targetThread,
+        setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
+        setup->pendingActive, setup->objcMsgSend, receiver, selector, argc,
+        a1, a2, a3, a4, result, setup->logger, setup->error);
 }
 
-static BOOL RCDuoPetSetModel(RCDuoPetContext *ctx, double cx, double cy,
-                             krw_log_block_t logger, NSError **error) {
-    double half = ctx->windowSize * 0.5;
-    double fx = cx - half;
-    double fy = cy - half;
-    double maxX = ctx->screenWidth - ctx->windowSize;
-    double maxY = ctx->screenHeight - ctx->windowSize;
-    if (fx < 0.0) fx = 0.0;
-    if (fx > maxX) fx = maxX;
-    if (fy < 0.0) fy = 0.0;
-    if (fy > maxY) fy = maxY;
-    RCDuoRect frame = {fx, fy, ctx->windowSize, ctx->windowSize};
-    ctx->modelX = cx;
-    ctx->modelY = cy;
-    return RCDuoSetViewStruct(ctx->signer, ctx->targetThread,
-        ctx->targetOriginalOptions, ctx->exceptionPort, ctx->pending,
-        ctx->pendingActive, ctx->objcMsgSend, ctx->setjmpFn, ctx->valueClass,
-        ctx->scratch, ctx->buffer + ctx->offsetCGRect, ctx->keyFrame,
-        ctx->window, &frame, sizeof(frame), logger, error, @"pet-model");
-}
-
-static BOOL RCDuoPetPointValue(RCDuoPetContext *ctx, double x, double y,
-                               uint64_t *valueOut, krw_log_block_t logger,
-                               NSError **error, NSString *label) {
-    double point[2] = {x, y};
-    if (!RCDuoRemoteWriteBytes(ctx->signer, ctx->targetThread,
-            ctx->targetOriginalOptions, ctx->exceptionPort, ctx->pending,
-            ctx->pendingActive, ctx->setjmpFn, ctx->scratch, point,
-            sizeof(point), logger, error, label)) return NO;
+static BOOL RCDuoPetString(RCDuoPetSetup *setup, size_t offset,
+                           uint64_t *stringOut) {
     uint64_t value = 0;
-    if (!RCDuoRemoteMessage(ctx->signer, ctx->targetThread,
-            ctx->targetOriginalOptions, ctx->exceptionPort, ctx->pending,
-            ctx->pendingActive, ctx->objcMsgSend, ctx->valueClass,
-            "valueWithBytes:objCType:", 2, ctx->scratch,
-            ctx->buffer + ctx->offsetCGPoint, 0, 0, &value, logger, error) ||
+    if (!RCDuoPetMsg(setup, setup->stringClass, "stringWithUTF8String:", 1,
+            setup->buffer + offset, 0, 0, 0, &value) || !value) return NO;
+    *stringOut = value;
+    return YES;
+}
+
+static BOOL RCDuoPetLoadImage(RCDuoPetSetup *setup, size_t pathOffset,
+                              uint64_t *imageOut) {
+    uint64_t pathString = 0;
+    if (!RCDuoPetString(setup, pathOffset, &pathString)) return NO;
+    uint64_t image = 0;
+    if (!RCDuoPetMsg(setup, setup->imageClass, "imageWithContentsOfFile:", 1,
+            pathString, 0, 0, 0, &image) || !image) return NO;
+    *imageOut = image;
+    return YES;
+}
+
+static BOOL RCDuoPetSetViewRect(RCDuoPetSetup *setup, uint64_t object,
+                                uint64_t keyFrame, double x, double y,
+                                double width, double height) {
+    RCDuoRect rect = {x, y, width, height};
+    char *type = (char *)setup->buffer + setup->offsetCGRect;
+    return RCDuoSetViewStruct(setup->signer, setup->targetThread,
+        setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
+        setup->pendingActive, setup->objcMsgSend, setup->setjmpFn,
+        setup->valueClass, setup->scratch, type, keyFrame, object, &rect,
+        sizeof(rect), setup->logger, setup->error, @"pet-rect");
+}
+
+static BOOL RCDuoPetMakePointValue(RCDuoPetSetup *setup, uint64_t bytesAddress,
+                                   uint64_t *valueOut) {
+    uint64_t value = 0;
+    if (!RCDuoPetMsg(setup, setup->valueClass, "valueWithBytes:objCType:", 2,
+            bytesAddress, setup->buffer + setup->offsetCGPoint, 0, 0, &value) ||
         !value) {
-        if (error && !*error) *error = RCError(176,
-            [label stringByAppendingString:@" NSValue failed"]);
+        if (setup->error && !*setup->error) {
+            *setup->error = RCError(180, @"pet point NSValue failed");
+        }
         return NO;
     }
     *valueOut = value;
     return YES;
 }
 
-static BOOL RCDuoPetSetPose(RCDuoPetContext *ctx, int pose,
-                            krw_log_block_t logger, NSError **error) {
-    if (pose == ctx->shownPose) return YES;
-    if (pose < 0 || pose >= RCDuoPoseCount ||
-        !gRCDuoPetPoseImages[pose]) {
-        if (error && !*error) *error = RCError(177, @"pet pose image missing");
-        return NO;
-    }
-    if (!RCDuoPetMsg(ctx, ctx->poseView, "setImage:", 1,
-            gRCDuoPetPoseImages[pose], 0, 0, 0, NULL, logger, error))
-        return NO;
-    ctx->shownPose = pose;
-    return YES;
-}
-
-static BOOL RCDuoPetSetFx(RCDuoPetContext *ctx, int fx,
-                          krw_log_block_t logger, NSError **error) {
-    if (fx == RCDuoFxNone) {
-        if (ctx->fxVisible) {
-            if (!RCDuoPetMsg(ctx, ctx->fxView, "setHidden:", 1, 1, 0, 0, 0,
-                    NULL, logger, error)) return NO;
-            ctx->fxVisible = NO;
-        }
-        ctx->shownFx = 0;
-        return YES;
-    }
-    if (fx < 0 || fx >= RCDuoFxCount || !gRCDuoPetFxImages[fx]) {
-        if (error && !*error) *error = RCError(177, @"pet fx image missing");
-        return NO;
-    }
-    if (ctx->shownFx != fx) {
-        if (!RCDuoPetMsg(ctx, ctx->fxView, "setImage:", 1,
-                gRCDuoPetFxImages[fx], 0, 0, 0, NULL, logger, error))
-            return NO;
-        ctx->shownFx = fx;
-    }
-    if (!ctx->fxVisible) {
-        if (!RCDuoPetMsg(ctx, ctx->fxView, "setHidden:", 1, 0, 0, 0, 0, NULL,
-                logger, error)) return NO;
-        ctx->fxVisible = YES;
-    }
-    return YES;
-}
-
-static BOOL RCDuoPetSetWalkVisible(RCDuoPetContext *ctx, BOOL visible,
-                                   krw_log_block_t logger, NSError **error) {
-    if (visible != ctx->walkHidden) return YES;
-    if (!RCDuoPetMsg(ctx, ctx->walkView, "setHidden:", 1, visible ? 0 : 1,
-            0, 0, 0, NULL, logger, error)) return NO;
-    ctx->walkHidden = !visible;
-    if (visible) {
-        if (!RCDuoPetMsg(ctx, ctx->walkView, "startAnimating", 0, 0, 0, 0, 0,
-                NULL, logger, error)) return NO;
-    }
-    return YES;
-}
-
-static BOOL RCDuoPetStopSensor(RCDuoPetContext *ctx,
-                               krw_log_block_t logger, NSError **error) {
-    if (!RCDuoPetMsg(ctx, ctx->poseView, "stopAnimating", 0, 0, 0, 0, 0,
-            NULL, logger, error)) return NO;
-    ctx->sensorWasAnimating = NO;
-    return YES;
-}
-
-static BOOL RCDuoPetPollTap(RCDuoPetContext *ctx, BOOL *tapped,
-                            krw_log_block_t logger, NSError **error) {
-    uint64_t result = 0;
-    if (!RCDuoPetMsg(ctx, ctx->poseView, "isAnimating", 0, 0, 0, 0, 0,
-            &result, logger, error)) return NO;
-    BOOL animating = (result & 0xff) != 0;
-    *tapped = animating && !ctx->sensorWasAnimating;
-    ctx->sensorWasAnimating = animating;
-    return YES;
-}
-
-static BOOL RCDuoPetSetFlip(RCDuoPetContext *ctx, int flip,
-                            krw_log_block_t logger, NSError **error) {
-    if (flip == ctx->flip) return YES;
-    uint64_t value = flip < 0 ? ctx->flipRightValue : ctx->flipLeftValue;
-    if (!RCDuoPetMsg(ctx, ctx->containerView, "setValue:forKey:", 2, value,
-            ctx->keyTransform, 0, 0, NULL, logger, error)) return NO;
-    ctx->flip = flip;
-    return YES;
-}
-
-static BOOL RCDuoPetStartRoute(RCDuoPetContext *ctx, double tx, double ty,
-                               double duration, size_t durationOffset,
-                               krw_log_block_t logger, NSError **error) {
-    uint64_t fromValue = 0, toValue = 0, animation = 0;
-    if (!RCDuoPetPointValue(ctx, ctx->x, ctx->y, &fromValue, logger, error,
-            @"pet-route-from") ||
-        !RCDuoPetPointValue(ctx, tx, ty, &toValue, logger, error,
-            @"pet-route-to")) return NO;
-    if (!RCDuoPetMsg(ctx, ctx->animationClass, "animationWithKeyPath:", 1,
-            ctx->keyPosition, 0, 0, 0, &animation, logger, error) ||
-        !animation) return NO;
-    if (!RCDuoPetMsg(ctx, animation, "setFromValue:", 1, fromValue, 0, 0, 0,
-            NULL, logger, error) ||
-        !RCDuoPetMsg(ctx, animation, "setToValue:", 1, toValue, 0, 0, 0,
-            NULL, logger, error)) return NO;
+static BOOL RCDuoPetSetDouble(RCDuoPetSetup *setup, uint64_t object,
+                              const char *selector, size_t valueOffset) {
     uint64_t arguments[8] = {0};
-    arguments[0] = ctx->buffer + durationOffset;
-    if (!RCDuoRemoteDispatch(ctx->signer, ctx->targetThread,
-            ctx->targetOriginalOptions, ctx->exceptionPort, ctx->pending,
-            ctx->pendingActive, ctx->atofFn, arguments, 1, NULL, 0, NULL,
-            logger, error, @"pet-route-duration-value") ||
-        !RCDuoPetMsg(ctx, animation, "setDuration:", 0, 0, 0, 0, 0, NULL,
-            logger, error) ||
-        !RCDuoPetMsg(ctx, animation, "setFillMode:", 1, ctx->keyFillMode,
-            0, 0, 0, NULL, logger, error) ||
-        !RCDuoPetMsg(ctx, animation, "setRemovedOnCompletion:", 1, 0, 0, 0, 0,
-            NULL, logger, error) ||
-        !RCDuoPetMsg(ctx, ctx->windowLayer, "addAnimation:forKey:", 2,
-            animation, ctx->keyWalk, 0, 0, NULL, logger, error)) return NO;
-    ctx->routeX0 = ctx->x;
-    ctx->routeY0 = ctx->y;
-    ctx->routeX1 = tx;
-    ctx->routeY1 = ty;
-    ctx->routeDuration = duration;
-    ctx->routeStart = CFAbsoluteTimeGetCurrent();
-    ctx->routeActive = YES;
-    double t = ctx->leadTime / duration;
-    if (t > 1.0) t = 1.0;
-    if (t < 0.0) t = 0.0;
-    double mx = ctx->x + (tx - ctx->x) * t;
-    double my = ctx->y + (ty - ctx->y) * t;
-    return RCDuoPetSetModel(ctx, mx, my, logger, error);
+    arguments[0] = setup->buffer + valueOffset;
+    if (!RCDuoRemoteDispatch(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
+            setup->pendingActive, setup->atofFn, arguments, 1, NULL, 0, NULL,
+            setup->logger, setup->error, @"pet-double-value")) return NO;
+    return RCDuoPetMsg(setup, object, selector, 0, 0, 0, 0, 0, NULL);
 }
 
-static unsigned RCDuoPetDurationIndex(const RCDuoPetContext *ctx,
-                                      double needed) {
-    int index = 0;
-    if (needed > 0.6) {
-        index = (int)ceil((needed - 0.6) / 0.2 - 1e-9);
-    }
-    if (index < 0) index = 0;
-    if ((unsigned)index >= ctx->durationCount) {
-        index = (int)ctx->durationCount - 1;
-    }
-    return (unsigned)index;
-}
-
-static BOOL RCDuoPetStartWalk(RCDuoPetContext *ctx,
-                              krw_log_block_t logger, NSError **error) {
-    if (!ctx->cellBagCount) {
-        for (unsigned index = 0; index < 12; ++index) {
-            ctx->cellBag[index] = (uint8_t)index;
-        }
-        ctx->cellBagCount = 12;
-    }
-    unsigned cols = 3, rows = 4;
-    if (ctx->screenWidth > ctx->screenHeight) {
-        cols = 4;
-        rows = 3;
-    }
-    double spanX = ctx->maxX - ctx->minX;
-    double spanY = ctx->maxY - ctx->minY;
-    double span = hypot(spanX, spanY);
-    if (span < 1.0) span = 1.0;
-    BOOL longTrip = RCDuoPetRandom01(&ctx->rng) < 0.18;
-    double px[12], py[12], weight[12], total = 0.0;
-    unsigned count = ctx->cellBagCount;
-    for (unsigned index = 0; index < count; ++index) {
-        unsigned cell = ctx->cellBag[index];
-        unsigned col = cell % cols;
-        unsigned row = cell / cols;
-        double u = RCDuoPetRandom01(&ctx->rng);
-        double fx;
-        if (u < 0.135 && col == 0) {
-            fx = 0.0;
-        } else if (u > 0.865 && col == cols - 1) {
-            fx = 1.0;
-        } else {
-            fx = ((double)col + RCDuoPetRandom01(&ctx->rng)) / (double)cols;
-        }
-        u = RCDuoPetRandom01(&ctx->rng);
-        double fy;
-        if (u < 0.135 && row == 0) {
-            fy = 0.0;
-        } else if (u > 0.865 && row == rows - 1) {
-            fy = 1.0;
-        } else {
-            fy = ((double)row + RCDuoPetRandom01(&ctx->rng)) / (double)rows;
-        }
-        px[index] = ctx->minX + spanX * fx;
-        py[index] = ctx->minY + spanY * fy;
-        double d = hypot(px[index] - ctx->x, py[index] - ctx->y);
-        double w;
-        if (longTrip) {
-            w = 0.4 + d / span;
-        } else {
-            double r = d / span;
-            w = 1.0 / (0.17 + r * r * 5.0);
-        }
-        if (d < fmin(ctx->petSize * 0.72, span * 0.13)) w *= 0.12;
-        if ((int)cell == ctx->lastCell && count > 1) w = 0.0;
-        weight[index] = w;
-        total += w;
-    }
-    if (total <= 0.0) {
-        total = 0.0;
-        for (unsigned index = 0; index < count; ++index) {
-            weight[index] = 1.0;
-            total += 1.0;
-        }
-    }
-    double pick = RCDuoPetRandom01(&ctx->rng) * total;
-    unsigned chosen = 0;
-    double acc = 0.0;
-    for (unsigned index = 0; index < count; ++index) {
-        acc += weight[index];
-        if (pick < acc || index + 1 == count) {
-            chosen = index;
-            break;
-        }
-    }
-    int cell = ctx->cellBag[chosen];
-    ctx->cellBag[chosen] = ctx->cellBag[count - 1];
-    ctx->cellBagCount = count - 1;
-    double tx = px[chosen], ty = py[chosen];
-    if (tx < ctx->minX) tx = ctx->minX;
-    if (tx > ctx->maxX) tx = ctx->maxX;
-    if (ty < ctx->minY) ty = ctx->minY;
-    if (ty > ctx->maxY) ty = ctx->maxY;
-    double dx = tx - ctx->x;
-    double dist = hypot(dx, ty - ctx->y);
-    if (fabs(dx) > ctx->petSize * 0.035) {
-        int wantFlip = dx < 0.0 ? 1 : -1;
-        if (!RCDuoPetSetFlip(ctx, wantFlip, logger, error)) return NO;
-    }
-    double pace = 52.0 + RCDuoPetRandom01(&ctx->rng) * 18.0;
-    double needed = dist * 1.10 / pace;
-    if (needed < 0.6) needed = 0.6;
-    unsigned durationIndex = RCDuoPetDurationIndex(ctx, needed);
-    double duration = 0.6 + 0.2 * (double)durationIndex;
-    ctx->arrivedCell = cell;
-    return RCDuoPetStartRoute(ctx, tx, ty, duration,
-        ctx->durationOffsets[durationIndex], logger, error);
-}
-
-static BOOL RCDuoPetBeginAction(RCDuoPetContext *ctx, const RCDuoClip *clip,
-                                krw_log_block_t logger, NSError **error) {
-    if (ctx->routeActive) {
-        double elapsed = CFAbsoluteTimeGetCurrent() - ctx->routeStart;
-        double t = elapsed / ctx->routeDuration;
-        if (t < 0.0) t = 0.0;
-        if (t > 1.0) t = 1.0;
-        double vx = ctx->routeX0 + (ctx->routeX1 - ctx->routeX0) * t;
-        double vy = ctx->routeY0 + (ctx->routeY1 - ctx->routeY0) * t;
-        ctx->x = vx;
-        ctx->y = vy;
-        if (!RCDuoPetSetModel(ctx, vx, vy, logger, error)) return NO;
-        ctx->routeActive = NO;
-    }
-    if (!RCDuoPetMsg(ctx, ctx->windowLayer, "removeAnimationForKey:", 1,
-            ctx->keyWalk, 0, 0, 0, NULL, logger, error)) return NO;
-    if (!RCDuoPetSetWalkVisible(ctx, NO, logger, error)) return NO;
-    if (!RCDuoPetStopSensor(ctx, logger, error)) return NO;
-    ctx->actionActive = YES;
-    ctx->actionClip = clip;
-    ctx->actionStart = CFAbsoluteTimeGetCurrent();
-    ctx->shownPose = -1;
-    ctx->actionsPlayed++;
-    if (!RCDuoPetSetPose(ctx, RCDuoPetClipPose(clip, 0.0), logger, error))
+static BOOL RCDuoPetSetRepeat(RCDuoPetSetup *setup, uint64_t animation) {
+    uint64_t arguments[2] = {1000000000, 0};
+    if (!RCDuoRemoteDispatch(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
+            setup->pendingActive, setup->difftimeFn, arguments, 2, NULL, 0,
+            NULL, setup->logger, setup->error, @"pet-repeat-duration"))
         return NO;
-    return RCDuoPetSetFx(ctx, clip->fx, logger, error);
-}
-
-static BOOL RCDuoPetEndAction(RCDuoPetContext *ctx,
-                              krw_log_block_t logger, NSError **error) {
-    ctx->actionActive = NO;
-    ctx->actionClip = NULL;
-    ctx->shownPose = -1;
-    if (!RCDuoPetMsg(ctx, ctx->poseView, "setImage:", 1, ctx->blankImage,
-            0, 0, 0, NULL, logger, error)) return NO;
-    if (!RCDuoPetSetFx(ctx, RCDuoFxNone, logger, error)) return NO;
-    return RCDuoPetSetWalkVisible(ctx, YES, logger, error);
-}
-
-/* Sparse controller loop: every tick (~0.55 s walking, ~0.4 s during an
- * action) it polls the tap sensor, updates the pet's real window frame to
- * match the CoreAnimation route (with a small lead so tap hit-testing stays
- * on the visible dog), changes action poses when due, and then lets
- * SpringBoard's main run loop run for most of the interval. */
-static BOOL RCDuoRunPetLoop(RCDuoPetContext *ctx,
-                            krw_log_block_t logger, NSError **error) {
-    atomic_store_explicit(&gRCDuoQuietLogs, YES, memory_order_relaxed);
-    CFAbsoluteTime lastTick = CFAbsoluteTimeGetCurrent();
-    ctx->lastReport = lastTick;
-    BOOL failed = NO;
-    uint64_t arguments[8] = {0};
-    while (YES) {
-        if (atomic_load_explicit(&gRCDuoPetStopRequested,
-                                 memory_order_acquire) ||
-            gRCDuoCleanupRequested) {
-            break;
-        }
-        CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-        double dt = now - lastTick;
-        lastTick = now;
-        if (dt < 0.001) dt = 0.001;
-        if (dt > 2.0) dt = 2.0;
-        double lead = dt * 0.5;
-        if (lead < 0.12) lead = 0.12;
-        if (lead > 0.40) lead = 0.40;
-        ctx->leadTime = lead;
-
-        BOOL tapped = NO;
-        if (!RCDuoPetPollTap(ctx, &tapped, logger, error)) {
-            failed = YES;
-            break;
-        }
-        if (tapped) {
-            ctx->tapCount++;
-            int index = RCDuoPetPickBag(&ctx->rng, ctx->tapBag,
-                &ctx->tapBagCount, 12, &ctx->lastTap);
-            if (!RCDuoPetBeginAction(ctx, &kRCDuoTapClips[index], logger,
-                    error)) {
-                failed = YES;
-                break;
-            }
-        }
-        if (ctx->routeActive) {
-            double elapsed = now - ctx->routeStart;
-            if (elapsed >= ctx->routeDuration) {
-                ctx->x = ctx->routeX1;
-                ctx->y = ctx->routeY1;
-                ctx->routeActive = NO;
-                if (!RCDuoPetSetModel(ctx, ctx->x, ctx->y, logger, error)) {
-                    failed = YES;
-                    break;
-                }
-                ctx->lastCell = ctx->arrivedCell;
-                ctx->visits++;
-                if (RCDuoPetRandom01(&ctx->rng) < 0.28) {
-                    if (!RCDuoPetStartWalk(ctx, logger, error)) {
-                        failed = YES;
-                        break;
-                    }
-                } else {
-                    int index = RCDuoPetPickBag(&ctx->rng, ctx->idleBag,
-                        &ctx->idleBagCount, 10, &ctx->lastIdle);
-                    if (!RCDuoPetBeginAction(ctx, &kRCDuoIdleClips[index],
-                            logger, error)) {
-                        failed = YES;
-                        break;
-                    }
-                }
-            } else {
-                double t = (elapsed + lead) / ctx->routeDuration;
-                if (t < 0.0) t = 0.0;
-                if (t > 1.0) t = 1.0;
-                double mx = ctx->routeX0 +
-                    (ctx->routeX1 - ctx->routeX0) * t;
-                double my = ctx->routeY0 +
-                    (ctx->routeY1 - ctx->routeY0) * t;
-                if (!RCDuoPetSetModel(ctx, mx, my, logger, error)) {
-                    failed = YES;
-                    break;
-                }
-            }
-        } else if (ctx->actionActive) {
-            double elapsed = now - ctx->actionStart;
-            if (!RCDuoPetSetPose(ctx,
-                    RCDuoPetClipPose(ctx->actionClip, elapsed), logger,
-                    error)) {
-                failed = YES;
-                break;
-            }
-            if (elapsed >= ctx->actionClip->duration) {
-                if (!RCDuoPetEndAction(ctx, logger, error) ||
-                    !RCDuoPetStartWalk(ctx, logger, error)) {
-                    failed = YES;
-                    break;
-                }
-            }
-        } else {
-            if (!RCDuoPetStartWalk(ctx, logger, error)) {
-                failed = YES;
-                break;
-            }
-        }
-
-        arguments[0] = ctx->buffer + (ctx->routeActive ?
-            ctx->offsetSliceWalk : ctx->offsetSliceAction);
-        if (!RCDuoRemoteDispatch(ctx->signer, ctx->targetThread,
-                ctx->targetOriginalOptions, ctx->exceptionPort, ctx->pending,
-                ctx->pendingActive, ctx->atofFn, arguments, 1, NULL, 0, NULL,
-                logger, error, @"pet-slice-value")) {
-            failed = YES;
-            break;
-        }
-        arguments[0] = ctx->runLoopMode;
-        arguments[1] = 0;
-        uint64_t reason = 0;
-        if (!RCDuoRemoteDispatch(ctx->signer, ctx->targetThread,
-                ctx->targetOriginalOptions, ctx->exceptionPort, ctx->pending,
-                ctx->pendingActive, ctx->runLoopFn, arguments, 2, NULL, 0,
-                &reason, logger, error, @"pet-slice")) {
-            failed = YES;
-            break;
-        }
-        ctx->ticks++;
-        CFAbsoluteTime after = CFAbsoluteTimeGetCurrent();
-        if (after - ctx->lastReport >= 2.5) {
-            atomic_store_explicit(&gRCDuoQuietLogs, NO, memory_order_relaxed);
-            RCLog(logger,
-                @"RC DUO PET ticks=%lu pos=%.0f,%.0f mode=%@ act=%@ taps=%u visits=%u tick_ms=%.0f",
-                ctx->ticks, ctx->modelX, ctx->modelY,
-                ctx->routeActive ? @"walk" :
-                    (ctx->actionActive ? @"act" : @"idle"),
-                (ctx->actionActive && ctx->actionClip) ?
-                    [NSString stringWithUTF8String:ctx->actionClip->name] :
-                    @"-",
-                ctx->tapCount, ctx->visits, (after - now) * 1000.0);
-            atomic_store_explicit(&gRCDuoQuietLogs, YES, memory_order_relaxed);
-            ctx->lastReport = after;
-        }
-    }
-    atomic_store_explicit(&gRCDuoQuietLogs, NO, memory_order_relaxed);
-    if (failed) {
-        RCLog(logger,
-            @"RC DUO PET STOP ticks=%lu pos=%.0f,%.0f reason=error",
-            ctx->ticks, ctx->modelX, ctx->modelY);
-        return NO;
-    }
-    if (!RCDuoPetMsg(ctx, ctx->window, "setHidden:", 1, 1, 0, 0, 0, NULL,
-            logger, error)) return NO;
-    gRCDuoOverlayWindow = 0;
-    RCLog(logger,
-        @"RC DUO PET STOP ticks=%lu pos=%.0f,%.0f reason=requested setHidden=1 taps=%u",
-        ctx->ticks, ctx->modelX, ctx->modelY, ctx->tapCount);
-    return YES;
+    return RCDuoPetMsg(setup, animation, "setRepeatDuration:", 0, 0, 0, 0, 0,
+        NULL);
 }
 
 static BOOL RCDuoRunOverlay(
@@ -10103,8 +9679,7 @@ static BOOL RCDuoRunOverlay(
     uint64_t atofFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT, "atof");
     uint64_t runLoopFn = (uint64_t)(uintptr_t)dlsym(
         RTLD_DEFAULT, "CFRunLoopRunInMode");
-    void *runLoopModeSymbol = dlsym(
-        RTLD_DEFAULT, "kCFRunLoopDefaultMode");
+    void *runLoopModeSymbol = dlsym(RTLD_DEFAULT, "kCFRunLoopDefaultMode");
     uint64_t runLoopMode = runLoopModeSymbol ?
         *(uint64_t *)runLoopModeSymbol : 0;
     if (!objcMsgSend || !mallocFn || !memsetFn || !setjmpFn ||
@@ -10113,30 +9688,30 @@ static BOOL RCDuoRunOverlay(
             @"shared-cache call targets were unavailable");
         return NO;
     }
-    if (!RCDuoTranslateSharedCacheAddress(
-            signer, runLoopMode, NO, &runLoopMode, error,
-            @"kCFRunLoopDefaultMode")) return NO;
+    if (!RCDuoTranslateSharedCacheAddress(signer, runLoopMode, NO,
+            &runLoopMode, error, @"kCFRunLoopDefaultMode")) return NO;
 
     uint64_t appClass = RCDuoClass(signer, "UIApplication");
     uint64_t windowClass = RCDuoClass(signer, "UIWindow");
     uint64_t viewClass = RCDuoClass(signer, "UIView");
     uint64_t imageClass = RCDuoClass(signer, "UIImage");
     uint64_t imageViewClass = RCDuoClass(signer, "UIImageView");
-    uint64_t buttonClass = RCDuoClass(signer, "UIButton");
     uint64_t stringClass = RCDuoClass(signer, "NSString");
+    uint64_t numberClass = RCDuoClass(signer, "NSNumber");
     uint64_t mutableArrayClass = RCDuoClass(signer, "NSMutableArray");
     uint64_t valueClass = RCDuoClass(signer, "NSValue");
-    uint64_t animationClass = RCDuoClass(signer, "CABasicAnimation");
+    uint64_t keyframeClass = RCDuoClass(signer, "CAKeyframeAnimation");
+    uint64_t tapClass = RCDuoClass(signer, "UITapGestureRecognizer");
     if (!appClass || !windowClass || !viewClass || !imageClass ||
-        !imageViewClass || !buttonClass || !stringClass ||
-        !mutableArrayClass || !valueClass || !animationClass) {
+        !imageViewClass || !stringClass || !numberClass ||
+        !mutableArrayClass || !valueClass || !keyframeClass || !tapClass) {
         if (error) *error = RCError(165,
             @"desktop-pet UIKit class resolution failed");
         return NO;
     }
 
     NSBundle *bundle = NSBundle.mainBundle;
-    NSString *paths[RCDuoPoseCount + RCDuoFxCount] = {0};
+    NSString *paths[RCDuoPoseCount + 14] = {0};
     for (unsigned index = 0; index < RCDuoPoseCount; ++index) {
         NSString *base = [NSString stringWithUTF8String:kRCDuoPoseBase[index]];
         paths[index] = [bundle pathForResource:base ofType:@"png"];
@@ -10145,12 +9720,22 @@ static BOOL RCDuoRunOverlay(
             return NO;
         }
     }
-    for (unsigned index = 1; index < RCDuoFxCount; ++index) {
-        NSString *base = [NSString stringWithUTF8String:kRCDuoFxBase[index]];
-        paths[RCDuoPoseCount + index - 1] =
+    paths[RCDuoPoseCount] = [bundle pathForResource:@"mugi_blank"
+                                             ofType:@"png"];
+    const char *reactNames[13] = {
+        "mugi_react_a_1", "mugi_react_a_2", "mugi_react_a_3",
+        "mugi_react_a_4",
+        "mugi_react_b_1", "mugi_react_b_2", "mugi_react_b_3",
+        "mugi_react_b_4",
+        "mugi_react_c_1", "mugi_react_c_2", "mugi_react_c_3",
+        "mugi_react_c_4", "mugi_react_c_5",
+    };
+    for (unsigned index = 0; index < 13; ++index) {
+        NSString *base = [NSString stringWithUTF8String:reactNames[index]];
+        paths[RCDuoPoseCount + 1 + index] =
             [bundle pathForResource:base ofType:@"png"];
-        if (!paths[RCDuoPoseCount + index - 1].length) {
-            if (error) *error = RCError(166, @"pet fx assets are missing");
+        if (!paths[RCDuoPoseCount + 1 + index].length) {
+            if (error) *error = RCError(166, @"pet reaction assets are missing");
             return NO;
         }
     }
@@ -10171,48 +9756,63 @@ static BOOL RCDuoRunOverlay(
     memcpy(table + length, _rep, _len); \
     length += _len; \
 } while (0)
-    size_t poseOffsets[RCDuoPoseCount] = {0};
-    size_t fxOffsets[RCDuoFxCount] = {0};
-    for (unsigned index = 0; index < RCDuoPoseCount; ++index) {
-        RC_DUO_PET_PATH(poseOffsets[index], paths[index]);
+    size_t pathOffsets[RCDuoPoseCount + 14] = {0};
+    for (unsigned index = 0; index < RCDuoPoseCount + 14; ++index) {
+        RC_DUO_PET_PATH(pathOffsets[index], paths[index]);
     }
-    for (unsigned index = 1; index < RCDuoFxCount; ++index) {
-        RC_DUO_PET_PATH(fxOffsets[index], paths[RCDuoPoseCount + index - 1]);
-    }
-    size_t offsetFrame = 0, offsetCGRect = 0, offsetCGPoint = 0;
-    size_t offsetKeyPosition = 0, offsetKeyWalk = 0, offsetFillMode = 0;
-    size_t offsetKeyTransform = 0, offsetTransformType = 0;
-    size_t offsetWalkCycleDuration = 0, offsetSensorDuration = 0;
-    size_t offsetSliceWalk = 0, offsetSliceAction = 0;
-    size_t offsetPauseShort = 0, offsetPauseCheckin = 0;
+    size_t offsetFrame = 0, offsetKeyPosition = 0, offsetKeyOpacity = 0;
+    size_t offsetKeyWander = 0, offsetKeyWalkVis = 0;
+    size_t offsetCGRect = 0, offsetCGPoint = 0;
+    size_t offsetWalkCycle = 0, offsetTimeline = 0;
+    size_t offsetReactA = 0, offsetReactB = 0, offsetReactC = 0;
+    size_t offsetTapPrefix = 0, offsetTap1 = 0, offsetTap2 = 0, offsetTap3 = 0;
+    size_t offsetSlice = 0;
     RC_DUO_PET_TEXT(offsetFrame, "frame");
+    RC_DUO_PET_TEXT(offsetKeyPosition, "position");
+    RC_DUO_PET_TEXT(offsetKeyOpacity, "opacity");
+    RC_DUO_PET_TEXT(offsetKeyWander, "wander");
+    RC_DUO_PET_TEXT(offsetKeyWalkVis, "walkvis");
     RC_DUO_PET_TEXT(offsetCGRect, "{CGRect={CGPoint=dd}{CGSize=dd}}");
     RC_DUO_PET_TEXT(offsetCGPoint, "{CGPoint=dd}");
-    RC_DUO_PET_TEXT(offsetKeyPosition, "position");
-    RC_DUO_PET_TEXT(offsetKeyWalk, "walk");
-    RC_DUO_PET_TEXT(offsetFillMode, "forwards");
-    RC_DUO_PET_TEXT(offsetKeyTransform, "transform");
-    RC_DUO_PET_TEXT(offsetTransformType, "{CGAffineTransform=dddddd}");
-    RC_DUO_PET_TEXT(offsetWalkCycleDuration, "0.66");
-    RC_DUO_PET_TEXT(offsetSensorDuration, "1.4");
-    RC_DUO_PET_TEXT(offsetSliceWalk, "0.48");
-    RC_DUO_PET_TEXT(offsetSliceAction, "0.26");
-    RC_DUO_PET_TEXT(offsetPauseShort, "0.20");
-    RC_DUO_PET_TEXT(offsetPauseCheckin, "0.30");
+    RC_DUO_PET_TEXT(offsetWalkCycle, "0.60");
+    RC_DUO_PET_TEXT(offsetTimeline, "36.0");
+    RC_DUO_PET_TEXT(offsetReactA, "1.6");
+    RC_DUO_PET_TEXT(offsetReactB, "1.5");
+    RC_DUO_PET_TEXT(offsetReactC, "1.9");
+    RC_DUO_PET_TEXT(offsetTapPrefix, "mugi.tap");
+    RC_DUO_PET_TEXT(offsetTap1, "mugi.tap1");
+    RC_DUO_PET_TEXT(offsetTap2, "mugi.tap2");
+    RC_DUO_PET_TEXT(offsetTap3, "mugi.tap3");
+    RC_DUO_PET_TEXT(offsetSlice, "0.30");
 #undef RC_DUO_PET_TEXT
-    enum { RCDuoPetDurationCount = 98 };
-    size_t durationOffsets[RCDuoPetDurationCount] = {0};
-    for (unsigned index = 0; index < RCDuoPetDurationCount; ++index) {
-        durationOffsets[index] = length;
-        double value = 0.6 + 0.2 * (double)index;
-        int written = snprintf(table + length, sizeof(table) - length,
-                               "%.1f", value);
-        if (written <= 0 ||
-            length + (size_t)written + 1 > sizeof(table)) return NO;
-        length += (size_t)written + 1;
-    }
 #undef RC_DUO_PET_PATH
     if (length > sizeof(table)) return NO;
+
+    RCDuoPetSetup setup;
+    memset(&setup, 0, sizeof(setup));
+    setup.signer = signer;
+    setup.targetThread = targetThread;
+    setup.targetOriginalOptions = targetOriginalOptions;
+    setup.exceptionPort = exceptionPort;
+    setup.pending = pending;
+    setup.pendingActive = pendingActive;
+    setup.objcMsgSend = objcMsgSend;
+    setup.setjmpFn = setjmpFn;
+    setup.atofFn = atofFn;
+    setup.difftimeFn = difftimeFn;
+    setup.runLoopFn = runLoopFn;
+    setup.runLoopMode = runLoopMode;
+    setup.valueClass = valueClass;
+    setup.imageClass = imageClass;
+    setup.stringClass = stringClass;
+    setup.numberClass = numberClass;
+    setup.mutableArrayClass = mutableArrayClass;
+    setup.animationClass = keyframeClass;
+    setup.tapClass = tapClass;
+    setup.offsetCGRect = offsetCGRect;
+    setup.offsetCGPoint = offsetCGPoint;
+    setup.logger = logger;
+    setup.error = error;
 
     uint64_t result = 0;
     uint64_t arguments[8] = {0};
@@ -10221,31 +9821,31 @@ static BOOL RCDuoRunOverlay(
     if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, mallocFn, arguments, 1,
             NULL, 0, &result, logger, error, @"pet-malloc")) return NO;
-    uint64_t buffer = result;
-    if (!buffer) {
+    setup.buffer = result;
+    if (!setup.buffer) {
         if (error) *error = RCError(166, @"pet heap buffer allocation failed");
         return NO;
     }
-    arguments[0] = buffer;
+    arguments[0] = setup.buffer;
     arguments[1] = 0;
     arguments[2] = RCDuoOverlayTableMax;
     if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, memsetFn, arguments, 3,
             NULL, 0, NULL, logger, error, @"pet-memset")) return NO;
     if (!RCDuoRemoteWriteBytes(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, setjmpFn, buffer,
+            exceptionPort, pending, pendingActive, setjmpFn, setup.buffer,
             table, length, logger, error, @"pet-table")) return NO;
 
     arguments[0] = 0x100;
     if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, mallocFn, arguments, 1,
             NULL, 0, &result, logger, error, @"pet-scratch-malloc")) return NO;
-    uint64_t scratch = result;
-    if (!scratch) {
+    setup.scratch = result;
+    if (!setup.scratch) {
         if (error) *error = RCError(166, @"pet scratch allocation failed");
         return NO;
     }
-    arguments[0] = scratch;
+    arguments[0] = setup.scratch;
     arguments[1] = 0;
     arguments[2] = 0x100;
     if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
@@ -10253,437 +9853,339 @@ static BOOL RCDuoRunOverlay(
             NULL, 0, NULL, logger, error, @"pet-scratch-memset")) return NO;
 
     memset(gRCDuoPetPoseImages, 0, sizeof(gRCDuoPetPoseImages));
-    memset(gRCDuoPetFxImages, 0, sizeof(gRCDuoPetFxImages));
+    memset(gRCDuoPetReactImages, 0, sizeof(gRCDuoPetReactImages));
+    gRCDuoPetBlankImage = 0;
     for (unsigned index = 0; index < RCDuoPoseCount; ++index) {
-        uint64_t pathString = 0;
-        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend,
-                stringClass, "stringWithUTF8String:", 1,
-                buffer + poseOffsets[index], 0, 0, 0, &pathString, logger,
-                error) || !pathString ||
-            !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend,
-                imageClass, "imageWithContentsOfFile:", 1, pathString, 0, 0,
-                0, &gRCDuoPetPoseImages[index], logger, error) ||
-            !gRCDuoPetPoseImages[index]) {
-            if (error && !*error) *error = RCError(166,
-                @"pet pose image load failed");
-            return NO;
-        }
+        if (!RCDuoPetLoadImage(&setup, pathOffsets[index],
+                &gRCDuoPetPoseImages[index])) return NO;
     }
-    for (unsigned index = 1; index < RCDuoFxCount; ++index) {
-        uint64_t pathString = 0;
-        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend,
-                stringClass, "stringWithUTF8String:", 1,
-                buffer + fxOffsets[index], 0, 0, 0, &pathString, logger,
-                error) || !pathString ||
-            !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend,
-                imageClass, "imageWithContentsOfFile:", 1, pathString, 0, 0,
-                0, &gRCDuoPetFxImages[index], logger, error) ||
-            !gRCDuoPetFxImages[index]) {
-            if (error && !*error) *error = RCError(166,
-                @"pet fx image load failed");
-            return NO;
-        }
+    if (!RCDuoPetLoadImage(&setup, pathOffsets[RCDuoPoseCount],
+            &gRCDuoPetBlankImage)) return NO;
+    for (unsigned index = 0; index < 13; ++index) {
+        if (!RCDuoPetLoadImage(&setup, pathOffsets[RCDuoPoseCount + 1 + index],
+                &gRCDuoPetReactImages[index])) return NO;
     }
-    /* Let SpringBoard service its main run loop for a moment halfway through
-     * setup so the watchdog never sees a long parked interval while the
-     * 30 pet images are being loaded. */
-    if (!RCDuoRemotePhasePauseString(signer, targetThread,
-            targetOriginalOptions, exceptionPort, pending, pendingActive,
-            buffer + offsetPauseShort, atofFn, runLoopFn, runLoopMode,
-            logger, error, @"phase-1b")) return NO;
 
-    uint64_t app = 0, windows = 0, host = 0, scene = 0, window = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, appClass,
-            "sharedApplication", 0, 0, 0, 0, 0, &app, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, app,
-            "windows", 0, 0, 0, 0, 0, &windows, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, windows,
-            "firstObject", 0, 0, 0, 0, 0, &host, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, host,
-            "windowScene", 0, 0, 0, 0, 0, &scene, logger, error) || !scene ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, windowClass,
-            "alloc", 0, 0, 0, 0, 0, &window, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, window,
-            "initWithWindowScene:", 1, scene, 0, 0, 0, &window, logger,
-            error) || !window) return NO;
+    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive,
+            RCDuoOverlayPhasePauseSeconds, difftimeFn, runLoopFn, runLoopMode,
+            logger, error, @"phase-1")) return NO;
+    if (progress) progress(4);
 
+    /* ---- generate the self-running behaviour timeline ---- */
+    double half = 68.0;
+    double minCX = half + 4.0;
+    double maxCX = gRCDuoOverlayScreenWidth - half - 4.0;
+    if (maxCX < minCX) maxCX = minCX;
+    double minCY = half + 4.0;
+    double maxCY = gRCDuoOverlayScreenHeight - half - 4.0;
+    if (maxCY < minCY) maxCY = minCY;
+    double startX = maxCX - 12.0;
+    double startY = maxCY - 40.0;
+    if (startX < minCX) startX = minCX;
+    if (startY < minCY) startY = minCY;
+    uint8_t poseFrames[RCDuoTimelineFrames];
+    uint8_t walkOn[RCDuoTimelineSeconds + 1];
+    double moveX[RCDuoTimelineSeconds + 1];
+    double moveY[RCDuoTimelineSeconds + 1];
+    uint32_t seed = (uint32_t)(CFAbsoluteTimeGetCurrent() * 1000.0) ^
+        0x9e3779b9u;
+    if (!seed) seed = 0x51b4a7e3u;
+    RCDuoGeneratePetTimeline(seed, startX, startY, minCX, maxCX, minCY,
+        maxCY, poseFrames, walkOn, moveX, moveY);
+
+    uint64_t keyFrame = 0, keyPosition = 0, keyOpacity = 0;
+    uint64_t keyWander = 0, keyWalkVis = 0;
+    if (!RCDuoPetString(&setup, offsetFrame, &keyFrame) ||
+        !RCDuoPetString(&setup, offsetKeyPosition, &keyPosition) ||
+        !RCDuoPetString(&setup, offsetKeyOpacity, &keyOpacity) ||
+        !RCDuoPetString(&setup, offsetKeyWander, &keyWander) ||
+        !RCDuoPetString(&setup, offsetKeyWalkVis, &keyWalkVis)) return NO;
+
+    /* ---- parent app/window/scene ---- */
+    uint64_t app = 0, windows = 0, host = 0, keyWindow = 0, scene = 0;
+    uint64_t window = 0;
+    if (!RCDuoPetMsg(&setup, appClass, "sharedApplication", 0, 0, 0, 0, 0,
+            &app) || !app ||
+        !RCDuoPetMsg(&setup, app, "windows", 0, 0, 0, 0, 0, &windows) ||
+        !windows ||
+        !RCDuoPetMsg(&setup, windows, "firstObject", 0, 0, 0, 0, 0, &host) ||
+        !host ||
+        !RCDuoPetMsg(&setup, host, "windowScene", 0, 0, 0, 0, 0, &scene) ||
+        !scene ||
+        !RCDuoPetMsg(&setup, windowClass, "alloc", 0, 0, 0, 0, 0, &window) ||
+        !RCDuoPetMsg(&setup, window, "initWithWindowScene:", 1, scene, 0, 0,
+            0, &window) || !window) return NO;
+    (void)RCDuoPetMsg(&setup, app, "keyWindow", 0, 0, 0, 0, 0, &keyWindow);
+    if (!RCDuoPetSetViewRect(&setup, window, keyFrame, 0.0, 0.0,
+            gRCDuoOverlayScreenWidth, gRCDuoOverlayScreenHeight)) return NO;
     arguments[0] = 1000000;
     arguments[1] = 0;
     if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, difftimeFn, arguments, 2,
             NULL, 0, NULL, logger, error, @"pet-window-level") ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, window,
-            "setWindowLevel:", 0, 0, 0, 0, 0, NULL, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, window,
-            "setUserInteractionEnabled:", 1, 1, 0, 0, 0, NULL, logger,
-            error)) return NO;
+        !RCDuoPetMsg(&setup, window, "setWindowLevel:", 0, 0, 0, 0, 0, NULL) ||
+        !RCDuoPetMsg(&setup, window, "setUserInteractionEnabled:", 1, 0, 0, 0,
+            0, NULL) ||
+        !RCDuoPetMsg(&setup, window, "setTag:", 1, RCDuoPetTag, 0, 0, 0,
+            NULL)) return NO;
 
-    uint64_t keyFrame = 0, keyPosition = 0, keyWalk = 0;
-    uint64_t keyFillMode = 0, keyTransform = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, stringClass,
-            "stringWithUTF8String:", 1, buffer + offsetFrame, 0, 0, 0,
-            &keyFrame, logger, error) || !keyFrame ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, stringClass,
-            "stringWithUTF8String:", 1, buffer + offsetKeyPosition, 0, 0, 0,
-            &keyPosition, logger, error) || !keyPosition ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, stringClass,
-            "stringWithUTF8String:", 1, buffer + offsetKeyWalk, 0, 0, 0,
-            &keyWalk, logger, error) || !keyWalk ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, stringClass,
-            "stringWithUTF8String:", 1, buffer + offsetFillMode, 0, 0, 0,
-            &keyFillMode, logger, error) || !keyFillMode ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, stringClass,
-            "stringWithUTF8String:", 1, buffer + offsetKeyTransform, 0, 0, 0,
-            &keyTransform, logger, error) || !keyTransform) return NO;
+    uint64_t container = 0, walkView = 0, poseView = 0;
+    uint64_t reactA = 0, reactB = 0, reactC = 0;
+    if (!RCDuoPetMsg(&setup, viewClass, "alloc", 0, 0, 0, 0, 0, &container) ||
+        !RCDuoPetMsg(&setup, container, "init", 0, 0, 0, 0, 0, &container) ||
+        !container) return NO;
+    if (!RCDuoPetSetViewRect(&setup, container, keyFrame, startX - half,
+            startY - half, 136.0, 136.0) ||
+        !RCDuoPetMsg(&setup, container, "setUserInteractionEnabled:", 1, 0, 0,
+            0, 0, NULL)) return NO;
 
-    RCDuoRect windowRect;
-    windowRect.width = 168.0;
-    windowRect.height = 168.0;
-    windowRect.x = gRCDuoOverlayScreenWidth - windowRect.width - 8.0;
-    if (windowRect.x < 8.0) windowRect.x = 8.0;
-    windowRect.y = gRCDuoOverlayScreenHeight - windowRect.height - 70.0;
-    if (windowRect.y < 60.0) windowRect.y = 60.0;
-    if (!RCDuoSetViewStruct(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, setjmpFn,
-            valueClass, scratch, buffer + offsetCGRect, keyFrame, window,
-            &windowRect, sizeof(windowRect), logger, error,
-            @"pet-window-frame")) return NO;
-
-    if (!RCDuoRemotePhasePauseString(signer, targetThread,
-            targetOriginalOptions, exceptionPort, pending, pendingActive,
-            buffer + offsetPauseShort, atofFn, runLoopFn, runLoopMode,
-            logger, error, @"phase-1")) return NO;
-    if (progress) progress(4);
-
-    uint64_t containerView = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, viewClass,
-            "alloc", 0, 0, 0, 0, 0, &containerView, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend,
-            containerView, "init", 0, 0, 0, 0, 0, &containerView, logger,
-            error) || !containerView) return NO;
-    RCDuoRect containerRect = {0.0, 0.0, 168.0, 168.0};
-    if (!RCDuoSetViewStruct(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, setjmpFn,
-            valueClass, scratch, buffer + offsetCGRect, keyFrame,
-            containerView, &containerRect, sizeof(containerRect), logger,
-            error, @"pet-container-frame") ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend,
-            containerView, "setUserInteractionEnabled:", 1, 0, 0, 0, 0,
-            NULL, logger, error)) return NO;
-
-    RCDuoRect imageRect = {24.0, 24.0, 120.0, 120.0};
-    uint64_t walkView = 0, poseView = 0, fxView = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend,
-            imageViewClass, "alloc", 0, 0, 0, 0, 0, &walkView, logger,
-            error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, walkView,
-            "initWithImage:", 1, gRCDuoPetPoseImages[RCDuoPoseStand], 0, 0,
-            0, &walkView, logger, error) || !walkView) return NO;
-    if (!RCDuoSetViewStruct(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, setjmpFn,
-            valueClass, scratch, buffer + offsetCGRect, keyFrame, walkView,
-            &imageRect, sizeof(imageRect), logger, error,
-            @"pet-walk-view-frame")) return NO;
+    /* base walk-cycle UIImageView */
+    if (!RCDuoPetMsg(&setup, imageViewClass, "alloc", 0, 0, 0, 0, 0,
+            &walkView) ||
+        !RCDuoPetMsg(&setup, walkView, "initWithImage:", 1,
+            gRCDuoPetPoseImages[RCDuoPoseWalk0], 0, 0, 0, &walkView) ||
+        !walkView ||
+        !RCDuoPetSetViewRect(&setup, walkView, keyFrame, 0.0, 0.0, 136.0,
+            136.0)) return NO;
     uint64_t walkArray = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend,
-            mutableArrayClass, "array", 0, 0, 0, 0, 0, &walkArray, logger,
-            error) || !walkArray) return NO;
+    if (!RCDuoPetMsg(&setup, mutableArrayClass, "array", 0, 0, 0, 0, 0,
+            &walkArray) || !walkArray) return NO;
     for (unsigned index = 0; index < 6; ++index) {
-        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend,
-                walkArray, "addObject:", 1,
-                gRCDuoPetPoseImages[RCDuoPoseWalk0 + index], 0, 0, 0, NULL,
-                logger, error)) return NO;
+        if (!RCDuoPetMsg(&setup, walkArray, "addObject:", 1,
+                gRCDuoPetPoseImages[RCDuoPoseWalk0 + index], 0, 0, 0, NULL))
+            return NO;
     }
-    arguments[0] = buffer + offsetWalkCycleDuration;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, walkView,
-            "setAnimationImages:", 1, walkArray, 0, 0, 0, NULL, logger,
-            error) ||
-        !RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, atofFn, arguments, 1,
-            NULL, 0, NULL, logger, error, @"pet-walk-cycle-duration") ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, walkView,
-            "setAnimationDuration:", 0, 0, 0, 0, 0, NULL, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, walkView,
-            "setAnimationRepeatCount:", 1, 0, 0, 0, 0, NULL, logger,
-            error)) return NO;
+    if (!RCDuoPetMsg(&setup, walkView, "setAnimationImages:", 1, walkArray, 0,
+            0, 0, NULL) ||
+        !RCDuoPetSetDouble(&setup, walkView, "setAnimationDuration:",
+            offsetWalkCycle) ||
+        !RCDuoPetMsg(&setup, walkView, "setAnimationRepeatCount:", 1, 0, 0, 0,
+            0, NULL)) return NO;
 
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend,
-            imageViewClass, "alloc", 0, 0, 0, 0, 0, &poseView, logger,
-            error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, poseView,
-            "init", 0, 0, 0, 0, 0, &poseView, logger, error) || !poseView)
-        return NO;
-    if (!RCDuoSetViewStruct(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, setjmpFn,
-            valueClass, scratch, buffer + offsetCGRect, keyFrame, poseView,
-            &imageRect, sizeof(imageRect), logger, error,
-            @"pet-pose-view-frame")) return NO;
-    uint64_t sensorArray = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend,
-            mutableArrayClass, "array", 0, 0, 0, 0, 0, &sensorArray, logger,
-            error) || !sensorArray) return NO;
-    for (unsigned index = 0; index < 2; ++index) {
-        int pose = index == 0 ? RCDuoPoseWave : RCDuoPoseSmile;
-        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend,
-                sensorArray, "addObject:", 1, gRCDuoPetPoseImages[pose], 0,
-                0, 0, NULL, logger, error)) return NO;
+    /* pose timeline UIImageView */
+    if (!RCDuoPetMsg(&setup, imageViewClass, "alloc", 0, 0, 0, 0, 0,
+            &poseView) ||
+        !RCDuoPetMsg(&setup, poseView, "initWithImage:", 1,
+            gRCDuoPetBlankImage, 0, 0, 0, &poseView) || !poseView ||
+        !RCDuoPetSetViewRect(&setup, poseView, keyFrame, 0.0, 0.0, 136.0,
+            136.0)) return NO;
+    uint64_t poseArray = 0;
+    if (!RCDuoPetMsg(&setup, mutableArrayClass, "array", 0, 0, 0, 0, 0,
+            &poseArray) || !poseArray) return NO;
+    for (unsigned index = 0; index < RCDuoTimelineFrames; ++index) {
+        uint8_t pose = poseFrames[index];
+        uint64_t image = pose == RCDuoTimelineBlank ?
+            gRCDuoPetBlankImage : gRCDuoPetPoseImages[pose];
+        if (!RCDuoPetMsg(&setup, poseArray, "addObject:", 1, image, 0, 0, 0,
+                NULL)) return NO;
     }
-    arguments[0] = buffer + offsetSensorDuration;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, poseView,
-            "setAnimationImages:", 1, sensorArray, 0, 0, 0, NULL, logger,
-            error) ||
-        !RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, atofFn, arguments, 1,
-            NULL, 0, NULL, logger, error, @"pet-sensor-duration") ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, poseView,
-            "setAnimationDuration:", 0, 0, 0, 0, 0, NULL, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, poseView,
-            "setAnimationRepeatCount:", 1, 1, 0, 0, 0, NULL, logger,
-            error)) return NO;
+    if (!RCDuoPetMsg(&setup, poseView, "setAnimationImages:", 1, poseArray, 0,
+            0, 0, NULL) ||
+        !RCDuoPetSetDouble(&setup, poseView, "setAnimationDuration:",
+            offsetTimeline) ||
+        !RCDuoPetMsg(&setup, poseView, "setAnimationRepeatCount:", 1, 0, 0, 0,
+            0, NULL)) return NO;
 
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend,
-            imageViewClass, "alloc", 0, 0, 0, 0, 0, &fxView, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, fxView,
-            "init", 0, 0, 0, 0, 0, &fxView, logger, error) || !fxView)
-        return NO;
-    RCDuoRect fxRect = {108.0, 4.0, 48.0, 48.0};
-    if (!RCDuoSetViewStruct(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, setjmpFn,
-            valueClass, scratch, buffer + offsetCGRect, keyFrame, fxView,
-            &fxRect, sizeof(fxRect), logger, error,
-            @"pet-fx-view-frame") ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, fxView,
-            "setHidden:", 1, 1, 0, 0, 0, NULL, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, fxView,
-            "setUserInteractionEnabled:", 1, 0, 0, 0, 0, NULL, logger,
-            error)) return NO;
+    /* reaction overlays */
+    uint64_t reactViews[3] = {0, 0, 0};
+    uint64_t reactKeys[3] = {0, 0, 0};
+    size_t reactDurations[3] = {offsetReactA, offsetReactB, offsetReactC};
+    const unsigned reactCounts[3] = {4, 4, 5};
+    unsigned reactBase[3] = {0, 4, 8};
+    for (unsigned r = 0; r < 3; ++r) {
+        uint64_t view = 0;
+        if (!RCDuoPetMsg(&setup, imageViewClass, "alloc", 0, 0, 0, 0, 0,
+                &view) ||
+            !RCDuoPetMsg(&setup, view, "initWithImage:", 1,
+                gRCDuoPetBlankImage, 0, 0, 0, &view) || !view ||
+            !RCDuoPetSetViewRect(&setup, view, keyFrame, 0.0, 0.0, 136.0,
+                136.0)) return NO;
+        uint64_t array = 0;
+        if (!RCDuoPetMsg(&setup, mutableArrayClass, "array", 0, 0, 0, 0, 0,
+                &array) || !array) return NO;
+        for (unsigned f = 0; f < reactCounts[r]; ++f) {
+            if (!RCDuoPetMsg(&setup, array, "addObject:", 1,
+                    gRCDuoPetReactImages[reactBase[r] + f], 0, 0, 0, NULL))
+                return NO;
+        }
+        if (!RCDuoPetMsg(&setup, view, "setAnimationImages:", 1, array, 0, 0,
+                0, NULL) ||
+            !RCDuoPetSetDouble(&setup, view, "setAnimationDuration:",
+                reactDurations[r]) ||
+            !RCDuoPetMsg(&setup, view, "setAnimationRepeatCount:", 1, 1, 0, 0,
+                0, NULL) ||
+            !RCDuoPetMsg(&setup, container, "addSubview:", 1, view, 0, 0, 0,
+                NULL)) return NO;
+        reactViews[r] = view;
+    }
+    reactA = reactViews[0];
+    reactB = reactViews[1];
+    reactC = reactViews[2];
+    (void)reactKeys;
 
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend,
-            containerView, "addSubview:", 1, walkView, 0, 0, 0, NULL, logger,
-            error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend,
-            containerView, "addSubview:", 1, poseView, 0, 0, 0, NULL, logger,
-            error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend,
-            containerView, "addSubview:", 1, fxView, 0, 0, 0, NULL, logger,
-            error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, window,
-            "addSubview:", 1, containerView, 0, 0, 0, NULL, logger, error))
-        return NO;
+    if (!RCDuoPetMsg(&setup, container, "addSubview:", 1, walkView, 0, 0, 0,
+            NULL) ||
+        !RCDuoPetMsg(&setup, container, "addSubview:", 1, poseView, 0, 0, 0,
+            NULL) ||
+        !RCDuoPetMsg(&setup, window, "addSubview:", 1, container, 0, 0, 0,
+            NULL)) return NO;
+    /* re-order poseView above walkView? addSubview appends; add poseView last
+     * would be on top, but reaction views must stay on top.  The order above
+     * puts reactions first, then walk/pose on top of them.  Fix by adding
+     * walkView, poseView before reactions instead: rebuild order safely by
+     * bringing poseView/walk relevant order via exchange?  Instead simply
+     * add reaction views again after poseView so they are frontmost. */
+    for (unsigned r = 0; r < 3; ++r) {
+        if (!RCDuoPetMsg(&setup, container, "bringSubviewToFront:", 1,
+                reactViews[r], 0, 0, 0, NULL)) return NO;
+    }
 
-    uint64_t button = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, buttonClass,
-            "buttonWithType:", 1, 0, 0, 0, 0, &button, logger, error) ||
-        !button) return NO;
-    RCDuoRect buttonRect = {0.0, 0.0, 168.0, 168.0};
-    if (!RCDuoSetViewStruct(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, setjmpFn,
-            valueClass, scratch, buffer + offsetCGRect, keyFrame, button,
-            &buttonRect, sizeof(buttonRect), logger, error,
-            @"pet-button-frame") ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, button,
-            "setUserInteractionEnabled:", 1, 1, 0, 0, 0, NULL, logger,
-            error)) return NO;
-    uint64_t startAnimatingSelector = RCDuoSelector(signer,
-                                                     "startAnimating");
-    if (!startAnimatingSelector) {
-        if (error) *error = RCError(173,
-            @"startAnimating selector translation failed");
+    /* walkView opacity keyframes: 1 while walking, 0 during idle actions */
+    uint64_t numberOne = 0, numberZero = 0;
+    if (!RCDuoPetMsg(&setup, numberClass, "numberWithInt:", 1, 1, 0, 0, 0,
+            &numberOne) || !numberOne ||
+        !RCDuoPetMsg(&setup, numberClass, "numberWithInt:", 1, 0, 0, 0, 0,
+            &numberZero) || !numberZero) return NO;
+    uint64_t walkVisArray = 0;
+    if (!RCDuoPetMsg(&setup, mutableArrayClass, "array", 0, 0, 0, 0, 0,
+            &walkVisArray) || !walkVisArray) return NO;
+    for (unsigned index = 0; index <= RCDuoTimelineSeconds; ++index) {
+        uint64_t number = walkOn[index] ? numberOne : numberZero;
+        if (!RCDuoPetMsg(&setup, walkVisArray, "addObject:", 1, number, 0, 0,
+                0, NULL)) return NO;
+    }
+    uint64_t walkLayer = 0;
+    if (!RCDuoPetMsg(&setup, walkView, "layer", 0, 0, 0, 0, 0, &walkLayer) ||
+        !walkLayer) return NO;
+    uint64_t opacityAnimation = 0;
+    if (!RCDuoPetMsg(&setup, setup.animationClass, "animationWithKeyPath:", 1,
+            keyOpacity, 0, 0, 0, &opacityAnimation) || !opacityAnimation ||
+        !RCDuoPetMsg(&setup, opacityAnimation, "setValues:", 1, walkVisArray,
+            0, 0, 0, NULL) ||
+        !RCDuoPetSetDouble(&setup, opacityAnimation, "setDuration:",
+            offsetTimeline) ||
+        !RCDuoPetSetRepeat(&setup, opacityAnimation) ||
+        !RCDuoPetMsg(&setup, walkLayer, "addAnimation:forKey:", 2,
+            opacityAnimation, keyWalkVis, 0, 0, NULL)) return NO;
+
+    /* movement keyframes */
+    arguments[0] = 0x400;
+    if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, mallocFn, arguments, 1,
+            NULL, 0, &result, logger, error, @"pet-points-malloc")) return NO;
+    uint64_t pointsBuffer = result;
+    if (!pointsBuffer) {
+        if (error) *error = RCError(166, @"pet points buffer failed");
         return NO;
     }
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, button,
-            "addTarget:action:forControlEvents:", 3, poseView,
-            startAnimatingSelector, 1, 0, NULL, logger, error) ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, window,
-            "addSubview:", 1, button, 0, 0, 0, NULL, logger, error))
-        return NO;
+    double points[(RCDuoTimelineSeconds + 1) * 2];
+    for (unsigned index = 0; index <= RCDuoTimelineSeconds; ++index) {
+        points[index * 2] = moveX[index];
+        points[index * 2 + 1] = moveY[index];
+    }
+    size_t pointsBytes = sizeof(points);
+    if (!RCDuoRemoteWriteBytes(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, setjmpFn, pointsBuffer,
+            points, pointsBytes, logger, error, @"pet-points-bytes")) return NO;
+    uint64_t moveArray = 0;
+    if (!RCDuoPetMsg(&setup, mutableArrayClass, "array", 0, 0, 0, 0, 0,
+            &moveArray) || !moveArray) return NO;
+    for (unsigned index = 0; index <= RCDuoTimelineSeconds; ++index) {
+        uint64_t value = 0;
+        if (!RCDuoPetMakePointValue(&setup, pointsBuffer + index * 16,
+                &value) ||
+            !RCDuoPetMsg(&setup, moveArray, "addObject:", 1, value, 0, 0, 0,
+                NULL)) return NO;
+    }
+    uint64_t containerLayer = 0;
+    if (!RCDuoPetMsg(&setup, container, "layer", 0, 0, 0, 0, 0,
+            &containerLayer) || !containerLayer) return NO;
+    uint64_t moveAnimation = 0;
+    if (!RCDuoPetMsg(&setup, setup.animationClass, "animationWithKeyPath:", 1,
+            keyPosition, 0, 0, 0, &moveAnimation) || !moveAnimation ||
+        !RCDuoPetMsg(&setup, moveAnimation, "setValues:", 1, moveArray, 0, 0, 0,
+            NULL) ||
+        !RCDuoPetSetDouble(&setup, moveAnimation, "setDuration:",
+            offsetTimeline) ||
+        !RCDuoPetSetRepeat(&setup, moveAnimation) ||
+        !RCDuoPetMsg(&setup, containerLayer, "addAnimation:forKey:", 2,
+            moveAnimation, keyWander, 0, 0, NULL)) return NO;
 
-    if (!RCDuoRemotePhasePauseString(signer, targetThread,
-            targetOriginalOptions, exceptionPort, pending, pendingActive,
-            buffer + offsetPauseShort, atofFn, runLoopFn, runLoopMode,
-            logger, error, @"phase-2")) return NO;
+    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive,
+            RCDuoOverlayPhasePauseSeconds, difftimeFn, runLoopFn, runLoopMode,
+            logger, error, @"phase-1b")) return NO;
     if (progress) progress(5);
 
-    if (!RCDuoRemotePhasePauseString(signer, targetThread,
-            targetOriginalOptions, exceptionPort, pending, pendingActive,
-            buffer + offsetPauseCheckin, atofFn, runLoopFn, runLoopMode,
-            logger, error, @"phase-3-checkin")) return NO;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, window,
-            "setHidden:", 1, 0, 0, 0, 0, NULL, logger, error)) return NO;
-    /* clamp the initial centre into the same safe rect the walker uses */
-    double half = windowRect.width * 0.5;
-    double initialX = windowRect.x + half;
-    double initialY = windowRect.y + half;
-    double minX = half + 1.0;
-    double maxX = gRCDuoOverlayScreenWidth - half - 1.0;
-    if (maxX < minX) maxX = minX;
-    double minY = half + 1.0;
-    double maxY = gRCDuoOverlayScreenHeight - half - 1.0;
-    if (maxY < minY) maxY = minY;
-    if (initialX < minX) initialX = minX;
-    if (initialX > maxX) initialX = maxX;
-    if (initialY < minY) initialY = minY;
-    if (initialY > maxY) initialY = maxY;
-    windowRect.x = initialX - half;
-    windowRect.y = initialY - half;
-    if (!RCDuoSetViewStruct(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, setjmpFn,
-            valueClass, scratch, buffer + offsetCGRect, keyFrame, window,
-            &windowRect, sizeof(windowRect), logger, error,
-            @"pet-window-frame-visible")) return NO;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, walkView,
-            "startAnimating", 0, 0, 0, 0, 0, NULL, logger, error)) return NO;
-
-    /* two pre-boxed CGAffineTransforms for left/right facing */
-    uint64_t flipLeftValue = 0, flipRightValue = 0;
-    double transforms[2][6] = {
-        {1.0, 0.0, 0.0, 1.0, 0.0, 0.0},
-        {-1.0, 0.0, 0.0, 1.0, 0.0, 0.0},
-    };
-    uint64_t flipValues[2] = {0, 0};
-    for (unsigned index = 0; index < 2; ++index) {
-        if (!RCDuoRemoteWriteBytes(signer, targetThread,
-                targetOriginalOptions, exceptionPort, pending, pendingActive,
-                setjmpFn, scratch, transforms[index],
-                sizeof(transforms[index]), logger, error,
-                @"pet-flip-bytes") ||
-            !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend,
-                valueClass, "valueWithBytes:objCType:", 2, scratch,
-                buffer + offsetTransformType, 0, 0, &flipValues[index],
-                logger, error) || !flipValues[index]) return NO;
+    /* SpringBoard-level tap recognizers: single / two-finger / three-finger
+     * taps play one of three Mugi reaction clips; cancelsTouchesInView stays
+     * NO so normal home-screen interactions are untouched. */
+    uint64_t startAnimatingSelector = RCDuoSelector(signer,
+                                                     "startAnimating");
+    uint64_t prefixString = 0, markerString[3] = {0, 0, 0};
+    if (!startAnimatingSelector ||
+        !RCDuoPetString(&setup, offsetTapPrefix, &prefixString) ||
+        !RCDuoPetString(&setup, offsetTap1, &markerString[0]) ||
+        !RCDuoPetString(&setup, offsetTap2, &markerString[1]) ||
+        !RCDuoPetString(&setup, offsetTap3, &markerString[2])) return NO;
+    uint64_t hosts[2] = {keyWindow, host};
+    unsigned hostCount = 0;
+    uint64_t uniqueHosts[2] = {0, 0};
+    for (unsigned h = 0; h < 2; ++h) {
+        uint64_t candidate = hosts[h];
+        if (!candidate || candidate == window) continue;
+        BOOL duplicate = NO;
+        for (unsigned j = 0; j < hostCount; ++j) {
+            if (uniqueHosts[j] == candidate) duplicate = YES;
+        }
+        if (!duplicate) uniqueHosts[hostCount++] = candidate;
     }
-    flipLeftValue = flipValues[0];
-    flipRightValue = flipValues[1];
-
-    RCDuoPetContext ctx;
-    memset(&ctx, 0, sizeof(ctx));
-    ctx.signer = signer;
-    ctx.targetThread = targetThread;
-    ctx.targetOriginalOptions = targetOriginalOptions;
-    ctx.exceptionPort = exceptionPort;
-    ctx.pending = pending;
-    ctx.pendingActive = pendingActive;
-    ctx.objcMsgSend = objcMsgSend;
-    ctx.setjmpFn = setjmpFn;
-    ctx.atofFn = atofFn;
-    ctx.runLoopFn = runLoopFn;
-    ctx.runLoopMode = runLoopMode;
-    ctx.valueClass = valueClass;
-    ctx.animationClass = animationClass;
-    ctx.window = window;
-    ctx.containerView = containerView;
-    ctx.walkView = walkView;
-    ctx.poseView = poseView;
-    ctx.fxView = fxView;
-    ctx.keyFrame = keyFrame;
-    ctx.keyPosition = keyPosition;
-    ctx.keyWalk = keyWalk;
-    ctx.keyFillMode = keyFillMode;
-    ctx.keyTransform = keyTransform;
-    ctx.blankImage = 0;
-    ctx.flipLeftValue = flipLeftValue;
-    ctx.flipRightValue = flipRightValue;
-    ctx.buffer = buffer;
-    ctx.scratch = scratch;
-    ctx.offsetCGRect = offsetCGRect;
-    ctx.offsetCGPoint = offsetCGPoint;
-    ctx.durationOffsets = durationOffsets;
-    ctx.durationCount = (unsigned)RCDuoPetDurationCount;
-    ctx.offsetSliceWalk = offsetSliceWalk;
-    ctx.offsetSliceAction = offsetSliceAction;
-    ctx.screenWidth = gRCDuoOverlayScreenWidth;
-    ctx.screenHeight = gRCDuoOverlayScreenHeight;
-    ctx.windowSize = windowRect.width;
-    ctx.petSize = imageRect.width;
-    ctx.minX = minX;
-    ctx.maxX = maxX;
-    ctx.minY = minY;
-    ctx.maxY = maxY;
-    ctx.x = initialX;
-    ctx.y = initialY;
-    ctx.modelX = initialX;
-    ctx.modelY = initialY;
-    ctx.flip = 1;
-    ctx.shownPose = -1;
-    ctx.shownFx = 0;
-    ctx.fxVisible = NO;
-    ctx.walkHidden = NO;
-    ctx.sensorWasAnimating = NO;
-    uint32_t seed = (uint32_t)(CFAbsoluteTimeGetCurrent() * 1000.0) ^
-        0x9e3779b9u;
-    if (!seed) seed = 0x51b4a7e3u;
-    ctx.rng = seed;
-    ctx.lastTap = -1;
-    ctx.lastIdle = -1;
-    ctx.lastCell = -1;
-    ctx.leadTime = 0.30;
-    {
-        uint64_t wl = 0;
-        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend, window,
-                "layer", 0, 0, 0, 0, 0, &wl, logger, error) || !wl)
-            return NO;
-        ctx.windowLayer = wl;
+    for (unsigned h = 0; h < hostCount; ++h) {
+        uint64_t hw = uniqueHosts[h];
+        for (unsigned r = 0; r < 3; ++r) {
+            uint64_t recognizer = 0;
+            if (!RCDuoPetMsg(&setup, setup.tapClass, "alloc", 0, 0, 0, 0, 0,
+                    &recognizer) ||
+                !RCDuoPetMsg(&setup, recognizer, "initWithTarget:action:", 2,
+                    reactViews[r], startAnimatingSelector, 0, 0, &recognizer) ||
+                !recognizer ||
+                !RCDuoPetMsg(&setup, recognizer,
+                    "setNumberOfTouchesRequired:", 1, r + 1, 0, 0, 0, NULL) ||
+                !RCDuoPetMsg(&setup, recognizer, "setCancelsTouchesInView:", 1,
+                    0, 0, 0, 0, NULL) ||
+                !RCDuoPetMsg(&setup, recognizer, "setDelaysTouchesBegan:", 1,
+                    0, 0, 0, 0, NULL) ||
+                !RCDuoPetMsg(&setup, recognizer, "setDelaysTouchesEnded:", 1,
+                    0, 0, 0, 0, NULL) ||
+                !RCDuoPetMsg(&setup, recognizer, "setName:", 1,
+                    markerString[r], 0, 0, 0, NULL) ||
+                !RCDuoPetMsg(&setup, hw, "addGestureRecognizer:", 1,
+                    recognizer, 0, 0, 0, NULL)) return NO;
+        }
     }
+    (void)prefixString;
 
-    gRCDuoOverlayWindow = window;
+    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, 1, difftimeFn, runLoopFn,
+            runLoopMode, logger, error, @"phase-2")) return NO;
+
+    /* show and start all looping animations */
+    if (!RCDuoPetMsg(&setup, window, "setHidden:", 1, 0, 0, 0, 0, NULL) ||
+        !RCDuoPetMsg(&setup, walkView, "startAnimating", 0, 0, 0, 0, 0, NULL) ||
+        !RCDuoPetMsg(&setup, poseView, "startAnimating", 0, 0, 0, 0, 0, NULL))
+        return NO;
+    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, 1, difftimeFn, runLoopFn,
+            runLoopMode, logger, error, @"phase-3-checkin")) return NO;
+
     RCLog(logger,
-        @"RC DUO CALL overlay=PASS mode=mugi-pet window=0x%016llx walk=0x%016llx pose=0x%016llx fx=0x%016llx button=0x%016llx frame=%.0f,%.0f size=168x168 taps=12 idles=10 zones=3x4 setup_ms=%.0f",
-        window, walkView, poseView, fxView, button, windowRect.x,
-        windowRect.y, (CFAbsoluteTimeGetCurrent() - overlayStarted) * 1000.0);
-    atomic_store_explicit(&gRCDuoPetState, 1, memory_order_release);
-    if (progress) progress(7);
-    return RCDuoRunPetLoop(&ctx, logger, error);
+        @"RC DUO CALL overlay=PASS mode=mugi-autonomous window=0x%016llx walk_view=0x%016llx pose_view=0x%016llx react=0x%016llx/0x%016llx/0x%016llx hosts=%u tags=%d taps=3 setup_ms=%.0f",
+        window, walkView, poseView, reactA, reactB, reactC, hostCount,
+        RCDuoPetTag, (CFAbsoluteTimeGetCurrent() - overlayStarted) * 1000.0);
+    return YES;
 }
+
 /* Hide (and, when UIKit accepts the setter, detach) the overlay window using
  * a fresh RemoteCall session.  This never writes kernel memory: every change
  * goes through SpringBoard's own -[UIWindow ...] Objective-C methods. */
@@ -10694,20 +10196,124 @@ static BOOL RCDuoRunHideOverlay(
     krw_log_block_t logger, NSError **error) {
     uint64_t objcMsgSend = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
                                                          "objc_msgSend");
-    uint64_t window = gRCDuoOverlayWindow;
-    if (!objcMsgSend || !window) {
-        if (error) *error = RCError(171, @"no overlay window to hide");
+    uint64_t mallocFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT, "malloc");
+    uint64_t setjmpFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT, "setjmp");
+    if (!setjmpFn)
+        setjmpFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT, "_setjmp");
+    uint64_t appClass = RCDuoClass(signer, "UIApplication");
+    uint64_t stringClass = RCDuoClass(signer, "NSString");
+    if (!objcMsgSend || !mallocFn || !setjmpFn || !appClass || !stringClass) {
+        if (error) *error = RCError(171,
+            @"overlay cleanup call targets were unavailable");
         return NO;
     }
-    /* Only setHidden: — the same call that safely showed the window.  Do not
-     * call removeFromSuperview or setWindowScene: on a UIWindow; those are
-     * not part of UIWindow's contract and were what crashed SpringBoard on
-     * the first Shiba build. */
+    uint64_t arguments[8] = {0};
+    arguments[0] = 0x40;
+    uint64_t result = 0;
+    if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, mallocFn, arguments, 1,
+            NULL, 0, &result, logger, error, @"hide-malloc")) return NO;
+    uint64_t buffer = result;
+    if (!buffer) {
+        if (error) *error = RCError(171, @"hide buffer allocation failed");
+        return NO;
+    }
+    char prefixC[] = "mugi.tap";
+    if (!RCDuoRemoteWriteBytes(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, setjmpFn, buffer,
+            prefixC, sizeof(prefixC), logger, error, @"hide-prefix"))
+        return NO;
+    uint64_t prefixString = 0;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, window,
-            "setHidden:", 1, 1, 0, 0, 0, NULL, logger, error)) return NO;
+            exceptionPort, pending, pendingActive, objcMsgSend, stringClass,
+            "stringWithUTF8String:", 1, buffer, 0, 0, 0, &prefixString,
+            logger, error) || !prefixString) {
+        if (error && !*error) *error = RCError(171,
+            @"hide prefix string failed");
+        return NO;
+    }
+
+    uint64_t app = 0, windows = 0;
+    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, appClass,
+            "sharedApplication", 0, 0, 0, 0, 0, &app, logger, error) ||
+        !app ||
+        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, app,
+            "windows", 0, 0, 0, 0, 0, &windows, logger, error) || !windows) {
+        return NO;
+    }
+    uint64_t windowCount = 0;
+    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, windows,
+            "count", 0, 0, 0, 0, 0, &windowCount, logger, error)) return NO;
+    if (windowCount > 48) windowCount = 48;
+    uint64_t targetWindow = 0;
+    unsigned removed = 0;
+    for (uint64_t wi = 0; wi < windowCount; ++wi) {
+        uint64_t win = 0;
+        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend, windows,
+                "objectAtIndex:", 1, wi, 0, 0, 0, &win, logger, error) ||
+            !win) continue;
+        uint64_t tag = 0;
+        if (RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend, win,
+                "tag", 0, 0, 0, 0, 0, &tag, logger, error) &&
+            (NSInteger)tag == RCDuoPetTag) {
+            targetWindow = win;
+        }
+        uint64_t recognizers = 0;
+        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend, win,
+                "gestureRecognizers", 0, 0, 0, 0, 0, &recognizers, logger,
+                error)) return NO;
+        if (!recognizers) continue;
+        uint64_t recCount = 0;
+        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend,
+                recognizers, "count", 0, 0, 0, 0, 0, &recCount, logger,
+                error)) return NO;
+        if (recCount > 96) recCount = 96;
+        for (uint64_t ri = 0; ri < recCount; ++ri) {
+            uint64_t rec = 0;
+            if (!RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, recognizers,
+                    "objectAtIndex:", 1, ri, 0, 0, 0, &rec, logger, error) ||
+                !rec) continue;
+            uint64_t name = 0;
+            if (!RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, rec, "name", 0, 0, 0, 0, 0,
+                    &name, logger, error)) return NO;
+            if (!name) continue;
+            uint64_t match = 0;
+            if (!RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, name, "hasPrefix:", 1,
+                    prefixString, 0, 0, 0, &match, logger, error)) return NO;
+            if ((match & 0xff) == 0) continue;
+            if (!RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, win,
+                    "removeGestureRecognizer:", 1, rec, 0, 0, 0, NULL,
+                    logger, error)) return NO;
+            removed++;
+        }
+    }
+    BOOL hidden = NO;
+    if (targetWindow) {
+        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend,
+                targetWindow, "setHidden:", 1, 1, 0, 0, 0, NULL, logger,
+                error)) return NO;
+        hidden = YES;
+    }
     gRCDuoOverlayWindow = 0;
-    RCLog(logger, @"RC DUO HIDE window=0x%016llx setHidden=1", window);
+    RCLog(logger,
+        @"RC DUO HIDE window=0x%016llx found=%d hidden=%d gestures_removed=%u",
+        targetWindow, targetWindow ? 1 : 0, hidden ? 1 : 0, removed);
     return YES;
 }
 
@@ -10738,11 +10344,6 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
         gRCDuoWorkerIO->base != info.kernelBase) {
         if (error) *error = RCError(68,
             @"Duo RemoteCall requires an authenticated worker I/O session on this boot");
-        return NO;
-    }
-    if (!(info.capabilities & KRWCapabilityArbitraryMappedRead) ||
-        !(info.capabilities & KRWCapabilityArbitraryMappedWrite)) {
-        if (error) *error = RCError(3, @"mapped kernel read/write unavailable");
         return NO;
     }
 

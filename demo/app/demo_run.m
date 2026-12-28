@@ -4,6 +4,7 @@
 #import "remotecall/duo_milestone.h"
 #import "remotecall/duo_worker_io.h"
 #import "krw.h"
+#import "krw_private.h"
 #import "rc_compat.h"
 #import "remotecall.h"
 #import <UIKit/UIKit.h>
@@ -43,16 +44,25 @@ static void ReportRemoteCallStage(void (^report)(DemoPhase), NSInteger stage)
         case 4: report(DemoPhaseImage); break;
         case 5: report(DemoPhaseAnimation); break;
         case 6: report(DemoPhaseRestore); break;
-        case 7: report(DemoPhaseDone); break;
         default: break;
     }
+}
+
+/* Terminus 3.x keeps a persistent socket carrier until krw_deinit().  Release
+ * it whenever no RemoteCall session is running so killing the app can never
+ * leave a kernel receive queue pointing at an app-backed page. */
+static void ReleaseKRW(void)
+{
+    if (!krw_is_ready()) return;
+    int status = krw_deinit();
+    DemoLog([NSString stringWithFormat:@"[KRW] krw_deinit=%d error=%@",
+        status, krw_last_error().length ? krw_last_error() : @"none"]);
 }
 
 static BOOL RunDuo(void (^report)(DemoPhase))
 {
     CGSize screenSize = UIScreen.mainScreen.bounds.size;
     krw_duo_set_overlay_screen_size(screenSize.width, screenSize.height);
-    krw_duo_remote_pet_reset();
     RCDuoWorkerIOPrepareLocalToken();
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         RCDuoWorkerIOServer();
@@ -62,18 +72,11 @@ static BOOL RunDuo(void (^report)(DemoPhase))
     NSError *error = nil;
     BOOL connected = RCDuoWorkerIOConnect(&io, NULL, &error);
     BOOL attached = connected && krw_duo_attach_worker_io(&io, &error);
-    __block BOOL petActive = NO;
     BOOL passed = attached && krw_duo_remote_call(^(NSInteger stage) {
-        if (stage == 7) {
-            petActive = YES;
-            if (report) report(DemoPhaseDone);
-            return;
-        }
-        if (!petActive) ReportRemoteCallStage(report, stage);
+        ReportRemoteCallStage(report, stage);
     }, ^(NSString *line) {
         DemoLog(line);
     }, &error);
-    krw_duo_remote_pet_note_finished(passed);
 
     if (attached) krw_duo_detach_worker_io();
     if (io.fd >= 0 && !krw_duo_worker_io_quarantined()) {
@@ -110,7 +113,7 @@ static BOOL RunDuoStop(void (^progress)(NSInteger step))
                 case 0: step = 1; break;  // find SpringBoard
                 case 1: step = 2; break;  // take over SpringBoard thread
                 case 2: step = 3; break;  // remote getpid check
-                case 3: step = 4; break;  // hide the overlay window
+                case 3: step = 4; break;  // hide the pet window + gestures
                 case 6: step = 5; break;  // restore state and finish
                 default: break;
             }
@@ -147,46 +150,21 @@ void RemoteCallStop(void (^progress)(NSInteger step), void (^done)(BOOL))
             report(NO);
             return;
         }
-        BOOL finishedOK = NO;
-        if (krw_duo_remote_pet_is_active()) {
-            DemoLog(@"[Stop] active walking pet; requesting loop stop");
-            if (stepBlock) stepBlock(1);
-            if (stepBlock) stepBlock(2);
-            if (stepBlock) stepBlock(3);
-            krw_duo_remote_pet_request_stop();
-            if (stepBlock) stepBlock(4);
-            BOOL ok = NO;
-            BOOL finished = krw_duo_remote_pet_wait_done(20.0, &ok);
-            if (stepBlock) stepBlock(5);
-            DemoLog([NSString stringWithFormat:
-                @"[Stop] walking pet finished=%d ok=%d", finished, ok]);
-            report(finished && ok);
-            return;
-        }
-        if (krw_duo_remote_pet_is_finished(&finishedOK) && finishedOK) {
-            DemoLog(@"[Stop] walking pet already stopped");
-            if (stepBlock) {
-                stepBlock(1); stepBlock(2); stepBlock(3);
-                stepBlock(4); stepBlock(5);
-            }
-            report(YES);
-            return;
-        }
         DemoLog(@"[Stop] requested by app");
+        if (!krw_is_ready()) {
+            int status = krw_init(^(NSString *line) { DemoLog(line); });
+            if (status != KRWStatusOK) {
+                DemoLog([NSString stringWithFormat:
+                    @"[Stop] krw_init failed: %@", krw_last_error()]);
+                report(NO);
+                return;
+            }
+        }
         if (stepBlock) stepBlock(1);
-        report(RunDuoStop(stepBlock));
+        BOOL passed = RunDuoStop(stepBlock);
+        ReleaseKRW();
+        report(passed);
     });
-}
-
-void RemoteCallPetTerminateCleanup(void)
-{
-    if (!krw_duo_remote_pet_is_active()) return;
-    DemoLog(@"[Terminate] stopping active walking pet");
-    krw_duo_remote_pet_request_stop();
-    BOOL ok = NO;
-    BOOL finished = krw_duo_remote_pet_wait_done(3.0, &ok);
-    DemoLog([NSString stringWithFormat:
-        @"[Terminate] finished=%d ok=%d", finished, ok]);
 }
 
 static BOOL RunLegacy(KRWInfo info, void (^report)(DemoPhase))
@@ -243,8 +221,12 @@ void RemoteCallRun(void (^phase)(DemoPhase))
         report(DemoPhaseKASLR);
         int status = krw_init(^(NSString *line) {
             DemoLog(line);
-            if ([line containsString:@"KASLR RESOLVED"] ||
-                [line containsString:@"KASLR CACHE HIT"]) {
+            NSString *lower = line.lowercaseString;
+            if ([lower containsString:@"kaslr resolved"] ||
+                [lower containsString:@"kaslr and derived target"] ||
+                [line containsString:@"KASLR RESOLVED"] ||
+                [line containsString:@"KASLR CACHE HIT"] ||
+                [line containsString:@"KASLR PASS"]) {
                 report(DemoPhaseKRW);
             }
         });
@@ -264,8 +246,9 @@ void RemoteCallRun(void (^phase)(DemoPhase))
             target == RCDemoTargetX1Phone24A446;
         BOOL passed = x1RemoteCall ? RunDuo(report) :
             RunLegacy(info, report);
-        if (!(x1RemoteCall && krw_duo_remote_pet_had_session())) {
-            report(passed ? DemoPhaseDone : DemoPhaseFailed);
-        }
+        /* The pet's animations and gesture recognisers live inside
+         * SpringBoard; KRW is no longer needed once the session restored. */
+        ReleaseKRW();
+        report(passed ? DemoPhaseDone : DemoPhaseFailed);
     });
 }

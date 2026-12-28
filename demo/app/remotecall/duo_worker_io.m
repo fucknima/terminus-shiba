@@ -2,6 +2,7 @@
 #import "duo_milestone.h"
 #import "offsets_24a94425.h"
 #import "krw.h"
+#import "krw_private.h"
 
 #import <arpa/inet.h>
 #import <errno.h>
@@ -1240,7 +1241,6 @@ void RCDuoWorkerIOServer(void) {
         return;
     }
     int init = krw_init(nil);
-    if (init == KRWStatusSlideStaged) init = krw_init(nil);
     if (init != KRWStatusOK) {
         fprintf(stderr,
             "RC DUO WORKER_IO server_init=%d error=%s\n",
