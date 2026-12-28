@@ -9772,6 +9772,7 @@ static BOOL RCDuoRunOverlay(
     size_t offsetWalkCycle = 0, offsetTimeline = 0;
     size_t offsetReactA = 0, offsetReactB = 0, offsetReactC = 0;
     size_t offsetTapPrefix = 0, offsetTap1 = 0, offsetTap2 = 0, offsetTap3 = 0;
+    size_t offsetDiscrete = 0;
     size_t offsetSlice = 0;
     RC_DUO_PET_TEXT(offsetFrame, "frame");
     RC_DUO_PET_TEXT(offsetKeyPosition, "position");
@@ -9789,6 +9790,7 @@ static BOOL RCDuoRunOverlay(
     RC_DUO_PET_TEXT(offsetTap1, "mugi.tap1");
     RC_DUO_PET_TEXT(offsetTap2, "mugi.tap2");
     RC_DUO_PET_TEXT(offsetTap3, "mugi.tap3");
+    RC_DUO_PET_TEXT(offsetDiscrete, "discrete");
     RC_DUO_PET_TEXT(offsetSlice, "0.30");
 #undef RC_DUO_PET_TEXT
 #undef RC_DUO_PET_PATH
@@ -9901,12 +9903,13 @@ static BOOL RCDuoRunOverlay(
         maxCY, poseFrames, walkOn, moveX, moveY);
 
     uint64_t keyFrame = 0, keyPosition = 0, keyOpacity = 0;
-    uint64_t keyWander = 0, keyWalkVis = 0;
+    uint64_t keyWander = 0, keyWalkVis = 0, discreteMode = 0;
     if (!RCDuoPetString(&setup, offsetFrame, &keyFrame) ||
         !RCDuoPetString(&setup, offsetKeyPosition, &keyPosition) ||
         !RCDuoPetString(&setup, offsetKeyOpacity, &keyOpacity) ||
         !RCDuoPetString(&setup, offsetKeyWander, &keyWander) ||
-        !RCDuoPetString(&setup, offsetKeyWalkVis, &keyWalkVis)) return NO;
+        !RCDuoPetString(&setup, offsetKeyWalkVis, &keyWalkVis) ||
+        !RCDuoPetString(&setup, offsetDiscrete, &discreteMode)) return NO;
 
     /* ---- parent app/window/scene ---- */
     uint64_t app = 0, windows = 0, host = 0, keyWindow = 0, scene = 0;
@@ -10151,6 +10154,8 @@ static BOOL RCDuoRunOverlay(
             keyOpacity, 0, 0, 0, &opacityAnimation) || !opacityAnimation ||
         !RCDuoPetMsg(&setup, opacityAnimation, "setValues:", 1, walkVisArray,
             0, 0, 0, NULL) ||
+        !RCDuoPetMsg(&setup, opacityAnimation, "setCalculationMode:", 1,
+            discreteMode, 0, 0, 0, NULL) ||
         !RCDuoPetSetDouble(&setup, opacityAnimation, "setDuration:",
             offsetTimeline) ||
         !RCDuoPetSetRepeat(&setup, opacityAnimation)) return NO;
