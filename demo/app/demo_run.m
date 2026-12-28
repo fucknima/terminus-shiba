@@ -8,7 +8,32 @@
 #import "rc_compat.h"
 #import "remotecall.h"
 #import <UIKit/UIKit.h>
+#import <CoreFoundation/CoreFoundation.h>
+#import <dlfcn.h>
 #import <unistd.h>
+
+int32_t DemoCurrentSpringBoardPID(void)
+{
+    static void *handle;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        handle = dlopen(
+            "/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices",
+            RTLD_NOW);
+    });
+    if (!handle) return -1;
+    typedef BOOL (*LookupFn)(CFStringRef, pid_t *);
+    LookupFn lookup =
+        (LookupFn)dlsym(handle, "SBSProcessIDForDisplayIdentifier");
+    if (!lookup) return -1;
+    pid_t pid = 0;
+    BOOL ok = lookup(CFSTR("com.apple.springboard"), &pid);
+    if ((!ok || pid <= 1) &&
+        !lookup(CFSTR("com.apple.SpringBoard"), &pid)) {
+        return -1;
+    }
+    return pid > 1 ? (int32_t)pid : -1;
+}
 
 static void DemoLog(NSString *line)
 {

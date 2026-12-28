@@ -7,50 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		D10000000000000000000001 /* mugi_blank.png in Resources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000001 /* mugi_blank.png */; };
-		D10000000000000000000002 /* mugi_react_a_1.png in Resources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000002 /* mugi_react_a_1.png */; };
-		D10000000000000000000003 /* mugi_react_a_2.png in Resources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000003 /* mugi_react_a_2.png */; };
-		D10000000000000000000004 /* mugi_react_a_3.png in Resources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000004 /* mugi_react_a_3.png */; };
-		D10000000000000000000005 /* mugi_react_a_4.png in Resources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000005 /* mugi_react_a_4.png */; };
-		D10000000000000000000006 /* mugi_react_b_1.png in Resources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000006 /* mugi_react_b_1.png */; };
-		D10000000000000000000007 /* mugi_react_b_2.png in Resources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000007 /* mugi_react_b_2.png */; };
-		D10000000000000000000008 /* mugi_react_b_3.png in Resources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000008 /* mugi_react_b_3.png */; };
-		D10000000000000000000009 /* mugi_react_b_4.png in Resources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000009 /* mugi_react_b_4.png */; };
-		D1000000000000000000000A /* mugi_react_c_1.png in Resources */ = {isa = PBXBuildFile; fileRef = D2000000000000000000000A /* mugi_react_c_1.png */; };
-		D1000000000000000000000B /* mugi_react_c_2.png in Resources */ = {isa = PBXBuildFile; fileRef = D2000000000000000000000B /* mugi_react_c_2.png */; };
-		D1000000000000000000000C /* mugi_react_c_3.png in Resources */ = {isa = PBXBuildFile; fileRef = D2000000000000000000000C /* mugi_react_c_3.png */; };
-		D1000000000000000000000D /* mugi_react_c_4.png in Resources */ = {isa = PBXBuildFile; fileRef = D2000000000000000000000D /* mugi_react_c_4.png */; };
-		D1000000000000000000000E /* mugi_react_c_5.png in Resources */ = {isa = PBXBuildFile; fileRef = D2000000000000000000000E /* mugi_react_c_5.png */; };
-		C10000000000000000000001 /* mugi_beg.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000001 /* mugi_beg.png */; };
-		C10000000000000000000002 /* mugi_belly.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000002 /* mugi_belly.png */; };
-		C10000000000000000000003 /* mugi_bow.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000003 /* mugi_bow.png */; };
-		C10000000000000000000004 /* mugi_butterfly.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000004 /* mugi_butterfly.png */; };
-		C10000000000000000000005 /* mugi_cuddle.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000005 /* mugi_cuddle.png */; };
-		C10000000000000000000006 /* mugi_drowsy.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000006 /* mugi_drowsy.png */; };
-		C10000000000000000000007 /* mugi_fetch.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000007 /* mugi_fetch.png */; };
-		C10000000000000000000008 /* mugi_fx_ball.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000008 /* mugi_fx_ball.png */; };
-		C10000000000000000000009 /* mugi_fx_flower.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000009 /* mugi_fx_flower.png */; };
-		C1000000000000000000000A /* mugi_fx_heart.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000000A /* mugi_fx_heart.png */; };
-		C1000000000000000000000B /* mugi_fx_note.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000000B /* mugi_fx_note.png */; };
-		C1000000000000000000000C /* mugi_fx_sleep.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000000C /* mugi_fx_sleep.png */; };
-		C1000000000000000000000D /* mugi_fx_star.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000000D /* mugi_fx_star.png */; };
-		C1000000000000000000000E /* mugi_jump.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000000E /* mugi_jump.png */; };
-		C1000000000000000000000F /* mugi_relax.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000000F /* mugi_relax.png */; };
-		C10000000000000000000010 /* mugi_scratch.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000010 /* mugi_scratch.png */; };
-		C10000000000000000000011 /* mugi_sit.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000011 /* mugi_sit.png */; };
-		C10000000000000000000012 /* mugi_sleep.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000012 /* mugi_sleep.png */; };
-		C10000000000000000000013 /* mugi_smile.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000013 /* mugi_smile.png */; };
-		C10000000000000000000014 /* mugi_snack.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000014 /* mugi_snack.png */; };
-		C10000000000000000000015 /* mugi_stand.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000015 /* mugi_stand.png */; };
-		C10000000000000000000016 /* mugi_tilt.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000016 /* mugi_tilt.png */; };
-		C10000000000000000000017 /* mugi_walk0.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000017 /* mugi_walk0.png */; };
-		C10000000000000000000018 /* mugi_walk1.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000018 /* mugi_walk1.png */; };
-		C10000000000000000000019 /* mugi_walk2.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000019 /* mugi_walk2.png */; };
-		C1000000000000000000001A /* mugi_walk3.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000001A /* mugi_walk3.png */; };
-		C1000000000000000000001B /* mugi_walk4.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000001B /* mugi_walk4.png */; };
-		C1000000000000000000001C /* mugi_walk5.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000001C /* mugi_walk5.png */; };
-		C1000000000000000000001D /* mugi_wave.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000001D /* mugi_wave.png */; };
-		C1000000000000000000001E /* mugi_yawn.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000001E /* mugi_yawn.png */; };
 		C1000000000000000000001F /* kernelcache.iphone19,2-24A446 in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000001F /* kernelcache.iphone19,2-24A446 */; };
 		C10000000000000000000020 /* read_h13_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000020 /* read_h13_template.hwx */; };
 		C10000000000000000000021 /* read_s6_template.hwx in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000021 /* read_s6_template.hwx */; };
@@ -98,50 +54,6 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		D20000000000000000000001 /* mugi_blank.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = mugi_blank.png; sourceTree = "<group>"; };
-		D20000000000000000000002 /* mugi_react_a_1.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = mugi_react_a_1.png; sourceTree = "<group>"; };
-		D20000000000000000000003 /* mugi_react_a_2.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = mugi_react_a_2.png; sourceTree = "<group>"; };
-		D20000000000000000000004 /* mugi_react_a_3.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = mugi_react_a_3.png; sourceTree = "<group>"; };
-		D20000000000000000000005 /* mugi_react_a_4.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = mugi_react_a_4.png; sourceTree = "<group>"; };
-		D20000000000000000000006 /* mugi_react_b_1.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = mugi_react_b_1.png; sourceTree = "<group>"; };
-		D20000000000000000000007 /* mugi_react_b_2.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = mugi_react_b_2.png; sourceTree = "<group>"; };
-		D20000000000000000000008 /* mugi_react_b_3.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = mugi_react_b_3.png; sourceTree = "<group>"; };
-		D20000000000000000000009 /* mugi_react_b_4.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = mugi_react_b_4.png; sourceTree = "<group>"; };
-		D2000000000000000000000A /* mugi_react_c_1.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = mugi_react_c_1.png; sourceTree = "<group>"; };
-		D2000000000000000000000B /* mugi_react_c_2.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = mugi_react_c_2.png; sourceTree = "<group>"; };
-		D2000000000000000000000C /* mugi_react_c_3.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = mugi_react_c_3.png; sourceTree = "<group>"; };
-		D2000000000000000000000D /* mugi_react_c_4.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = mugi_react_c_4.png; sourceTree = "<group>"; };
-		D2000000000000000000000E /* mugi_react_c_5.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = mugi_react_c_5.png; sourceTree = "<group>"; };
-		C20000000000000000000001 /* mugi_beg.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_beg.png"; sourceTree = "<group>"; };
-		C20000000000000000000002 /* mugi_belly.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_belly.png"; sourceTree = "<group>"; };
-		C20000000000000000000003 /* mugi_bow.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_bow.png"; sourceTree = "<group>"; };
-		C20000000000000000000004 /* mugi_butterfly.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_butterfly.png"; sourceTree = "<group>"; };
-		C20000000000000000000005 /* mugi_cuddle.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_cuddle.png"; sourceTree = "<group>"; };
-		C20000000000000000000006 /* mugi_drowsy.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_drowsy.png"; sourceTree = "<group>"; };
-		C20000000000000000000007 /* mugi_fetch.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_fetch.png"; sourceTree = "<group>"; };
-		C20000000000000000000008 /* mugi_fx_ball.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_fx_ball.png"; sourceTree = "<group>"; };
-		C20000000000000000000009 /* mugi_fx_flower.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_fx_flower.png"; sourceTree = "<group>"; };
-		C2000000000000000000000A /* mugi_fx_heart.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_fx_heart.png"; sourceTree = "<group>"; };
-		C2000000000000000000000B /* mugi_fx_note.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_fx_note.png"; sourceTree = "<group>"; };
-		C2000000000000000000000C /* mugi_fx_sleep.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_fx_sleep.png"; sourceTree = "<group>"; };
-		C2000000000000000000000D /* mugi_fx_star.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_fx_star.png"; sourceTree = "<group>"; };
-		C2000000000000000000000E /* mugi_jump.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_jump.png"; sourceTree = "<group>"; };
-		C2000000000000000000000F /* mugi_relax.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_relax.png"; sourceTree = "<group>"; };
-		C20000000000000000000010 /* mugi_scratch.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_scratch.png"; sourceTree = "<group>"; };
-		C20000000000000000000011 /* mugi_sit.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_sit.png"; sourceTree = "<group>"; };
-		C20000000000000000000012 /* mugi_sleep.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_sleep.png"; sourceTree = "<group>"; };
-		C20000000000000000000013 /* mugi_smile.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_smile.png"; sourceTree = "<group>"; };
-		C20000000000000000000014 /* mugi_snack.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_snack.png"; sourceTree = "<group>"; };
-		C20000000000000000000015 /* mugi_stand.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_stand.png"; sourceTree = "<group>"; };
-		C20000000000000000000016 /* mugi_tilt.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_tilt.png"; sourceTree = "<group>"; };
-		C20000000000000000000017 /* mugi_walk0.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_walk0.png"; sourceTree = "<group>"; };
-		C20000000000000000000018 /* mugi_walk1.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_walk1.png"; sourceTree = "<group>"; };
-		C20000000000000000000019 /* mugi_walk2.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_walk2.png"; sourceTree = "<group>"; };
-		C2000000000000000000001A /* mugi_walk3.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_walk3.png"; sourceTree = "<group>"; };
-		C2000000000000000000001B /* mugi_walk4.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_walk4.png"; sourceTree = "<group>"; };
-		C2000000000000000000001C /* mugi_walk5.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_walk5.png"; sourceTree = "<group>"; };
-		C2000000000000000000001D /* mugi_wave.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_wave.png"; sourceTree = "<group>"; };
-		C2000000000000000000001E /* mugi_yawn.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "mugi_yawn.png"; sourceTree = "<group>"; };
 		C2000000000000000000001F /* kernelcache.iphone19,2-24A446 */ = {isa = PBXFileReference; lastKnownFileType = file; path = "kernelcache.iphone19,2-24A446"; sourceTree = "<group>"; };
 		C20000000000000000000020 /* read_h13_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; path = read_h13_template.hwx; sourceTree = "<group>"; };
 		C20000000000000000000021 /* read_s6_template.hwx */ = {isa = PBXFileReference; lastKnownFileType = file; path = read_s6_template.hwx; sourceTree = "<group>"; };
@@ -260,50 +172,6 @@
 				A20000000000000000000036 /* remotecall.m */,
 				A2000000000000000000003A /* Assets.xcassets */,
 				A2000000000000000000003B /* revealer_squircle.png */,
-				D20000000000000000000001 /* mugi_blank.png */,
-				D20000000000000000000002 /* mugi_react_a_1.png */,
-				D20000000000000000000003 /* mugi_react_a_2.png */,
-				D20000000000000000000004 /* mugi_react_a_3.png */,
-				D20000000000000000000005 /* mugi_react_a_4.png */,
-				D20000000000000000000006 /* mugi_react_b_1.png */,
-				D20000000000000000000007 /* mugi_react_b_2.png */,
-				D20000000000000000000008 /* mugi_react_b_3.png */,
-				D20000000000000000000009 /* mugi_react_b_4.png */,
-				D2000000000000000000000A /* mugi_react_c_1.png */,
-				D2000000000000000000000B /* mugi_react_c_2.png */,
-				D2000000000000000000000C /* mugi_react_c_3.png */,
-				D2000000000000000000000D /* mugi_react_c_4.png */,
-				D2000000000000000000000E /* mugi_react_c_5.png */,
-				C20000000000000000000001 /* mugi_beg.png */,
-				C20000000000000000000002 /* mugi_belly.png */,
-				C20000000000000000000003 /* mugi_bow.png */,
-				C20000000000000000000004 /* mugi_butterfly.png */,
-				C20000000000000000000005 /* mugi_cuddle.png */,
-				C20000000000000000000006 /* mugi_drowsy.png */,
-				C20000000000000000000007 /* mugi_fetch.png */,
-				C20000000000000000000008 /* mugi_fx_ball.png */,
-				C20000000000000000000009 /* mugi_fx_flower.png */,
-				C2000000000000000000000A /* mugi_fx_heart.png */,
-				C2000000000000000000000B /* mugi_fx_note.png */,
-				C2000000000000000000000C /* mugi_fx_sleep.png */,
-				C2000000000000000000000D /* mugi_fx_star.png */,
-				C2000000000000000000000E /* mugi_jump.png */,
-				C2000000000000000000000F /* mugi_relax.png */,
-				C20000000000000000000010 /* mugi_scratch.png */,
-				C20000000000000000000011 /* mugi_sit.png */,
-				C20000000000000000000012 /* mugi_sleep.png */,
-				C20000000000000000000013 /* mugi_smile.png */,
-				C20000000000000000000014 /* mugi_snack.png */,
-				C20000000000000000000015 /* mugi_stand.png */,
-				C20000000000000000000016 /* mugi_tilt.png */,
-				C20000000000000000000017 /* mugi_walk0.png */,
-				C20000000000000000000018 /* mugi_walk1.png */,
-				C20000000000000000000019 /* mugi_walk2.png */,
-				C2000000000000000000001A /* mugi_walk3.png */,
-				C2000000000000000000001B /* mugi_walk4.png */,
-				C2000000000000000000001C /* mugi_walk5.png */,
-				C2000000000000000000001D /* mugi_wave.png */,
-				C2000000000000000000001E /* mugi_yawn.png */,
 				C2000000000000000000001F /* kernelcache.iphone19,2-24A446 */,
 			);
 			path = app;
@@ -479,50 +347,6 @@
 				A1000000000000000000000D /* zero_h18_template.hwx in Resources */,
 				A10000000000000000000025 /* Assets.xcassets in Resources */,
 				A10000000000000000000026 /* revealer_squircle.png in Resources */,
-				D10000000000000000000001 /* mugi_blank.png in Resources */,
-				D10000000000000000000002 /* mugi_react_a_1.png in Resources */,
-				D10000000000000000000003 /* mugi_react_a_2.png in Resources */,
-				D10000000000000000000004 /* mugi_react_a_3.png in Resources */,
-				D10000000000000000000005 /* mugi_react_a_4.png in Resources */,
-				D10000000000000000000006 /* mugi_react_b_1.png in Resources */,
-				D10000000000000000000007 /* mugi_react_b_2.png in Resources */,
-				D10000000000000000000008 /* mugi_react_b_3.png in Resources */,
-				D10000000000000000000009 /* mugi_react_b_4.png in Resources */,
-				D1000000000000000000000A /* mugi_react_c_1.png in Resources */,
-				D1000000000000000000000B /* mugi_react_c_2.png in Resources */,
-				D1000000000000000000000C /* mugi_react_c_3.png in Resources */,
-				D1000000000000000000000D /* mugi_react_c_4.png in Resources */,
-				D1000000000000000000000E /* mugi_react_c_5.png in Resources */,
-				C10000000000000000000001 /* mugi_beg.png in Resources */,
-				C10000000000000000000002 /* mugi_belly.png in Resources */,
-				C10000000000000000000003 /* mugi_bow.png in Resources */,
-				C10000000000000000000004 /* mugi_butterfly.png in Resources */,
-				C10000000000000000000005 /* mugi_cuddle.png in Resources */,
-				C10000000000000000000006 /* mugi_drowsy.png in Resources */,
-				C10000000000000000000007 /* mugi_fetch.png in Resources */,
-				C10000000000000000000008 /* mugi_fx_ball.png in Resources */,
-				C10000000000000000000009 /* mugi_fx_flower.png in Resources */,
-				C1000000000000000000000A /* mugi_fx_heart.png in Resources */,
-				C1000000000000000000000B /* mugi_fx_note.png in Resources */,
-				C1000000000000000000000C /* mugi_fx_sleep.png in Resources */,
-				C1000000000000000000000D /* mugi_fx_star.png in Resources */,
-				C1000000000000000000000E /* mugi_jump.png in Resources */,
-				C1000000000000000000000F /* mugi_relax.png in Resources */,
-				C10000000000000000000010 /* mugi_scratch.png in Resources */,
-				C10000000000000000000011 /* mugi_sit.png in Resources */,
-				C10000000000000000000012 /* mugi_sleep.png in Resources */,
-				C10000000000000000000013 /* mugi_smile.png in Resources */,
-				C10000000000000000000014 /* mugi_snack.png in Resources */,
-				C10000000000000000000015 /* mugi_stand.png in Resources */,
-				C10000000000000000000016 /* mugi_tilt.png in Resources */,
-				C10000000000000000000017 /* mugi_walk0.png in Resources */,
-				C10000000000000000000018 /* mugi_walk1.png in Resources */,
-				C10000000000000000000019 /* mugi_walk2.png in Resources */,
-				C1000000000000000000001A /* mugi_walk3.png in Resources */,
-				C1000000000000000000001B /* mugi_walk4.png in Resources */,
-				C1000000000000000000001C /* mugi_walk5.png in Resources */,
-				C1000000000000000000001D /* mugi_wave.png in Resources */,
-				C1000000000000000000001E /* mugi_yawn.png in Resources */,
 				C1000000000000000000001F /* kernelcache.iphone19,2-24A446 in Resources */,
 				C10000000000000000000020 /* read_h13_template.hwx in Resources */,
 				C10000000000000000000021 /* read_s6_template.hwx in Resources */,

@@ -11,8 +11,8 @@ typedef NS_ENUM(NSInteger, DemoPhase) {
     DemoPhaseTakeOver = 4,     // 4. 接管 SpringBoard 线程
     DemoPhaseRemoteTest = 5,   // 5. 远程调用测试
     DemoPhaseWindow = 6,       // 6. 搭建柴犬窗口
-    DemoPhaseImage = 7,        // 7. 放置柴犬图片
-    DemoPhaseAnimation = 8,    // 8. 启动弹跳动画
+    DemoPhaseImage = 7,        // 7. 绘制纯代码柴犬
+    DemoPhaseAnimation = 8,    // 8. 植入自主动作与互动
     DemoPhaseRestore = 9,      // 9. 恢复现场并完成
     DemoPhaseDone = 10,
     DemoPhaseFailed = 11,
@@ -27,3 +27,7 @@ void RemoteCallRun(void (^phase)(DemoPhase phase));
 /// The progress block reports stop step numbers 1...5 on the background
 /// queue; the done block is called on the background queue with the result.
 void RemoteCallStop(void (^progress)(NSInteger step), void (^done)(BOOL ok));
+
+/// Current SpringBoard PID from SpringBoardServices (no kernel access needed).
+/// Used by the UI to clear stale pet state after a respring or reboot.
+int32_t DemoCurrentSpringBoardPID(void);
