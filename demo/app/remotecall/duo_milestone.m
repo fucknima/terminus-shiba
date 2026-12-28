@@ -9828,6 +9828,8 @@ static BOOL RCDuoRunOverlay(
     if (!setjmpFn)
         setjmpFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT, "_setjmp");
     uint64_t atofFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT, "atof");
+    uint64_t difftimeFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
+                                                         "difftime");
     uint64_t runLoopFn = (uint64_t)(uintptr_t)dlsym(
         RTLD_DEFAULT, "CFRunLoopRunInMode");
     void *runLoopModeSymbol = dlsym(RTLD_DEFAULT, "kCFRunLoopDefaultMode");
@@ -9842,8 +9844,8 @@ static BOOL RCDuoRunOverlay(
     uint64_t selRegisterNameFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
                                                       "sel_registerName");
     if (!objcMsgSend || !objcGetClassFn || !selRegisterNameFn ||
-        !mallocFn || !memsetFn || !setjmpFn || !atofFn || !runLoopFn ||
-        !runLoopMode || !objcSetAssocFn || !objcGetAssocFn) {
+        !mallocFn || !memsetFn || !setjmpFn || !atofFn || !difftimeFn ||
+        !runLoopFn || !runLoopMode || !objcSetAssocFn || !objcGetAssocFn) {
         if (error) *error = RCError(164,
             @"shared-cache call targets were unavailable");
         return NO;
@@ -10091,7 +10093,7 @@ static BOOL RCDuoRunOverlay(
     (void)RCDuoPetMsg(&setup, windows, "firstObject", 0, 0, 0, 0, 0,
         &firstWindow);
     (void)RCDuoPetMsg(&setup, app, "keyWindow", 0, 0, 0, 0, 0, &keyWindow);
-    sceneHost = keyWindow ? keyWindow : firstWindow;
+    sceneHost = firstWindow ? firstWindow : keyWindow;
     if (!sceneHost ||
         !RCDuoPetMsg(&setup, sceneHost, "windowScene", 0, 0, 0, 0, 0,
             &scene) || !scene) {
@@ -10134,16 +10136,17 @@ static BOOL RCDuoRunOverlay(
         !RCDuoPetMsg(&setup, window, "initWithWindowScene:", 1, scene,
             0, 0, 0, &window) || !window ||
         !RCDuoPetSetViewRect(&setup, window, keyFrame, 0.0, 0.0,
-            screenWidth, screenHeight) ||
-        !RCDuoPetMsg(&setup, window, "setBackgroundColor:", 1, clear,
-            0, 0, 0, NULL) ||
-        !RCDuoPetMsg(&setup, window, "setOpaque:", 1, 0, 0, 0, 0, NULL) ||
+            screenWidth, screenHeight)) return NO;
+    uint64_t levelArguments[2] = {1000000, 0};
+    if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, difftimeFn, levelArguments,
+            2, NULL, 0, NULL, logger, error, @"pet-window-level") ||
+        !RCDuoPetMsg(&setup, window, "setWindowLevel:", 0, 0, 0, 0, 0,
+            NULL) ||
         !RCDuoPetMsg(&setup, window, "setUserInteractionEnabled:", 1, 0,
             0, 0, 0, NULL) ||
         !RCDuoPetMsg(&setup, window, "setTag:", 1, RCDuoPetTag,
-            0, 0, 0, NULL) ||
-        !RCDuoPetSetDouble(&setup, window, "setWindowLevel:", offsetLevel))
-        return NO;
+            0, 0, 0, NULL)) return NO;
 
     const double petSize = 140.0;
     const double half = petSize * 0.5;
@@ -10542,6 +10545,16 @@ static BOOL RCDuoRunOverlay(
     if (!RCDuoPetMsg(&setup, window, "setHidden:", 1, 0, 0, 0, 0, NULL))
         return NO;
     gRCDuoOverlayWindow = window;
+    uint64_t hiddenNow = 1, inWindows = 0, petSuperview = 0;
+    (void)RCDuoPetMsg(&setup, window, "isHidden", 0, 0, 0, 0, 0,
+        &hiddenNow);
+    (void)RCDuoPetMsg(&setup, windows, "containsObject:", 1, window, 0, 0, 0,
+        &inWindows);
+    (void)RCDuoPetMsg(&setup, pet, "superview", 0, 0, 0, 0, 0,
+        &petSuperview);
+    RCLog(logger,
+        @"RC DUO PET visible hidden=%llu in_app_windows=%llu pet_superview=0x%016llx scene=0x%016llx",
+        hiddenNow & 0xff, inWindows & 0xff, petSuperview, scene);
     if (!RCDuoRemotePhasePauseString(signer, targetThread,
             targetOriginalOptions, exceptionPort, pending, pendingActive,
             setup.buffer + offsetDurCheckin, atofFn, runLoopFn, runLoopMode,
