@@ -9579,8 +9579,12 @@ typedef struct {
     size_t offsetCGRect;
     size_t offsetCGPoint;
     krw_log_block_t logger;
-    NSError * __autoreleasing *error;
+    void *errorRef;
 } RCDuoPetSetup;
+
+static NSError * __autoreleasing *RCDuoPetError(RCDuoPetSetup *setup) {
+    return (NSError * __autoreleasing *)setup->errorRef;
+}
 
 static BOOL RCDuoPetMsg(RCDuoPetSetup *setup, uint64_t receiver,
                         const char *selector, NSUInteger argc,
@@ -9589,7 +9593,7 @@ static BOOL RCDuoPetMsg(RCDuoPetSetup *setup, uint64_t receiver,
     return RCDuoRemoteMessage(setup->signer, setup->targetThread,
         setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
         setup->pendingActive, setup->objcMsgSend, receiver, selector, argc,
-        a1, a2, a3, a4, result, setup->logger, setup->error);
+        a1, a2, a3, a4, result, setup->logger, RCDuoPetError(setup));
 }
 
 static BOOL RCDuoPetString(RCDuoPetSetup *setup, size_t offset,
@@ -9621,7 +9625,7 @@ static BOOL RCDuoPetSetViewRect(RCDuoPetSetup *setup, uint64_t object,
         setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
         setup->pendingActive, setup->objcMsgSend, setup->setjmpFn,
         setup->valueClass, setup->scratch, type, keyFrame, object, &rect,
-        sizeof(rect), setup->logger, setup->error, @"pet-rect");
+        sizeof(rect), setup->logger, RCDuoPetError(setup), @"pet-rect");
 }
 
 static BOOL RCDuoPetMakePointValue(RCDuoPetSetup *setup, uint64_t bytesAddress,
@@ -9630,8 +9634,9 @@ static BOOL RCDuoPetMakePointValue(RCDuoPetSetup *setup, uint64_t bytesAddress,
     if (!RCDuoPetMsg(setup, setup->valueClass, "valueWithBytes:objCType:", 2,
             bytesAddress, setup->buffer + setup->offsetCGPoint, 0, 0, &value) ||
         !value) {
-        if (setup->error && !*setup->error) {
-            *setup->error = RCError(180, @"pet point NSValue failed");
+        NSError * __autoreleasing *error = RCDuoPetError(setup);
+        if (error && !*error) {
+            *error = RCError(180, @"pet point NSValue failed");
         }
         return NO;
     }
@@ -9646,7 +9651,8 @@ static BOOL RCDuoPetSetDouble(RCDuoPetSetup *setup, uint64_t object,
     if (!RCDuoRemoteDispatch(setup->signer, setup->targetThread,
             setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
             setup->pendingActive, setup->atofFn, arguments, 1, NULL, 0, NULL,
-            setup->logger, setup->error, @"pet-double-value")) return NO;
+            setup->logger, RCDuoPetError(setup), @"pet-double-value"))
+        return NO;
     return RCDuoPetMsg(setup, object, selector, 0, 0, 0, 0, 0, NULL);
 }
 
@@ -9655,8 +9661,8 @@ static BOOL RCDuoPetSetRepeat(RCDuoPetSetup *setup, uint64_t animation) {
     if (!RCDuoRemoteDispatch(setup->signer, setup->targetThread,
             setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
             setup->pendingActive, setup->difftimeFn, arguments, 2, NULL, 0,
-            NULL, setup->logger, setup->error, @"pet-repeat-duration"))
-        return NO;
+            NULL, setup->logger, RCDuoPetError(setup),
+            @"pet-repeat-duration")) return NO;
     return RCDuoPetMsg(setup, animation, "setRepeatDuration:", 0, 0, 0, 0, 0,
         NULL);
 }
@@ -9812,7 +9818,7 @@ static BOOL RCDuoRunOverlay(
     setup.offsetCGRect = offsetCGRect;
     setup.offsetCGPoint = offsetCGPoint;
     setup.logger = logger;
-    setup.error = error;
+    setup.errorRef = (void *)error;
 
     uint64_t result = 0;
     uint64_t arguments[8] = {0};
