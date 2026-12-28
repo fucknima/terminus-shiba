@@ -53,6 +53,7 @@ struct ContentView: View {
     @AppStorage("mugi.pet.running") private var petRunning = false
     @AppStorage("mugi.pet.boot") private var petBoot: Double = 0
     @AppStorage("mugi.pet.sbpid") private var petSBPID: Int = 0
+    @Environment(\.scenePhase) private var scenePhase
     @State private var phase: Phase = .idle
     @State private var lastStep: Int = 0
     @State private var stopStep: Int = 0
@@ -325,6 +326,11 @@ struct ContentView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     run()
                 }
+            }
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                refreshPetState()
             }
         }
     }

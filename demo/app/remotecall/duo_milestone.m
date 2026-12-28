@@ -9260,7 +9260,7 @@ enum {
     RCDuoPetMaxHosts = 8,
     RCDuoPetMaxRecognizers = 32,
 };
-static const uint64_t RCDuoPetAssocKey = 0x534849424153534fULL;
+static const uint64_t RCDuoPetAssocKey = 0x53484942ULL;
 
 typedef struct {
     RCDuoPACSigner *signer;
@@ -10040,7 +10040,7 @@ static BOOL RCDuoRunOverlay(
             offsetRad13, &earR) ||
         !RCDuoPetMakeView(&setup, keyFrame, softWhite, 75.0, 7.0, 16.0,
             26.0, offsetRad8, &earRInner) ||
-        !RCDuoPetMakeView(&setup, keyFrame, orange, 8.0, 16.0, 96.0, 66.0,
+        !RCDuoPetMakeView(&setup, keyFrame, orange, 8.0, 20.0, 96.0, 66.0,
             offsetRad33, &head) ||
         !RCDuoPetMakeView(&setup, keyFrame, softWhite, 30.0, 29.0, 14.0,
             5.0, offsetRad25, &browL) ||
@@ -10247,7 +10247,7 @@ static BOOL RCDuoRunOverlay(
         points[index * 2] = pathX[index];
         points[index * 2 + 1] = pathY[index];
     }
-    arguments[0] = RCDuoPetPathPoints * 16;
+    arguments[0] = 0x400; /* spill writes round up to 80-byte chunks */
     if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, mallocFn, arguments, 1,
             NULL, 0, &result, logger, error, @"pet-points-malloc")) return NO;
