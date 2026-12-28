@@ -6,27 +6,27 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: shiba-demo-ipa
+  cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: macos-15
-    timeout-minutes: 45
+    runs-on: xcode-27
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Show / select Xcode
+      - name: Toolchain
         run: |
           set -euo pipefail
-          echo "--- installed Xcodes ---"
-          ls -d /Applications/Xcode*.app 2>/dev/null || true
-          # Prefer the newest stable Xcode; fall back to whatever xcode-select has.
-          pick="$(ls -d /Applications/Xcode*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1 || true)"
-          if [ -n "$pick" ]; then
-            sudo xcode-select -s "$pick/Contents/Developer"
-          fi
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphone || true
+
+      - name: Audit static invariants
+        run: python3 demo/tests/audit_static.py
 
       - name: Build Demo (unsigned)
         run: |
@@ -37,23 +37,54 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build 2>&1 | tee "$RUNNER_TEMP/build.log" | tail -n 200
 
-      - name: Package IPA
+      - name: Verify app bundle
         run: |
           set -euo pipefail
           APP="$(find demo -name 'Demo.app' -type d | head -n 1)"
           echo "APP=${APP}"
           test -d "${APP}"
+          test -f "${APP}/kernelcache.iphone19,2-24A446"
+          for n in mugi_stand mugi_walk0 mugi_walk0_r mugi_rx_a_1 mugi_rx_c_6; do
+            test -f "${APP}/${n}.png" || { echo "missing ${n}.png"; exit 1; }
+          done
+          n=$(ls "${APP}" | grep -c '^mugi_.*\.png$')
+          test "$n" -eq 48 || { echo "expected 48 mugi sprites, found $n"; exit 1; }
+          echo "APP=${APP}" >> "$GITHUB_ENV"
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
           rm -rf "$RUNNER_TEMP/pkg"
           mkdir -p "$RUNNER_TEMP/pkg/Payload"
           cp -R "${APP}" "$RUNNER_TEMP/pkg/Payload/"
           cd "$RUNNER_TEMP/pkg"
           zip -qry "$RUNNER_TEMP/TerminusShiba-unsigned.ipa" Payload
-          shasum -a 256 "$RUNNER_TEMP/TerminusShiba-unsigned.ipa"
-          ls -lh "$RUNNER_TEMP/TerminusShiba-unsigned.ipa"
+          unzip -tqq "$RUNNER_TEMP/TerminusShiba-unsigned.ipa"
+          cd "$RUNNER_TEMP"
+          shasum -a 256 TerminusShiba-unsigned.ipa | tee TerminusShiba-unsigned.ipa.sha256
+          ls -lh TerminusShiba-unsigned.ipa
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: terminus-shiba-unsigned-ipa
-          path: ${{ runner.temp }}/TerminusShiba-unsigned.ipa
+          path: |
+            ${{ runner.temp }}/TerminusShiba-unsigned.ipa
+            ${{ runner.temp }}/TerminusShiba-unsigned.ipa.sha256
           compression-level: 0
+
+      - name: Publish v5.0 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=shiba-overlay-5.0
+          title="Terminus Shiba overlay v5.0 — Mugi sprite-film pet (24A446 / iPhone19,2)"
+          if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --title "$title" \
+              --notes "Auto-built from ${GITHUB_SHA} (run ${GITHUB_RUN_ID}). Mugi 精灵 60 秒行为电影：单 UIImageView animationImages 500 帧 + 同长 CAKeyframeAnimation position；点击纯特效帧。"
+          fi
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber \
+            "$RUNNER_TEMP/TerminusShiba-unsigned.ipa" \
+            "$RUNNER_TEMP/TerminusShiba-unsigned.ipa.sha256"
+          echo "release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag"
