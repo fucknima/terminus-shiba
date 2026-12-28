@@ -10041,6 +10041,88 @@ static BOOL RCDuoRunOverlay(
                 reactViews[r], 0, 0, 0, NULL)) return NO;
     }
 
+    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive,
+            RCDuoOverlayPhasePauseSeconds, difftimeFn, runLoopFn, runLoopMode,
+            logger, error, @"phase-1b")) return NO;
+    if (progress) progress(5);
+
+    /* SpringBoard-level tap recognizers: single / two-finger / three-finger
+     * taps play one of three Mugi reaction clips; cancelsTouchesInView stays
+     * NO so normal home-screen interactions are untouched. */
+    uint64_t startAnimatingSelector = RCDuoSelector(signer,
+                                                     "startAnimating");
+    uint64_t prefixString = 0, markerString[3] = {0, 0, 0};
+    if (!startAnimatingSelector ||
+        !RCDuoPetString(&setup, offsetTapPrefix, &prefixString) ||
+        !RCDuoPetString(&setup, offsetTap1, &markerString[0]) ||
+        !RCDuoPetString(&setup, offsetTap2, &markerString[1]) ||
+        !RCDuoPetString(&setup, offsetTap3, &markerString[2])) return NO;
+    enum { RCDuoPetMaxHosts = 8 };
+    uint64_t uniqueHosts[RCDuoPetMaxHosts] = {0};
+    unsigned hostCount = 0;
+    uint64_t seedHosts[2] = {keyWindow, host};
+    for (unsigned h = 0; h < 2; ++h) {
+        uint64_t candidate = seedHosts[h];
+        if (!candidate || candidate == window || hostCount >= RCDuoPetMaxHosts)
+            continue;
+        BOOL duplicate = NO;
+        for (unsigned j = 0; j < hostCount; ++j) {
+            if (uniqueHosts[j] == candidate) duplicate = YES;
+        }
+        if (!duplicate) uniqueHosts[hostCount++] = candidate;
+    }
+    uint64_t winCount = 0;
+    if (RCDuoPetMsg(&setup, windows, "count", 0, 0, 0, 0, 0, &winCount) &&
+        winCount > 0) {
+        if (winCount > 24) winCount = 24;
+        for (uint64_t wi = 0; wi < winCount && hostCount < RCDuoPetMaxHosts;
+                ++wi) {
+            uint64_t candidate = 0;
+            if (!RCDuoPetMsg(&setup, windows, "objectAtIndex:", 1, wi, 0, 0, 0,
+                    &candidate) || !candidate || candidate == window) continue;
+            uint64_t tag = 0;
+            if (RCDuoPetMsg(&setup, candidate, "tag", 0, 0, 0, 0, 0, &tag) &&
+                (NSInteger)tag == RCDuoPetTag) continue;
+            uint64_t hidden = 0;
+            if (RCDuoPetMsg(&setup, candidate, "isHidden", 0, 0, 0, 0, 0,
+                    &hidden) && (hidden & 0xff) != 0) continue;
+            BOOL duplicate = NO;
+            for (unsigned j = 0; j < hostCount; ++j) {
+                if (uniqueHosts[j] == candidate) duplicate = YES;
+            }
+            if (!duplicate) uniqueHosts[hostCount++] = candidate;
+        }
+    }
+    for (unsigned h = 0; h < hostCount; ++h) {
+        uint64_t hw = uniqueHosts[h];
+        for (unsigned r = 0; r < 3; ++r) {
+            uint64_t recognizer = 0;
+            if (!RCDuoPetMsg(&setup, setup.tapClass, "alloc", 0, 0, 0, 0, 0,
+                    &recognizer) ||
+                !RCDuoPetMsg(&setup, recognizer, "initWithTarget:action:", 2,
+                    reactViews[r], startAnimatingSelector, 0, 0, &recognizer) ||
+                !recognizer ||
+                !RCDuoPetMsg(&setup, recognizer,
+                    "setNumberOfTouchesRequired:", 1, r + 1, 0, 0, 0, NULL) ||
+                !RCDuoPetMsg(&setup, recognizer, "setCancelsTouchesInView:", 1,
+                    0, 0, 0, 0, NULL) ||
+                !RCDuoPetMsg(&setup, recognizer, "setDelaysTouchesBegan:", 1,
+                    0, 0, 0, 0, NULL) ||
+                !RCDuoPetMsg(&setup, recognizer, "setDelaysTouchesEnded:", 1,
+                    0, 0, 0, 0, NULL) ||
+                !RCDuoPetMsg(&setup, recognizer, "setName:", 1,
+                    markerString[r], 0, 0, 0, NULL) ||
+                !RCDuoPetMsg(&setup, hw, "addGestureRecognizer:", 1,
+                    recognizer, 0, 0, 0, NULL)) return NO;
+        }
+    }
+    (void)prefixString;
+
+    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, 1, difftimeFn, runLoopFn,
+            runLoopMode, logger, error, @"phase-2")) return NO;
+
     /* walkView opacity keyframes: 1 while walking, 0 during idle actions */
     uint64_t numberOne = 0, numberZero = 0;
     if (!RCDuoPetMsg(&setup, numberClass, "numberWithInt:", 1, 1, 0, 0, 0,
@@ -10065,9 +10147,7 @@ static BOOL RCDuoRunOverlay(
             0, 0, 0, NULL) ||
         !RCDuoPetSetDouble(&setup, opacityAnimation, "setDuration:",
             offsetTimeline) ||
-        !RCDuoPetSetRepeat(&setup, opacityAnimation) ||
-        !RCDuoPetMsg(&setup, walkLayer, "addAnimation:forKey:", 2,
-            opacityAnimation, keyWalkVis, 0, 0, NULL)) return NO;
+        !RCDuoPetSetRepeat(&setup, opacityAnimation)) return NO;
 
     /* movement keyframes */
     arguments[0] = 0x400;
@@ -10108,67 +10188,12 @@ static BOOL RCDuoRunOverlay(
             NULL) ||
         !RCDuoPetSetDouble(&setup, moveAnimation, "setDuration:",
             offsetTimeline) ||
-        !RCDuoPetSetRepeat(&setup, moveAnimation) ||
+        !RCDuoPetSetRepeat(&setup, moveAnimation)) return NO;
+
+    if (!RCDuoPetMsg(&setup, walkLayer, "addAnimation:forKey:", 2,
+            opacityAnimation, keyWalkVis, 0, 0, NULL) ||
         !RCDuoPetMsg(&setup, containerLayer, "addAnimation:forKey:", 2,
             moveAnimation, keyWander, 0, 0, NULL)) return NO;
-
-    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive,
-            RCDuoOverlayPhasePauseSeconds, difftimeFn, runLoopFn, runLoopMode,
-            logger, error, @"phase-1b")) return NO;
-    if (progress) progress(5);
-
-    /* SpringBoard-level tap recognizers: single / two-finger / three-finger
-     * taps play one of three Mugi reaction clips; cancelsTouchesInView stays
-     * NO so normal home-screen interactions are untouched. */
-    uint64_t startAnimatingSelector = RCDuoSelector(signer,
-                                                     "startAnimating");
-    uint64_t prefixString = 0, markerString[3] = {0, 0, 0};
-    if (!startAnimatingSelector ||
-        !RCDuoPetString(&setup, offsetTapPrefix, &prefixString) ||
-        !RCDuoPetString(&setup, offsetTap1, &markerString[0]) ||
-        !RCDuoPetString(&setup, offsetTap2, &markerString[1]) ||
-        !RCDuoPetString(&setup, offsetTap3, &markerString[2])) return NO;
-    uint64_t hosts[2] = {keyWindow, host};
-    unsigned hostCount = 0;
-    uint64_t uniqueHosts[2] = {0, 0};
-    for (unsigned h = 0; h < 2; ++h) {
-        uint64_t candidate = hosts[h];
-        if (!candidate || candidate == window) continue;
-        BOOL duplicate = NO;
-        for (unsigned j = 0; j < hostCount; ++j) {
-            if (uniqueHosts[j] == candidate) duplicate = YES;
-        }
-        if (!duplicate) uniqueHosts[hostCount++] = candidate;
-    }
-    for (unsigned h = 0; h < hostCount; ++h) {
-        uint64_t hw = uniqueHosts[h];
-        for (unsigned r = 0; r < 3; ++r) {
-            uint64_t recognizer = 0;
-            if (!RCDuoPetMsg(&setup, setup.tapClass, "alloc", 0, 0, 0, 0, 0,
-                    &recognizer) ||
-                !RCDuoPetMsg(&setup, recognizer, "initWithTarget:action:", 2,
-                    reactViews[r], startAnimatingSelector, 0, 0, &recognizer) ||
-                !recognizer ||
-                !RCDuoPetMsg(&setup, recognizer,
-                    "setNumberOfTouchesRequired:", 1, r + 1, 0, 0, 0, NULL) ||
-                !RCDuoPetMsg(&setup, recognizer, "setCancelsTouchesInView:", 1,
-                    0, 0, 0, 0, NULL) ||
-                !RCDuoPetMsg(&setup, recognizer, "setDelaysTouchesBegan:", 1,
-                    0, 0, 0, 0, NULL) ||
-                !RCDuoPetMsg(&setup, recognizer, "setDelaysTouchesEnded:", 1,
-                    0, 0, 0, 0, NULL) ||
-                !RCDuoPetMsg(&setup, recognizer, "setName:", 1,
-                    markerString[r], 0, 0, 0, NULL) ||
-                !RCDuoPetMsg(&setup, hw, "addGestureRecognizer:", 1,
-                    recognizer, 0, 0, 0, NULL)) return NO;
-        }
-    }
-    (void)prefixString;
-
-    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, 1, difftimeFn, runLoopFn,
-            runLoopMode, logger, error, @"phase-2")) return NO;
 
     /* show and start all looping animations */
     if (!RCDuoPetMsg(&setup, window, "setHidden:", 1, 0, 0, 0, 0, NULL) ||
