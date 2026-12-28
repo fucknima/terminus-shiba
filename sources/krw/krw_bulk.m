@@ -6,6 +6,12 @@
 #import <string.h>
 #import <unistd.h>
 
+/* iOS 27 host_statistics64 uses the 0x68-word layout; older Xcode SDK
+ * headers describe the pre-27 vm_statistics64 size.  The code only treats it
+ * as an opaque copyout buffer, so pin the count to the target value. */
+#undef HOST_VM_INFO64_COUNT
+#define HOST_VM_INFO64_COUNT ((mach_msg_type_number_t)0x68)
+
 static NSString *const KRWBulkErrorDomain = @"com.0xjohnny.krw";
 static const uint64_t kBulkPageSize = 0x4000ULL;
 static const NSUInteger kBulkPrimeCalls = 16;
