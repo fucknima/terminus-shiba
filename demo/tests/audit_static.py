@@ -59,12 +59,31 @@ def main() -> None:
         "no-ptrauth",
         "replaceable_same_boot=1",
         "krw_duo_remote_call",
-        "restore=outer-run-loop",
+        "restore=state,fields,task-guard",
+        "overlay=PASS mode=mugi-film",
+        "RCDuoPetFilmSlots = 500",
+        "imageWithContentsOfFile:",
         "24A446 final nested run loop is disabled",
     ):
         assert invariant in duo
     for value in ("0xfffffe000b7c8840", "0xfffffe000b87f948"):
         assert value in offsets
+
+    # v5 sprite film: the 48 slip-in sprites must exist as files and as
+    # bundle resources, and every name in the installer must have its PNG.
+    sprite_names = ["mugi_" + n for n in (
+        "stand sit smile wave bow jump beg tilt fetch cuddle belly relax "
+        "scratch yawn drowsy sleep snack butterfly walk0 walk1 walk2 walk3 "
+        "walk4 walk5").split()]
+    sprite_names += [f"mugi_walk{i}_r" for i in range(6)]
+    sprite_names += [f"mugi_rx_{c}_{k}" for c in "abc" for k in range(1, 7)]
+    assert len(sprite_names) == 48
+    for name in sprite_names:
+        assert (APP / f"{name}.png").is_file(), name
+        assert f"{name}.png" in project, name
+        assert f'"{name}"' in duo, name
+    for gone in ("mugi_react_", "mugi_fx_", "mugi_blank"):
+        assert gone not in project
 
     print("PASS")
 

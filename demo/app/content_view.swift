@@ -30,7 +30,7 @@ struct ContentView: View {
         Step(number: 4, title: "接管 SpringBoard 线程"),
         Step(number: 5, title: "远程调用测试"),
         Step(number: 6, title: "搭建麦麦窗口"),
-        Step(number: 7, title: "绘制纯代码柴犬"),
+        Step(number: 7, title: "贴上麦麦贴图"),
         Step(number: 8, title: "植入自主动作与互动"),
         Step(number: 9, title: "恢复现场并完成"),
     ]
@@ -125,7 +125,7 @@ struct ContentView: View {
     }
 
     private var petPreview: some View {
-        CodeShibaBadge()
+        MugiBadge()
     }
 
     private struct Feature: Identifiable {
@@ -137,13 +137,13 @@ struct ContentView: View {
     private var features: [Feature] {
         [
             Feature(icon: "figure.walk",
-                    text: "自己满屏幕随机散步，走到哪算哪"),
+                    text: "小跑、坐下、挠痒、打哈欠、打盹、追蝴蝶，自主动个不停"),
             Feature(icon: "sparkles",
-                    text: "摇尾巴、抖耳朵、眨眼、歪头，自主动个不停"),
+                    text: "60 秒一轮：满屏幕巡逻，走到哪就在哪卖萌"),
             Feature(icon: "hand.tap.fill",
-                    text: "轻点屏幕：单指 / 双指 / 三指触发不同互动"),
+                    text: "轻点屏幕：单指爱心 / 双指音符 / 三指星光"),
             Feature(icon: "iphone.slash",
-                    text: "纯代码绘制，住进 SpringBoard，关掉 App 也不停"),
+                    text: "住进 SpringBoard，关掉 App 也不停"),
         ]
     }
 
@@ -232,10 +232,10 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("麦麦 · Mugi")
                         .font(.title2.weight(.bold))
-                    Text("纯代码柴犬 · 自主行动版")
+                    Text("卡通柴犬 · 自主行动版")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
-                    Text("纯代码画出来的卡通柴犬，直接住进 SpringBoard，不靠 App 驱动，也不用任何图片素材。")
+                    Text("Mugi 同款卡通柴犬，直接住进 SpringBoard，不靠 App 驱动，关掉 App 也会继续玩。")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -439,7 +439,13 @@ struct ContentView: View {
     }
 }
 
-private struct CodeShibaBadge: View {
+private struct MugiBadge: View {
+    private static let mugiImage: UIImage? = {
+        guard let path = Bundle.main.path(forResource: "mugi_stand",
+                                          ofType: "png") else { return nil }
+        return UIImage(contentsOfFile: path)
+    }()
+
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 30, style: .continuous)
@@ -447,65 +453,18 @@ private struct CodeShibaBadge: View {
                     colors: [Color(red: 1.0, green: 0.96, blue: 0.88),
                              Color(red: 1.0, green: 0.88, blue: 0.72)],
                     startPoint: .top, endPoint: .bottom))
-            ZStack {
-                Capsule().fill(Color.orange)
-                    .frame(width: 26, height: 30)
-                    .rotationEffect(.degrees(28)).offset(x: 40, y: 18)
-                Circle().fill(Color.white.opacity(0.92))
-                    .frame(width: 16, height: 16).offset(x: 49, y: 6)
-                Capsule().fill(Color.orange)
-                    .frame(width: 18, height: 26).offset(x: -22, y: 42)
-                Capsule().fill(Color.orange)
-                    .frame(width: 18, height: 26).offset(x: 22, y: 42)
-                Capsule().fill(Color.white.opacity(0.92))
-                    .frame(width: 22, height: 10).offset(x: -22, y: 56)
-                Capsule().fill(Color.white.opacity(0.92))
-                    .frame(width: 22, height: 10).offset(x: 22, y: 56)
-                Ellipse().fill(Color.orange)
-                    .frame(width: 70, height: 60).offset(y: 26)
-                Ellipse().fill(Color.white.opacity(0.92))
-                    .frame(width: 42, height: 40).offset(y: 34)
-                Capsule().fill(Color.orange)
-                    .frame(width: 24, height: 36)
-                    .rotationEffect(.degrees(-18)).offset(x: -23, y: -28)
-                Capsule().fill(Color.white.opacity(0.85))
-                    .frame(width: 13, height: 22)
-                    .rotationEffect(.degrees(-18)).offset(x: -23, y: -27)
-                Capsule().fill(Color.orange)
-                    .frame(width: 24, height: 36)
-                    .rotationEffect(.degrees(18)).offset(x: 23, y: -28)
-                Capsule().fill(Color.white.opacity(0.85))
-                    .frame(width: 13, height: 22)
-                    .rotationEffect(.degrees(18)).offset(x: 23, y: -27)
-                Ellipse().fill(Color.orange)
-                    .frame(width: 88, height: 64).offset(y: -8)
-                Ellipse().fill(Color.white.opacity(0.93))
-                    .frame(width: 42, height: 32).offset(x: -24, y: 6)
-                Ellipse().fill(Color.white.opacity(0.93))
-                    .frame(width: 42, height: 32).offset(x: 24, y: 6)
-                Ellipse().fill(Color.white.opacity(0.93))
-                    .frame(width: 32, height: 25).offset(y: 10)
-                Capsule().fill(Color.black)
-                    .frame(width: 9, height: 14).offset(x: -17, y: -8)
-                Capsule().fill(Color.black)
-                    .frame(width: 9, height: 14).offset(x: 17, y: -8)
-                Circle().fill(Color.white)
-                    .frame(width: 3, height: 3).offset(x: -19, y: -11)
-                Circle().fill(Color.white)
-                    .frame(width: 3, height: 3).offset(x: 15, y: -11)
-                Capsule().fill(Color.black)
-                    .frame(width: 13, height: 9).offset(y: 2)
-                Capsule().fill(Color.black)
-                    .frame(width: 10, height: 3).offset(y: 12)
-                Ellipse().fill(Color.red.opacity(0.22))
-                    .frame(width: 15, height: 8).offset(x: -31, y: 9)
-                Ellipse().fill(Color.red.opacity(0.22))
-                    .frame(width: 15, height: 8).offset(x: 31, y: 9)
+            if let image = Self.mugiImage {
+                Image(uiImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 118, height: 118)
+            } else {
+                Text("🐕").font(.system(size: 64))
             }
-            .frame(width: 140, height: 140)
-            .scaleEffect(0.84)
         }
         .frame(width: 132, height: 132)
+        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 30, style: .continuous)
                 .stroke(Color.orange.opacity(0.25), lineWidth: 1))

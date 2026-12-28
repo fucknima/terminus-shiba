@@ -10,27 +10,37 @@ supported Terminus targets are unchanged.
 
 ## What changes from upstream
 
-- `demo/app/revealer_squircle.png` is replaced by a hand-drawn kawaii Shiba Inu head
-  (rendered from `shiba_head.svg`, 200×200, transparent). Same size/scale as upstream, so
-  the bounce ranges and timing (x 50→325, y 50→617, 2.4 s / 3.2 s, autoreverse forever)
-  are unchanged.
-- **Pure-code Shiba pet (v4.0)**: the overlay is built entirely inside SpringBoard
-  from UIKit views and CoreAnimation, with no bitmap assets and no app loop.
-  A cartoon orange Shiba (tail, body, belly, four legs, head, ears, cheeks, muzzle,
-  eyes, highlights, brows, nose, mouth, blush) is assembled from rounded `UIView`
-  shapes and animated procedurally: a 36 s random 3x4-zone patrol on the container
-  layer (`CAKeyframeAnimation` position), bouncing body, alternating diagonal leg
-  swing, tail wag, independent ear twitches, blinking eyes and a slow head tilt.
-  Three `UITapGestureRecognizer`s (1/2/3 fingers) on the visible SpringBoard windows
-  call `startAnimating` on three transparent `UIImageView` overlays loaded with
-  SF Symbol frame sequences (hearts / stars / music notes + paw), so taps show a
-  reaction without a second dog sprite overlapping the main one.  All gesture
-  recognizers are kept in one array associated with `UIApplication`; hiding only
-  hides tagged windows (`setHidden:YES`), removes that array's recognizers, clears
-  the association and runs one check-in pause, so 收走 is fast and cannot park
-  SpringBoard for a long scan.  The app persists the boot timestamp and SpringBoard
-  PID when starting; on foreground it clears stale `pet.running` state after a
-  reboot/respring so it never offers 收走 for a pet that is already gone.
+- `demo/app/revealer_squircle.png` is the Mugi stand pose (256×256 PNG), so the
+  upstream legacy bounce demo shows the same dog.
+- **Mugi sprite-film pet (v5.0)**: the Duo (x1 24A446) overlay is one transparent 136 pt
+  `UIWindow` in SpringBoard's main window scene (`app.windows.firstObject.windowScene`),
+  holding a single `UIImageView`.  The whole 60-second behaviour loop is baked into one
+  `animationImages` film (500 frames at 0.12 s) plus one `CAKeyframeAnimation` on the
+  container layer's `position` with one keyframe per film slot — one clock, so the
+  6-frame trot, the sin² bounce, sleepy breathing, the scratch wiggle and the travel
+  can never drift apart or overlap.  The film is generated per install from a time seed
+  following the original Mugi controller: a 3×4 zone-bag patrol (near/long weighting,
+  edges reachable), 13 idle clips (sit, listen, stretch, scratch, yawn, 5 s nap with
+  breathing, sniff, butterfly, watch, happy, play, curious, snack), a one-slot stand
+  bridge after clips that end sitting, and a closing walk back to the start so the loop
+  seams without a jump.  Sprites are 48 PNGs in the app bundle: 24 Mugi poses, 6
+  mirrored walk frames (right-facing) and 18 new FX-only frames (hearts / notes+star /
+  sparkle) for the tap reactions.
+- **Tap reactions**: three `UITapGestureRecognizer`s (1/2/3 fingers) on the visible
+  SpringBoard windows (`cancelsTouchesInView` / `delays` off) call `startAnimating` on
+  the three FX-only `UIImageView`s (6 frames, `repeatCount` 1).  They overlay the pet
+  and never draw a second dog.  All recognizers are kept in one array associated with
+  `UIApplication`, so 收走 is a short deterministic sequence.
+- **Reveal order**: the path animation and `setHidden:NO` go out in the same transaction
+  (`startAnimating` right after, then one run-loop check-in).  An animation committed
+  while the window is still hidden is dropped on this target (upstream device note), so
+  nothing is added before the unhide.
+- **Hide**: find the tagged window(s) → `setHidden:YES` → 1 s run-loop check-in →
+  walk the associated recognizer array (`view` + `removeGestureRecognizer:`) → clear
+  the association.  `removeFromSuperview` / `setWindowScene:nil` are never called on a
+  window (they crashed SpringBoard in v1.0).
+- **Stale state**: the app persists the boot timestamp and SpringBoard PID on start; on
+  foreground it clears a stale `pet.running` after a reboot/respring.
 - **No auto-hide**: the 30-second `NSTimer` from the previous build is gone. The overlay
   stays until the user taps the app's `收走柴犬` button (v1.1 request: manual exit only).
 - **Collect**: after the demo reaches `done`, the app stays in the foreground and shows a
@@ -74,6 +84,36 @@ Everything else is upstream Terminus. Overlay logic lives in
 `demo/app/remotecall/duo_milestone.m` (`RCDuoRunOverlay` / `RCDuoRunHideOverlay`) and the
 app plumbing in `demo/app/demo_run.m` (`RemoteCallStop`), `demo/app/bridging_header.h` and
 `demo/app/content_view.swift`.
+
+## v5.0 review: why the v4 pure-code pet never showed
+
+Device logs from the v4 builds (`Documents/Demo.log`, 24A446 / iOS 27.0.1):
+
+- v4.0 and v4.1 both died on `objc:orangeColor ... return=0x0` → `pet color creation
+  failed`.  `+[UIColor orangeColor]` (and friends, at least `clearColor` back in v1.6)
+  returns nil through this RemoteCall path whether the class/selector is resolved with
+  the shared-cache slide or with in-SpringBoard `objc_getClass` / `sel_registerName`.
+  Colour-driven drawing is a dead end here.
+- v4.2 packed the colours with `NSKeyedArchiver` and the install logged
+  `overlay=PASS mode=code-shiba ... setup_ms=8613` — and still nothing appeared.
+  v4.2 also attached the window to `app.keyWindow.windowScene`; v2/v3 (and v5) use
+  `app.windows.firstObject.windowScene`, which is the scene that has actually displayed
+  the pet.
+- v4.3 put the scene back and added a visibility log, but the pure-code tree still
+  relied on colour-driven `UIView`s (nothing in any build that really showed — v1.6
+  through v3.0 — ever drew from `backgroundColor`; they all drew through `UIImage` /
+  `UIImageView`) and on CA animations added while the window was hidden with run-loop
+  check-ins in between (dropped, per the upstream device note).
+- v3.0 also had a visible bug the pure-code rewrite tried to solve: the walk loop and
+  the pose timeline were two views switched by opacity keyframes, so the dog overlapped
+  itself around action switches and taps.  The single film removes the second clock.
+
+v5 therefore uses only primitives that have lit up on device: `imageWithContentsOfFile:`
+from the app bundle, `UIImageView.animationImages` + `startAnimating`, a container
+`CAKeyframeAnimation` `position`, tap recognizers whose action is the 0-arg
+`startAnimating`, `firstObject.windowScene`, difftime-seeded `setWindowLevel:`, KVC
+`frame`.  The 44-asset Mugi set is trimmed to the 48 sprites actually used
+(`mugi_react_*`, `mugi_fx_*` and `mugi_blank` are gone).
 
 ## Use
 
