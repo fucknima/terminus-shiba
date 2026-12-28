@@ -14,24 +14,21 @@ supported Terminus targets are unchanged.
   (rendered from `shiba_head.svg`, 200×200, transparent). Same size/scale as upstream, so
   the bounce ranges and timing (x 50→325, y 50→617, 2.4 s / 3.2 s, autoreverse forever)
   are unchanged.
-- **Mugi desktop pet (v2.0)**: the overlay is a 168x168 pt pet window showing the
-  full-body cartoon Shiba from the `mugi-in-app` branch (24 poses: stand/sit/wave/beg/
-  jump/fetch/sleep/... plus 6 FX icons).  The walker covers the whole screen with the
-  branch's 3x4 zone bag: each round visits all 12 zones, picks a jittered point inside
-  the chosen zone (weighted near, 18% long excursions, edges reachable), walks a straight
-  CA animation route (52-70 pt/s, paused between actions), and at each destination either
-  starts the next route (28%) or plays a random idle clip from a 10-clip bag (listen,
-  stretch, scratch, nap with zzz, sniff, butterfly, watch, happy, yawn, sit).  Tapping
-  the pet plays one of 12 tap reactions from a no-repeat bag (hello, giggle, kiss, beg,
-  play, leap, roll, curious, snack, music, highFive, bounce) with the matching FX icon.
-  A sparse app loop wakes ~0.5 s (walking) / ~0.4 s (action) to poll the UIImageView tap
-  sensor, sync the window's real frame to the route, swap action poses and then let
-  SpringBoard's main run loop run for most of the interval (0.48 s / 0.26 s), keeping
-  system frame rate normal.  The app holds a silent looping `AVAudioPlayer`
-  (`UIBackgroundModes: audio`) so the loop keeps running in the background; `收走柴犬`
-  signals the loop to `setHidden:YES` the same window before restoring the target
-  thread, and a best-effort `applicationWillTerminate` hook requests the loop to stop
-  first.
+- **Mugi autonomous desktop pet (v3.0)**: the overlay is a full-screen pet layer
+  (tag `0x53484942`) inside SpringBoard.  At setup time the app generates a random
+  36 s behaviour timeline and bakes it into SpringBoard's own UIKit/CoreAnimation
+  state: a 3x4 zone-bag full-screen patrol (37 position keyframes on a looping
+  `CAKeyframeAnimation`), 72 half-second pose frames covering 10 random idle clips
+  (listen, stretch, scratch, nap, sniff, butterfly, watch, happy, yawn, sit) plus a
+  6-frame walk cycle, and discrete opacity keyframes that switch cleanly between
+  walking and idle.  Three `UITapGestureRecognizer`s (1/2/3 fingers, named
+  `mugi.tap1/2/3`) on every visible SpringBoard window call `startAnimating` on
+  three Mugi reaction clips (4/4/5 frames) without cancelling normal touches.
+  After setup the app calls `krw_deinit()` and no longer participates: there is no
+  app loop, no background audio, the pet keeps walking/idling/reacting after the
+  app exits, and only `收走麦麦` runs a fresh RemoteCall session to hide the pet
+  windows (`setHidden:YES` only) and remove the `mugi.tap*` recognizers.
+  The app UI was refactored into Mugi cards with 9-step start / 5-step stop lists.
 - **No auto-hide**: the 30-second `NSTimer` from the previous build is gone. The overlay
   stays until the user taps the app's `收走柴犬` button (v1.1 request: manual exit only).
 - **Collect**: after the demo reaches `done`, the app stays in the foreground and shows a
@@ -88,12 +85,11 @@ xcodebuild -project demo/Demo.xcodeproj -target Demo -configuration Release \
 
 or grab the unsigned IPA from the GitHub Actions artifact / release of this repo.
 
-1. Open the app, tap **放柴犬出去**.  The numbered step list shows the current
+1. Open the app, tap **放麦麦出去**.  The numbered step list shows the current
    stage in real time and ticks each step off as it completes.
-2. When the state reaches `done`, a Shiba head starts bouncing on SpringBoard.
-3. Tap **收走柴犬** to hide the window (setHidden:YES); the 5-step list shows the
-   stop session progress. When the app shows "柴犬已收走 ✅" you can leave the app
-   manually (Home / app switcher).
+2. When the state reaches `done`, Mugi starts walking/idling on SpringBoard and the app can be left or killed.
+3. Tap **收走麦麦** to hide the pet window (setHidden:YES) and remove its tap
+   recognizers; the 5-step list shows the stop session progress.
 
 ## Safety notes
 
@@ -144,7 +140,7 @@ fork bundles the kernelcache instead:
   23,847,493 bytes, IM4P + LZFSE.
 - Decoded Mach-O: 78,315,520 bytes, SHA-256
   `dec73956a9a443c5bb2e4aa7d6310c4133720e7333a8c42280f8fd79f54b3e13`,
-  matching `device_profiles/iphone19,2-24a446.json`.
+  matching the 24A446 kernel layout now derived dynamically by upstream `kaslr/kernel_layout`.
 - Installed in the app bundle as `kernelcache.iphone19,2-24A446`, which
   `bundledKernelcachePath` resolves before any network path, so `krw_init`
   skips the download and goes straight to the KASLR disclosure step.
