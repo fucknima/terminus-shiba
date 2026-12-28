@@ -9535,11 +9535,11 @@ static void RCDuoGeneratePetTimeline(
                 poseFrames[frame] = RCDuoPetClipPose(secClip[s], elapsed);
             }
         }
-        walkOn[s + 1] = secWalk[s] ? 1 : 0;
+        walkOn[s] = secWalk[s] ? 1 : 0;
         moveX[s + 1] = secX[s];
         moveY[s + 1] = secY[s];
     }
-    walkOn[0] = walkOn[1];
+    walkOn[RCDuoTimelineSeconds] = walkOn[0];
     moveX[0] = startX;
     moveY[0] = startY;
     (void)second;
@@ -9579,7 +9579,7 @@ typedef struct {
     size_t offsetCGRect;
     size_t offsetCGPoint;
     krw_log_block_t logger;
-    NSError **error;
+    NSError * __autoreleasing *error;
 } RCDuoPetSetup;
 
 static BOOL RCDuoPetMsg(RCDuoPetSetup *setup, uint64_t receiver,
@@ -10275,6 +10275,7 @@ static BOOL RCDuoRunHideOverlay(
     if (windowCount > 48) windowCount = 48;
     uint64_t targetWindow = 0;
     unsigned removed = 0;
+    BOOL hidden = NO;
     for (uint64_t wi = 0; wi < windowCount; ++wi) {
         uint64_t win = 0;
         if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
@@ -10286,7 +10287,13 @@ static BOOL RCDuoRunHideOverlay(
                 exceptionPort, pending, pendingActive, objcMsgSend, win,
                 "tag", 0, 0, 0, 0, 0, &tag, logger, error) &&
             (NSInteger)tag == RCDuoPetTag) {
-            targetWindow = win;
+            if (!targetWindow) targetWindow = win;
+            if (RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, win, "setHidden:", 1, 1, 0, 0,
+                    0, NULL, logger, error)) {
+                hidden = YES;
+            }
         }
         uint64_t recognizers = 0;
         if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
@@ -10299,8 +10306,9 @@ static BOOL RCDuoRunHideOverlay(
                 exceptionPort, pending, pendingActive, objcMsgSend,
                 recognizers, "count", 0, 0, 0, 0, 0, &recCount, logger,
                 error)) return NO;
-        if (recCount > 96) recCount = 96;
-        for (uint64_t ri = 0; ri < recCount; ++ri) {
+        uint64_t recStart = recCount > 160 ? recCount - 160 : 0;
+        if (recCount > 240) recStart = recCount - 160;
+        for (uint64_t ri = recStart; ri < recCount; ++ri) {
             uint64_t rec = 0;
             if (!RCDuoRemoteMessage(signer, targetThread,
                     targetOriginalOptions, exceptionPort, pending,
@@ -10326,14 +10334,6 @@ static BOOL RCDuoRunHideOverlay(
                     logger, error)) return NO;
             removed++;
         }
-    }
-    BOOL hidden = NO;
-    if (targetWindow) {
-        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend,
-                targetWindow, "setHidden:", 1, 1, 0, 0, 0, NULL, logger,
-                error)) return NO;
-        hidden = YES;
     }
     gRCDuoOverlayWindow = 0;
     RCLog(logger,
