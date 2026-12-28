@@ -8932,7 +8932,7 @@ cleanup:
 enum {
     RCDuoOverlaySpillBytes = 80,
     RCDuoOverlayTableMax = 0x2000,
-    RCDuoOverlayPhasePauseSeconds = 12,
+    RCDuoOverlayPhasePauseSeconds = 1,
 };
 
 static BOOL RCDuoTranslateSharedCacheAddress(
@@ -10062,6 +10062,7 @@ static BOOL RCDuoRunOverlay(
     uint64_t targetOriginalOptions, mach_port_t exceptionPort,
     RCDuoExceptionMessage *pending, BOOL *pendingActive,
     void (^progress)(NSInteger), krw_log_block_t logger, NSError **error) {
+    CFAbsoluteTime overlayStarted = CFAbsoluteTimeGetCurrent();
     uint64_t objcMsgSend = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
                                                          "objc_msgSend");
     uint64_t mallocFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT, "malloc");
@@ -10256,6 +10257,13 @@ static BOOL RCDuoRunOverlay(
             return NO;
         }
     }
+    /* Let SpringBoard service its main run loop for a moment halfway through
+     * setup so the watchdog never sees a long parked interval while the
+     * 30 pet images are being loaded. */
+    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive,
+            RCDuoOverlayPhasePauseSeconds, difftimeFn, runLoopFn,
+            runLoopMode, logger, error, @"phase-1b")) return NO;
 
     uint64_t app = 0, windows = 0, host = 0, scene = 0, window = 0;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
@@ -10635,9 +10643,9 @@ static BOOL RCDuoRunOverlay(
 
     gRCDuoOverlayWindow = window;
     RCLog(logger,
-        @"RC DUO CALL overlay=PASS mode=mugi-pet window=0x%016llx walk=0x%016llx pose=0x%016llx fx=0x%016llx button=0x%016llx frame=%.0f,%.0f size=168x168 taps=12 idles=10 zones=3x4",
+        @"RC DUO CALL overlay=PASS mode=mugi-pet window=0x%016llx walk=0x%016llx pose=0x%016llx fx=0x%016llx button=0x%016llx frame=%.0f,%.0f size=168x168 taps=12 idles=10 zones=3x4 setup_ms=%.0f",
         window, walkView, poseView, fxView, button, windowRect.x,
-        windowRect.y);
+        windowRect.y, (CFAbsoluteTimeGetCurrent() - overlayStarted) * 1000.0);
     atomic_store_explicit(&gRCDuoPetState, 1, memory_order_release);
     if (progress) progress(7);
     return RCDuoRunPetLoop(&ctx, logger, error);
