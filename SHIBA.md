@@ -14,21 +14,23 @@ supported Terminus targets are unchanged.
   (rendered from `shiba_head.svg`, 200×200, transparent). Same size/scale as upstream, so
   the bounce ranges and timing (x 50→325, y 50→617, 2.4 s / 3.2 s, autoreverse forever)
   are unchanged.
-- **Mugi autonomous desktop pet (v3.0)**: the overlay is a full-screen pet layer
-  (tag `0x53484942`) inside SpringBoard.  At setup time the app generates a random
-  36 s behaviour timeline and bakes it into SpringBoard's own UIKit/CoreAnimation
-  state: a 3x4 zone-bag full-screen patrol (37 position keyframes on a looping
-  `CAKeyframeAnimation`), 72 half-second pose frames covering 10 random idle clips
-  (listen, stretch, scratch, nap, sniff, butterfly, watch, happy, yawn, sit) plus a
-  6-frame walk cycle, and discrete opacity keyframes that switch cleanly between
-  walking and idle.  Three `UITapGestureRecognizer`s (1/2/3 fingers, named
-  `mugi.tap1/2/3`) on every visible SpringBoard window call `startAnimating` on
-  three Mugi reaction clips (4/4/5 frames) without cancelling normal touches.
-  After setup the app calls `krw_deinit()` and no longer participates: there is no
-  app loop, no background audio, the pet keeps walking/idling/reacting after the
-  app exits, and only `收走麦麦` runs a fresh RemoteCall session to hide the pet
-  windows (`setHidden:YES` only) and remove the `mugi.tap*` recognizers.
-  The app UI was refactored into Mugi cards with 9-step start / 5-step stop lists.
+- **Pure-code Shiba pet (v4.0)**: the overlay is built entirely inside SpringBoard
+  from UIKit views and CoreAnimation, with no bitmap assets and no app loop.
+  A cartoon orange Shiba (tail, body, belly, four legs, head, ears, cheeks, muzzle,
+  eyes, highlights, brows, nose, mouth, blush) is assembled from rounded `UIView`
+  shapes and animated procedurally: a 36 s random 3x4-zone patrol on the container
+  layer (`CAKeyframeAnimation` position), bouncing body, alternating diagonal leg
+  swing, tail wag, independent ear twitches, blinking eyes and a slow head tilt.
+  Three `UITapGestureRecognizer`s (1/2/3 fingers) on the visible SpringBoard windows
+  call `startAnimating` on three transparent `UIImageView` overlays loaded with
+  SF Symbol frame sequences (hearts / stars / music notes + paw), so taps show a
+  reaction without a second dog sprite overlapping the main one.  All gesture
+  recognizers are kept in one array associated with `UIApplication`; hiding only
+  hides tagged windows (`setHidden:YES`), removes that array's recognizers, clears
+  the association and runs one check-in pause, so 收走 is fast and cannot park
+  SpringBoard for a long scan.  The app persists the boot timestamp and SpringBoard
+  PID when starting; on foreground it clears stale `pet.running` state after a
+  reboot/respring so it never offers 收走 for a pet that is already gone.
 - **No auto-hide**: the 30-second `NSTimer` from the previous build is gone. The overlay
   stays until the user taps the app's `收走柴犬` button (v1.1 request: manual exit only).
 - **Collect**: after the demo reaches `done`, the app stays in the foreground and shows a
