@@ -93,6 +93,8 @@ BOOL RCDuoWorkerIOTROTrigger(RCDuoWorkerIO *io, NSError **error);
 /// parked, drain the worker carrier, and retire the autonomous script.
 BOOL RCDuoWorkerIOTRORestore(RCDuoWorkerIO *io, NSError **error);
 void RCDuoWorkerIOClose(RCDuoWorkerIO *io);
+/// YES once the current worker socket failed at the transport level.
+BOOL RCDuoWorkerIOIsBroken(void);
 
 /// Foreground service for the exact iPhone19,4 / 24A94425 build.
 /// Enables a process-local random token for the in-app worker topology. Call

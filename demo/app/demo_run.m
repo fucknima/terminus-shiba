@@ -115,7 +115,7 @@ static BOOL RunDuo(void (^report)(DemoPhase))
     return passed;
 }
 
-static BOOL RunDuoStop(void (^progress)(NSInteger step))
+static BOOL RunDuoStopOnce(void (^progress)(NSInteger step))
 {
     DemoLog(@"[Stop] begin");
     RCDuoWorkerIOPrepareLocalToken();
@@ -158,6 +158,21 @@ static BOOL RunDuoStop(void (^progress)(NSInteger step))
     if (!passed) {
         DemoLog([NSString stringWithFormat:@"Duo Hide failed: %@",
             error.localizedDescription ?: @"unknown error"]);
+    }
+    return passed;
+}
+
+static BOOL RunDuoStop(void (^progress)(NSInteger step))
+{
+    BOOL passed = RunDuoStopOnce(progress);
+    if (!passed) {
+        /* The queued TRO handoff sometimes fails to wake the helper on the
+         * first try (device log: "queued TRO helper failed to return"), and
+         * the next session clears the stale action ports and gets through.
+         * Give the hide one automatic retry so a single tap still puts the
+         * pet away. */
+        DemoLog(@"[Stop] retrying once after a failed hide session");
+        passed = RunDuoStopOnce(progress);
     }
     return passed;
 }

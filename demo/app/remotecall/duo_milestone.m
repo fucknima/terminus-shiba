@@ -492,16 +492,35 @@ BOOL krw_duo_worker_io_quarantined(void) {
     return gRCDuoWorkerIOQuarantined;
 }
 
+static BOOL RCWorkerUsable(void) {
+    return gRCDuoWorkerIO && gRCDuoWorkerIO->fd >= 0 &&
+        !RCDuoWorkerIOIsBroken();
+}
+
+/* The worker socket can die mid-session (observed on device right after a
+ * long run-loop slice in the target).  Every read/write/quiesce below falls
+ * back to the in-process KRW carrier once RCDuoWorkerIOIsBroken() is set, so
+ * the unavoidable tail of the session (guard word, thread state, reply) can
+ * still run and SpringBoard is left restored instead of armed. */
+static void RCNoteWorkerFallback(void) {
+    static _Atomic BOOL noted;
+    if (!atomic_exchange_explicit(&noted, YES, memory_order_acq_rel))
+        fprintf(stderr, "RC DUO WORKER_IO broken=1 action=direct-carrier-fallback\n");
+}
+
 static BOOL RCRead(uint64_t address, void *value, size_t size,
                    NSError **error, NSString *label) {
-    if (gRCDuoWorkerIO && gRCDuoWorkerIO->fd >= 0) {
+    if (RCWorkerUsable()) {
         NSError *workerError = nil;
         if (RCDuoWorkerIORead(gRCDuoWorkerIO, address, value, size,
                               &workerError)) return YES;
-        if (error) *error = RCError(71, [NSString stringWithFormat:
-            @"%@ worker read at 0x%016llx failed: %@", label, address,
-            workerError.localizedDescription ?: @"unknown"]);
-        return NO;
+        if (!RCDuoWorkerIOIsBroken()) {
+            if (error) *error = RCError(71, [NSString stringWithFormat:
+                @"%@ worker read at 0x%016llx failed: %@", label, address,
+                workerError.localizedDescription ?: @"unknown"]);
+            return NO;
+        }
+        RCNoteWorkerFallback();
     }
     int status = krw_kreadbuf(address, value, size);
     if (status == KRWStatusOK) return YES;
@@ -524,15 +543,19 @@ static BOOL RCRead32(uint64_t address, uint32_t *value,
 }
 
 static BOOL RCReadSessionBegin(NSError **error, NSString *label) {
-    if (gRCDuoWorkerIO && gRCDuoWorkerIO->fd >= 0) {
+    if (RCWorkerUsable()) {
         NSError *workerError = nil;
         if (RCDuoWorkerIOReadSessionBegin(gRCDuoWorkerIO,
                                           &workerError)) return YES;
-        if (error) *error = RCError(71, [NSString stringWithFormat:
-            @"%@ worker read-session begin failed: %@", label,
-            workerError.localizedDescription ?: @"unknown"]);
-        return NO;
+        if (!RCDuoWorkerIOIsBroken()) {
+            if (error) *error = RCError(71, [NSString stringWithFormat:
+                @"%@ worker read-session begin failed: %@", label,
+                workerError.localizedDescription ?: @"unknown"]);
+            return NO;
+        }
+        RCNoteWorkerFallback();
     }
+    if (krw_kread_bulk_session_is_active()) return YES;
     int status = krw_kread_bulk_session_begin();
     if (status == KRWStatusOK) return YES;
     if (error) *error = RCError(status, [NSString stringWithFormat:
@@ -542,14 +565,17 @@ static BOOL RCReadSessionBegin(NSError **error, NSString *label) {
 }
 
 static BOOL RCReadSessionEnd(NSError **error, NSString *label) {
-    if (gRCDuoWorkerIO && gRCDuoWorkerIO->fd >= 0) {
+    if (RCWorkerUsable()) {
         NSError *workerError = nil;
         if (RCDuoWorkerIOReadSessionEnd(gRCDuoWorkerIO,
                                         &workerError)) return YES;
-        if (error) *error = RCError(71, [NSString stringWithFormat:
-            @"%@ worker read-session end failed: %@", label,
-            workerError.localizedDescription ?: @"unknown"]);
-        return NO;
+        if (!RCDuoWorkerIOIsBroken()) {
+            if (error) *error = RCError(71, [NSString stringWithFormat:
+                @"%@ worker read-session end failed: %@", label,
+                workerError.localizedDescription ?: @"unknown"]);
+            return NO;
+        }
+        RCNoteWorkerFallback();
     }
     int status = krw_kread_bulk_session_end();
     if (status == KRWStatusOK) return YES;
@@ -561,14 +587,17 @@ static BOOL RCReadSessionEnd(NSError **error, NSString *label) {
 
 static BOOL RCWrite64(uint64_t address, uint64_t value,
                       NSError **error, NSString *label) {
-    if (gRCDuoWorkerIO && gRCDuoWorkerIO->fd >= 0) {
+    if (RCWorkerUsable()) {
         NSError *workerError = nil;
         if (RCDuoWorkerIOWrite64(gRCDuoWorkerIO, address, value,
                                  &workerError)) return YES;
-        if (error) *error = RCError(72, [NSString stringWithFormat:
-            @"%@ worker write at 0x%016llx failed: %@", label, address,
-            workerError.localizedDescription ?: @"unknown"]);
-        return NO;
+        if (!RCDuoWorkerIOIsBroken()) {
+            if (error) *error = RCError(72, [NSString stringWithFormat:
+                @"%@ worker write at 0x%016llx failed: %@", label, address,
+                workerError.localizedDescription ?: @"unknown"]);
+            return NO;
+        }
+        RCNoteWorkerFallback();
     }
     int status = krw_kwrite64_observed(address, value);
     if (status == KRWStatusNotReady)
@@ -584,14 +613,17 @@ static BOOL RCWrite64(uint64_t address, uint64_t value,
 
 static BOOL RCWriteMonotonicMax64(uint64_t address, uint64_t value,
                                   NSError **error, NSString *label) {
-    if (gRCDuoWorkerIO && gRCDuoWorkerIO->fd >= 0) {
+    if (RCWorkerUsable()) {
         NSError *workerError = nil;
         if (RCDuoWorkerIOMax64(gRCDuoWorkerIO, address, value,
                                &workerError)) return YES;
-        if (error) *error = RCError(73, [NSString stringWithFormat:
-            @"%@ worker max write at 0x%016llx failed: %@", label, address,
-            workerError.localizedDescription ?: @"unknown"]);
-        return NO;
+        if (!RCDuoWorkerIOIsBroken()) {
+            if (error) *error = RCError(73, [NSString stringWithFormat:
+                @"%@ worker max write at 0x%016llx failed: %@", label,
+                address, workerError.localizedDescription ?: @"unknown"]);
+            return NO;
+        }
+        RCNoteWorkerFallback();
     }
     int status = krw_kmax64(address, value);
     if (status == KRWStatusOK) return YES;
@@ -609,10 +641,17 @@ static BOOL RCQuiesceTransport(uint32_t timeoutMs, krw_log_block_t logger,
           @"RC DUO IO phase=transport-quiesce state=begin label=%@ timeout_ms=%u",
           phase, timeoutMs);
     NSError *workerError = nil;
-    int status = gRCDuoWorkerIO && gRCDuoWorkerIO->fd >= 0 ?
-        (RCDuoWorkerIOQuiesce(gRCDuoWorkerIO, &workerError) ?
-            KRWStatusOK : KRWStatusPrimitiveFailed) :
-        krw_transport_quiesce(timeoutMs);
+    int status = KRWStatusPrimitiveFailed;
+    if (RCWorkerUsable()) {
+        if (RCDuoWorkerIOQuiesce(gRCDuoWorkerIO, &workerError))
+            status = KRWStatusOK;
+        else if (RCDuoWorkerIOIsBroken()) {
+            RCNoteWorkerFallback();
+            status = krw_transport_quiesce(timeoutMs);
+        }
+    } else {
+        status = krw_transport_quiesce(timeoutMs);
+    }
     if (status != KRWStatusOK) {
         if (error) {
             *error = RCError(status, [NSString stringWithFormat:
@@ -1112,17 +1151,24 @@ static BOOL RCSparseSavedStateMatchesThreadState(
 static BOOL RCWriteSavedStateWord(uint64_t address, uint64_t value,
                                   NSError **error, NSString *label) {
     BOOL wrote = NO;
-    if (gRCDuoWorkerIO) {
+    if (RCWorkerUsable()) {
         NSError *workerError = nil;
         wrote = RCDuoWorkerIOWrite(gRCDuoWorkerIO, address,
                                    &value, sizeof(value),
                                    &workerError);
-        if (!wrote && error) *error = RCError(95,
-            [NSString stringWithFormat:
-                @"%@ worker write at 0x%016llx failed: %@",
-                label, address,
-                workerError.localizedDescription ?: @"unknown"]);
-    } else {
+        if (!wrote) {
+            if (!RCDuoWorkerIOIsBroken()) {
+                if (error) *error = RCError(95,
+                    [NSString stringWithFormat:
+                        @"%@ worker write at 0x%016llx failed: %@",
+                        label, address,
+                        workerError.localizedDescription ?: @"unknown"]);
+                return NO;
+            }
+            RCNoteWorkerFallback();
+        }
+    }
+    if (!wrote) {
         int status = krw_kwritebuf(address, &value, sizeof(value));
         wrote = status == KRWStatusOK;
         if (!wrote && error) *error = RCError(status,
@@ -9246,17 +9292,21 @@ static BOOL RCDuoSetViewStruct(
 
 /* ---------- Mugi Shiba sprite-film desktop pet (v5) ----------
  *
- * One transparent 136 pt UIWindow in SpringBoard's main window scene holds a
- * single UIImageView.  The whole 60-second behaviour loop is baked into one
+ * One transparent 64 pt UIWindow (about one home screen icon) in
+ * SpringBoard's main window scene holds a single UIImageView.  The whole 60-second behaviour loop is baked into one
  * `animationImages` film (500 frames at 0.12 s) plus one CAKeyframeAnimation
  * on the container layer's `position`, one keyframe per film slot, so gait,
  * hops, breathing and travel share a single clock and can never drift apart.
  * The film follows the original Mugi controller: a 6-frame trot with the
  * sin^2 bounce, 13 idle clips (sit / listen / scratch / yawn / nap /
- * butterfly / play / ...), a 3x4 zone-bag patrol with near/long weighting,
- * and a closing walk back to the start point so the loop seams without a
- * jump.  Idle lifts (wave/beg/smile bounce, sleepy breathing, scratch wiggle)
- * are baked into the path as well.
+ * butterfly / play / ...), a shuffled 3x4 zone lap that visits every zone
+ * once (both halves get equal time; the seed is retried until the lap is
+ * 44-56% in the left half), three idle clips per lap, and a closing walk
+ * back to the start point so the loop seams without a jump.  Idle lifts
+ * (wave/beg/smile bounce, sleepy breathing, scratch wiggle) are baked into
+ * the path as well.  Every zone boundary keeps 12 pt to the sides, 64 pt to
+ * the top (status bar / island) and 34 pt to the bottom (home indicator),
+ * so the sprite never pokes outside or under system chrome.
  *
  * Sprites are deliberate: every version of this pet that has actually lit up
  * on device drew its pixels through UIImageView (`imageWithContentsOfFile:`
@@ -9282,6 +9332,8 @@ enum {
     RCDuoPetFxCount = 3,
 };
 static const uint64_t RCDuoPetAssocKey = 0x53484942ULL;
+static const double RCDuoMugiPetSize = 64.0;   /* about one home screen icon */
+static const double RCDuoMugiWalkBob = 1.5;
 
 enum {
     RCDuoPoseStand = 0, RCDuoPoseSit, RCDuoPoseSmile, RCDuoPoseWave,
@@ -9429,17 +9481,19 @@ static uint8_t RCDuoMugiClipPose(const RCDuoMugiClip *clip, double elapsed) {
 
 static double RCDuoMugiLiftX(uint8_t pose, double elapsed) {
     if (pose == RCDuoPoseScratch)
-        return 0.023 * 136.0 * sin(6.28318530717958647692 * 2.0 * elapsed);
+        return 0.023 * RCDuoMugiPetSize *
+            sin(6.28318530717958647692 * 2.0 * elapsed);
     return 0.0;
 }
 
 static double RCDuoMugiLiftY(uint8_t pose, double elapsed) {
     if (pose == RCDuoPoseWave || pose == RCDuoPoseBeg ||
         pose == RCDuoPoseSmile)
-        return 0.032 * 136.0 * fabs(sin(6.28318530717958647692 * 1.3 * elapsed));
+        return 0.032 * RCDuoMugiPetSize *
+            fabs(sin(6.28318530717958647692 * 1.3 * elapsed));
     if (pose == RCDuoPoseSleep || pose == RCDuoPoseRelax ||
         pose == RCDuoPoseDrowsy)
-        return 0.012 * 136.0 *
+        return 0.012 * RCDuoMugiPetSize *
             (1.0 - cos(6.28318530717958647692 * 1.9 * elapsed));
     return 0.0;
 }
@@ -9457,7 +9511,7 @@ static void RCDuoMugiEmitWalk(RCDuoMugiFilm *film, int slot, int count,
         film->pose[index] = (uint8_t)(RCDuoPoseWalk0 + phase);
         film->right[index] = right;
         film->liftX[index] = 0.0;
-        film->liftY[index] = 3.2 * wave * wave;
+        film->liftY[index] = RCDuoMugiWalkBob * wave * wave;
     }
 }
 
@@ -9487,162 +9541,156 @@ static void RCDuoMugiEmitStand(RCDuoMugiFilm *film, int slot,
     film->liftY[slot] = 0.0;
 }
 
-static void RCDuoMugiBuildFilm(uint32_t seed, double startX, double startY,
-                               double minX, double maxX, double minY,
-                               double maxY, RCDuoMugiFilm *film) {
-    uint32_t rng = seed ? seed : 0x51b4a7e3u;
-    memset(film, 0, sizeof(*film));
-    for (int index = 0; index < RCDuoPetFilmSlots; ++index) {
-        film->baseX[index] = startX;
-        film->baseY[index] = startY;
-        film->pose[index] = RCDuoPoseStand;
-        film->right[index] = 0;
-        film->liftX[index] = 0.0;
-        film->liftY[index] = 0.0;
+static void RCDuoMugiShuffleBag(uint8_t *bag, unsigned count, uint32_t *rng) {
+    for (unsigned i = count - 1; i > 0; --i) {
+        unsigned j = (unsigned)(RCDuoMugiRandom01(rng) * (double)(i + 1));
+        if (j > i) j = i;
+        uint8_t swap = bag[i];
+        bag[i] = bag[j];
+        bag[j] = swap;
     }
-    film->baseX[RCDuoPetFilmSlots] = startX;
-    film->baseY[RCDuoPetFilmSlots] = startY;
+}
 
-    double x = startX, y = startY;
+/* One lap of the 60 s film: hello, then every one of the 12 patrol zones
+ * exactly once (shuffled, no distance bias, so left and right halves get
+ * equal time), three idle clips on the way, and the closing leg back to the
+ * start point so the loop seams without a jump.  Leg lengths are scaled so
+ * the whole lap fits the 500 slots. */
+static void RCDuoMugiBuildFilmOnce(uint32_t *rng, double startX, double startY,
+                                   double minX, double maxX, double minY,
+                                   double maxY, RCDuoMugiFilm *film) {
     int slot = 0;
-    const int tail = 4;
+    int frames = (int)ceil(kRCDuoHelloClip.duration / 0.12);
+    RCDuoMugiEmitClip(film, slot, frames, &kRCDuoHelloClip, startX, startY);
+    slot += frames;
+    if (slot > 0 && film->pose[slot - 1] != RCDuoPoseStand) {
+        RCDuoMugiEmitStand(film, slot, startX, startY);
+        slot += 1;
+    }
+    const int opening = slot;
+
+    /* shuffled lap: each of the 12 zones exactly once */
+    uint8_t cells[12];
+    for (unsigned i = 0; i < 12; ++i) cells[i] = (uint8_t)i;
+    RCDuoMugiShuffleBag(cells, 12, rng);
     unsigned cols = 3, rows = 4;
     if (gRCDuoOverlayScreenWidth > gRCDuoOverlayScreenHeight) {
         cols = 4;
         rows = 3;
     }
-    double spanX = maxX - minX, spanY = maxY - minY;
-    double span = hypot(spanX, spanY);
-    if (span < 1.0) span = 1.0;
-    uint8_t cellBag[12];
-    unsigned cellBagCount = 0;
-    int lastCell = -1;
-    uint8_t idleBag[RCDuoIdleClipCount];
-    unsigned idleBagCount = 0;
-    int lastIdle = -1;
-
-    /* opening: hello clip (wave -> smile -> wave -> sit), then stand */
-    {
-        int frames = (int)ceil(kRCDuoHelloClip.duration / 0.12);
-        RCDuoMugiEmitClip(film, slot, frames, &kRCDuoHelloClip, x, y);
-        slot += frames;
-        if (slot > 0 && film->pose[slot - 1] != RCDuoPoseStand) {
-            RCDuoMugiEmitStand(film, slot, x, y);
-            slot += 1;
-        }
+    double targetX[12], targetY[12];
+    for (unsigned i = 0; i < 12; ++i) {
+        unsigned cell = cells[i];
+        unsigned col = cell % cols, row = cell / cols;
+        double u = RCDuoMugiRandom01(rng);
+        double fx;
+        if (u < 0.135 && col == 0) fx = 0.0;
+        else if (u > 0.865 && col == cols - 1) fx = 1.0;
+        else fx = ((double)col + RCDuoMugiRandom01(rng)) / (double)cols;
+        u = RCDuoMugiRandom01(rng);
+        double fy;
+        if (u < 0.135 && row == 0) fy = 0.0;
+        else if (u > 0.865 && row == rows - 1) fy = 1.0;
+        else fy = ((double)row + RCDuoMugiRandom01(rng)) / (double)rows;
+        targetX[i] = minX + (maxX - minX) * fx;
+        targetY[i] = minY + (maxY - minY) * fy;
     }
 
-    while (slot < RCDuoPetFilmSlots - 24) {
-        if (!cellBagCount) {
-            for (unsigned i = 0; i < 12; ++i) cellBag[i] = (uint8_t)i;
-            cellBagCount = 12;
-        }
-        BOOL longTrip = RCDuoMugiRandom01(&rng) < 0.18;
-        double px[12], py[12], weight[12], total = 0.0;
-        for (unsigned i = 0; i < cellBagCount; ++i) {
-            unsigned cell = cellBag[i];
-            unsigned col = cell % cols, row = cell / cols;
-            double u = RCDuoMugiRandom01(&rng);
-            double fx;
-            if (u < 0.135 && col == 0) fx = 0.0;
-            else if (u > 0.865 && col == cols - 1) fx = 1.0;
-            else fx = ((double)col + RCDuoMugiRandom01(&rng)) / (double)cols;
-            u = RCDuoMugiRandom01(&rng);
-            double fy;
-            if (u < 0.135 && row == 0) fy = 0.0;
-            else if (u > 0.865 && row == rows - 1) fy = 1.0;
-            else fy = ((double)row + RCDuoMugiRandom01(&rng)) / (double)rows;
-            px[i] = minX + spanX * fx;
-            py[i] = minY + spanY * fy;
-            double d = hypot(px[i] - x, py[i] - y);
-            double w;
-            if (longTrip) {
-                w = 0.4 + d / span;
-            } else {
-                double r = d / span;
-                w = 1.0 / (0.17 + r * r * 5.0);
-            }
-            if (d < fmin(136.0 * 0.72, span * 0.13)) w *= 0.12;
-            if ((int)cell == lastCell && cellBagCount > 1) w = 0.0;
-            weight[i] = w;
-            total += w;
-        }
-        if (total <= 0.0) {
-            total = 0.0;
-            for (unsigned i = 0; i < cellBagCount; ++i) {
-                weight[i] = 1.0;
-                total += 1.0;
-            }
-        }
-        double pick = RCDuoMugiRandom01(&rng) * total;
-        unsigned chosen = 0;
-        double acc = 0.0;
-        for (unsigned i = 0; i < cellBagCount; ++i) {
-            acc += weight[i];
-            if (pick < acc || i + 1 == cellBagCount) {
-                chosen = i;
-                break;
-            }
-        }
-        int cell = cellBag[chosen];
-        cellBag[chosen] = cellBag[cellBagCount - 1];
-        cellBagCount -= 1;
-        lastCell = cell;
-        double tx = px[chosen], ty = py[chosen];
-        if (tx < minX) tx = minX;
-        if (tx > maxX) tx = maxX;
-        if (ty < minY) ty = minY;
-        if (ty > maxY) ty = maxY;
-        double dist = hypot(tx - x, ty - y);
-        double pace = 74.0 + RCDuoMugiRandom01(&rng) * 40.0;
-        int walk = (int)ceil(dist / (pace * 0.12));
-        if (walk < 10) walk = 10;
-        if (slot + walk > RCDuoPetFilmSlots - tail - 8) break;
-        RCDuoMugiEmitWalk(film, slot, walk, x, y, tx, ty);
-        slot += walk;
-        x = tx;
-        y = ty;
-        if (slot >= RCDuoPetFilmSlots - tail - 10) break;
-        if (RCDuoMugiRandom01(&rng) < 0.88 &&
-            slot < RCDuoPetFilmSlots - tail - 18) {
-            if (!idleBagCount) {
-                for (unsigned i = 0; i < RCDuoIdleClipCount; ++i)
-                    idleBag[i] = (uint8_t)i;
-                idleBagCount = RCDuoIdleClipCount;
-            }
-            unsigned pick2 =
-                (unsigned)(RCDuoMugiRandom01(&rng) * idleBagCount);
-            if (pick2 >= idleBagCount) pick2 = idleBagCount - 1;
-            if (idleBagCount > 1 && (int)idleBag[pick2] == lastIdle)
-                pick2 = (pick2 + 1) % idleBagCount;
-            int clipIndex = idleBag[pick2];
-            idleBag[pick2] = idleBag[idleBagCount - 1];
-            idleBagCount -= 1;
-            lastIdle = clipIndex;
-            const RCDuoMugiClip *clip = &kRCDuoIdleClips[clipIndex];
-            int frames = (int)ceil(clip->duration / 0.12);
-            if (slot + frames + 2 <= RCDuoPetFilmSlots - tail) {
-                RCDuoMugiEmitClip(film, slot, frames, clip, x, y);
-                slot += frames;
-                if (film->pose[slot - 1] != RCDuoPoseStand) {
-                    RCDuoMugiEmitStand(film, slot, x, y);
-                    slot += 1;
-                }
-            }
-        }
+    /* three idle clips, played after leg 3, 6 and 9 */
+    uint8_t idleIndex[RCDuoIdleClipCount];
+    for (unsigned i = 0; i < RCDuoIdleClipCount; ++i)
+        idleIndex[i] = (uint8_t)i;
+    RCDuoMugiShuffleBag(idleIndex, RCDuoIdleClipCount, rng);
+    const RCDuoMugiClip *stopClip[3];
+    int stopSlots[3], stopBridge[3];
+    int idleSlots = 0;
+    for (unsigned i = 0; i < 3; ++i) {
+        stopClip[i] = &kRCDuoIdleClips[idleIndex[i]];
+        stopSlots[i] = (int)ceil(stopClip[i]->duration / 0.12);
+        stopBridge[i] =
+            stopClip[i]->steps[stopClip[i]->stepCount - 1].pose ==
+            RCDuoPoseStand ? 0 : 1;
+        idleSlots += stopSlots[i] + stopBridge[i];
     }
-    int remain = RCDuoPetFilmSlots - slot;
-    if (remain > tail) {
-        int walk = remain - tail;
-        if (hypot(startX - x, startY - y) > 6.0 && walk >= 6) {
-            RCDuoMugiEmitWalk(film, slot, walk, x, y, startX, startY);
-            slot += walk;
-            x = startX;
-            y = startY;
+    const int tail = 4;
+    int budget = RCDuoPetFilmSlots - opening - idleSlots - tail;
+    if (budget < 13 * 8) budget = 13 * 8;
+
+    /* 13 legs: start -> zone 1 -> ... -> zone 12 -> start */
+    double legX0[13], legY0[13], legX1[13], legY1[13], legDist[13];
+    double total = 0.0;
+    for (unsigned i = 0; i < 13; ++i) {
+        legX0[i] = i == 0 ? startX : targetX[i - 1];
+        legY0[i] = i == 0 ? startY : targetY[i - 1];
+        legX1[i] = i == 12 ? startX : targetX[i];
+        legY1[i] = i == 12 ? startY : targetY[i];
+        legDist[i] = hypot(legX1[i] - legX0[i], legY1[i] - legY0[i]);
+        total += legDist[i];
+    }
+    if (total < 1.0) total = 1.0;
+    int legSlots[13];
+    int used = 0;
+    for (unsigned i = 0; i < 13; ++i) {
+        int n = (int)(legDist[i] / total * (double)budget + 0.5);
+        if (n < 8) n = 8;
+        legSlots[i] = n;
+        used += n;
+    }
+    while (used > budget) {
+        int best = -1;
+        for (unsigned i = 0; i < 13; ++i) {
+            if (legSlots[i] > 8 &&
+                (best < 0 || legSlots[i] > legSlots[best]))
+                best = (int)i;
+        }
+        if (best < 0) break;
+        legSlots[best] -= 1;
+        used -= 1;
+    }
+    while (used < budget) {
+        int best = 0;
+        for (unsigned i = 1; i < 13; ++i) {
+            if (legSlots[i] > legSlots[best]) best = (int)i;
+        }
+        legSlots[best] += 1;
+        used += 1;
+    }
+
+    for (unsigned i = 0; i < 13; ++i) {
+        RCDuoMugiEmitWalk(film, slot, legSlots[i], legX0[i], legY0[i],
+                          legX1[i], legY1[i]);
+        slot += legSlots[i];
+        if (i == 3 || i == 6 || i == 9) {
+            unsigned ci = i == 3 ? 0 : (i == 6 ? 1 : 2);
+            RCDuoMugiEmitClip(film, slot, stopSlots[ci], stopClip[ci],
+                              legX1[i], legY1[i]);
+            slot += stopSlots[ci];
+            if (stopBridge[ci] && slot < RCDuoPetFilmSlots) {
+                RCDuoMugiEmitStand(film, slot, legX1[i], legY1[i]);
+                slot += 1;
+            }
         }
     }
     for (; slot < RCDuoPetFilmSlots; ++slot)
-        RCDuoMugiEmitStand(film, slot, x, y);
+        RCDuoMugiEmitStand(film, slot, startX, startY);
+}
+
+static void RCDuoMugiBuildFilm(uint32_t seed, double startX, double startY,
+                               double minX, double maxX, double minY,
+                               double maxY, RCDuoMugiFilm *film) {
+    uint32_t rng = seed ? seed : 0x51b4a7e3u;
+    for (unsigned attempt = 0; attempt < 16; ++attempt) {
+        memset(film, 0, sizeof(*film));
+        RCDuoMugiBuildFilmOnce(&rng, startX, startY, minX, maxX, minY, maxY,
+                               film);
+        /* keep the lap time-balanced across the two screen halves */
+        unsigned left = 0;
+        for (unsigned i = 0; i < RCDuoPetFilmSlots; ++i) {
+            if (film->baseX[i] < gRCDuoOverlayScreenWidth * 0.5) left++;
+        }
+        double fraction = (double)left / (double)RCDuoPetFilmSlots;
+        if (fraction >= 0.44 && fraction <= 0.56) break;
+    }
     film->baseX[RCDuoPetFilmSlots] = film->baseX[0];
     film->baseY[RCDuoPetFilmSlots] = film->baseY[0];
 }
@@ -9672,6 +9720,9 @@ typedef struct {
     uint64_t valueClass;
     uint64_t keyframeClass;
     uint64_t tapClass;
+    uint64_t keyFrame;
+    uint64_t keyBounds;
+    uint64_t keyCenter;
     uint64_t buffer;
     uint64_t scratch;
     size_t offsetCGRect;
@@ -9748,15 +9799,39 @@ static BOOL RCDuoMugiArrayAdd(RCDuoMugiSetup *setup, uint64_t array,
 }
 
 static BOOL RCDuoMugiSetViewRect(RCDuoMugiSetup *setup, uint64_t object,
-                                 uint64_t keyFrame, double x, double y,
-                                 double width, double height) {
+                                 double x, double y, double width,
+                                 double height) {
     RCDuoRect rect = {x, y, width, height};
-    return RCDuoSetViewStruct(setup->signer, setup->targetThread,
-        setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
-        setup->pendingActive, setup->objcMsgSend, setup->setjmpFn,
-        setup->valueClass, setup->scratch, setup->buffer + setup->offsetCGRect,
-        keyFrame, object, &rect, sizeof(rect), setup->logger,
-        RCDuoMugiError(setup), @"mugi-rect");
+    if (!RCDuoSetViewStruct(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
+            setup->pendingActive, setup->objcMsgSend, setup->setjmpFn,
+            setup->valueClass, setup->scratch,
+            setup->buffer + setup->offsetCGRect, setup->keyFrame, object,
+            &rect, sizeof(rect), setup->logger, RCDuoMugiError(setup),
+            @"mugi-frame")) return NO;
+    /* belt and braces: pin bounds and centre explicitly too, so the view
+     * geometry never hangs on a single KVC path. */
+    {
+        RCDuoRect bounds = {0.0, 0.0, width, height};
+        if (!RCDuoSetViewStruct(setup->signer, setup->targetThread,
+                setup->targetOriginalOptions, setup->exceptionPort,
+                setup->pending, setup->pendingActive, setup->objcMsgSend,
+                setup->setjmpFn, setup->valueClass, setup->scratch,
+                setup->buffer + setup->offsetCGRect, setup->keyBounds,
+                object, &bounds, sizeof(bounds), setup->logger,
+                RCDuoMugiError(setup), @"mugi-bounds")) return NO;
+    }
+    {
+        double center[2] = {x + width * 0.5, y + height * 0.5};
+        if (!RCDuoSetViewStruct(setup->signer, setup->targetThread,
+                setup->targetOriginalOptions, setup->exceptionPort,
+                setup->pending, setup->pendingActive, setup->objcMsgSend,
+                setup->setjmpFn, setup->valueClass, setup->scratch,
+                setup->buffer + setup->offsetCGPoint, setup->keyCenter,
+                object, center, sizeof(center), setup->logger,
+                RCDuoMugiError(setup), @"mugi-center")) return NO;
+    }
+    return YES;
 }
 
 static BOOL RCDuoMugiLoadImage(RCDuoMugiSetup *setup, size_t pathOffset,
@@ -9822,7 +9897,7 @@ static BOOL RCDuoRunOverlay(
     if (!RCDuoTranslateSharedCacheAddress(signer, runLoopMode, NO,
             &runLoopMode, error, @"kCFRunLoopDefaultMode")) return NO;
 
-    size_t offsetFrame, offsetPosition;
+    size_t offsetFrame, offsetPosition, offsetBounds, offsetCenter;
     size_t offsetCGRect, offsetCGPoint, offsetPause, offsetCheckin;
     size_t offsetFilmSeconds, offsetHuge;
     size_t offsetFxDur0, offsetFxDur1, offsetFxDur2;
@@ -9836,6 +9911,8 @@ static BOOL RCDuoRunOverlay(
 } while (0)
     RC_PET_TEXT(offsetFrame, "frame");
     RC_PET_TEXT(offsetPosition, "position");
+    RC_PET_TEXT(offsetBounds, "bounds");
+    RC_PET_TEXT(offsetCenter, "center");
     RC_PET_TEXT(offsetCGRect, "{CGRect={CGPoint=dd}{CGSize=dd}}");
     RC_PET_TEXT(offsetCGPoint, "{CGPoint=dd}");
     RC_PET_TEXT(offsetPause, "0.25");
@@ -10005,21 +10082,27 @@ static BOOL RCDuoRunOverlay(
     /* ---- the 60 s behaviour film ---- */
     double screenWidth = gRCDuoOverlayScreenWidth;
     double screenHeight = gRCDuoOverlayScreenHeight;
-    const double petSize = 136.0;
+    const double petSize = RCDuoMugiPetSize;
     const double half = petSize * 0.5;
-    double minX = half + 2.0;
-    double maxX = screenWidth - half - 2.0;
+    const double margin = 12.0;       /* left / right */
+    const double topInset = 64.0;     /* clear the status bar and island */
+    const double bottomInset = 34.0;  /* clear the home indicator */
+    double minX = half + margin;
+    double maxX = screenWidth - half - margin;
     if (maxX < minX) maxX = minX;
-    double minY = half + 2.0;
-    double maxY = screenHeight - half - 2.0;
+    double minY = half + topInset;
+    double maxY = screenHeight - half - bottomInset;
     if (maxY < minY) maxY = minY;
     double startX = maxX - 8.0;
     if (startX < minX) startX = minX;
     double startY = maxY - 24.0;
     if (startY < minY) startY = minY;
 
-    uint32_t seed = (uint32_t)(CFAbsoluteTimeGetCurrent() * 1000.0) ^
-        0x9e3779b9u;
+    /* (uint32_t)(CFAbsoluteTime * 1000) saturates to 0xFFFFFFFF on arm64, so
+     * every install used to replay one and the same film (which happened to
+     * lean right).  Fold the millisecond clock through 64 bits first. */
+    uint64_t seedClock = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+    uint32_t seed = (uint32_t)(seedClock ^ (seedClock >> 32)) ^ 0x9e3779b9u;
     if (!seed) seed = 0x51b4a7e3u;
 
     RCDuoMugiFilm film;
@@ -10088,9 +10171,14 @@ static BOOL RCDuoRunOverlay(
                 logger, error, @"mugi-phase-path")) return NO;
     }
 
-    uint64_t keyFrame = 0, keyPosition = 0;
+    uint64_t keyFrame = 0, keyPosition = 0, keyBounds = 0, keyCenter = 0;
     if (!RCDuoMugiString(&setup, offsetFrame, &keyFrame) ||
-        !RCDuoMugiString(&setup, offsetPosition, &keyPosition)) return NO;
+        !RCDuoMugiString(&setup, offsetPosition, &keyPosition) ||
+        !RCDuoMugiString(&setup, offsetBounds, &keyBounds) ||
+        !RCDuoMugiString(&setup, offsetCenter, &keyCenter)) return NO;
+    setup.keyFrame = keyFrame;
+    setup.keyBounds = keyBounds;
+    setup.keyCenter = keyCenter;
 
     uint64_t moveAnimation = 0;
     if (!RCDuoMugiMsg(&setup, setup.keyframeClass, "animationWithKeyPath:", 1,
@@ -10139,7 +10227,7 @@ static BOOL RCDuoRunOverlay(
             &window) ||
         !RCDuoMugiMsg(&setup, window, "initWithWindowScene:", 1, scene, 0, 0,
             0, &window) || !window ||
-        !RCDuoMugiSetViewRect(&setup, window, keyFrame, 0.0, 0.0,
+        !RCDuoMugiSetViewRect(&setup, window, 0.0, 0.0,
             screenWidth, screenHeight)) return NO;
     {
         uint64_t levelArguments[2] = {1000000, 0};
@@ -10160,7 +10248,7 @@ static BOOL RCDuoRunOverlay(
             &container) ||
         !RCDuoMugiMsg(&setup, container, "init", 0, 0, 0, 0, 0, &container) ||
         !container ||
-        !RCDuoMugiSetViewRect(&setup, container, keyFrame, startX - half,
+        !RCDuoMugiSetViewRect(&setup, container, startX - half,
             startY - half, petSize, petSize) ||
         !RCDuoMugiMsg(&setup, container, "setUserInteractionEnabled:", 1, 0,
             0, 0, 0, NULL)) return NO;
@@ -10170,7 +10258,7 @@ static BOOL RCDuoRunOverlay(
         !RCDuoMugiMsg(&setup, poseView, "initWithImage:", 1,
             setup.poseImages[RCDuoPoseStand], 0, 0, 0, &poseView) ||
         !poseView ||
-        !RCDuoMugiSetViewRect(&setup, poseView, keyFrame, 0.0, 0.0, petSize,
+        !RCDuoMugiSetViewRect(&setup, poseView, 0.0, 0.0, petSize,
             petSize) ||
         !RCDuoMugiMsg(&setup, poseView, "setAnimationImages:", 1, filmArray, 0,
             0, 0, NULL) ||
@@ -10191,7 +10279,7 @@ static BOOL RCDuoRunOverlay(
                 0, &view) ||
             !RCDuoMugiMsg(&setup, view, "init", 0, 0, 0, 0, 0, &view) ||
             !view ||
-            !RCDuoMugiSetViewRect(&setup, view, keyFrame, 0.0, 0.0, petSize,
+            !RCDuoMugiSetViewRect(&setup, view, 0.0, 0.0, petSize,
                 petSize) ||
             !RCDuoMugiNewArray(&setup, &imageArray)) return NO;
         for (unsigned f = 0; f < RCDuoPetFxFrames; ++f) {
@@ -10317,8 +10405,9 @@ static BOOL RCDuoRunOverlay(
 }
 
 /* Hide the pet and its tap recognizers with a compact, watchdog-friendly
- * sequence: hide tagged windows, let SpringBoard run for a second, then
- * remove the recognizers from one associated array and clear it. */
+ * sequence: hide the tagged window, then remove the recognizers from the
+ * one array associated with UIApplication and clear the association.  No
+ * run-loop pause in between (see the note at the association fetch). */
 static BOOL RCDuoRunHideOverlay(
     RCDuoPACSigner *signer, uint64_t targetThread,
     uint64_t targetOriginalOptions, mach_port_t exceptionPort,
@@ -10326,26 +10415,17 @@ static BOOL RCDuoRunHideOverlay(
     krw_log_block_t logger, NSError **error) {
     uint64_t objcMsgSend = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
                                                          "objc_msgSend");
-    uint64_t difftimeFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
-                                                         "difftime");
-    uint64_t runLoopFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
-                                                        "CFRunLoopRunInMode");
-    void *runLoopModeSymbol = dlsym(RTLD_DEFAULT, "kCFRunLoopDefaultMode");
-    uint64_t runLoopMode = runLoopModeSymbol ?
-        *(uint64_t *)runLoopModeSymbol : 0;
     uint64_t objcSetAssocFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
                                                         "objc_setAssociatedObject");
     uint64_t objcGetAssocFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
                                                         "objc_getAssociatedObject");
     uint64_t appClass = RCDuoClass(signer, "UIApplication");
-    if (!objcMsgSend || !difftimeFn || !runLoopFn || !runLoopMode ||
+    if (!objcMsgSend ||
         !objcSetAssocFn || !objcGetAssocFn || !appClass) {
         if (error) *error = RCError(171,
             @"pet cleanup call targets were unavailable");
         return NO;
     }
-    if (!RCDuoTranslateSharedCacheAddress(signer, runLoopMode, NO,
-            &runLoopMode, error, @"kCFRunLoopDefaultMode")) return NO;
     uint64_t app = 0, windows = 0;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, appClass,
@@ -10380,9 +10460,11 @@ static BOOL RCDuoRunHideOverlay(
             hidden = YES;
         }
     }
-    if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, 1, difftimeFn, runLoopFn,
-            runLoopMode, logger, error, @"hide-checkin")) return NO;
+    /* No run-loop slice in the hide session: the v5.0 hide-checkin pause
+     * (1 s of SpringBoard's own main loop between setHidden and the
+     * recogniser cleanup) is where the worker socket died on device.  The
+     * v3 hide ran the same calls back-to-back without a pause; setHidden and
+     * removeGestureRecognizer: need no commit to take effect. */
 
     uint64_t associators[4] = {app, RCDuoPetAssocKey, 0, 0};
     uint64_t recognizers = 0;

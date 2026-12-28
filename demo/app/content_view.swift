@@ -139,7 +139,7 @@ struct ContentView: View {
             Feature(icon: "figure.walk",
                     text: "小跑、坐下、挠痒、打哈欠、打盹、追蝴蝶，自主动个不停"),
             Feature(icon: "sparkles",
-                    text: "60 秒一轮：满屏幕巡逻，走到哪就在哪卖萌"),
+                    text: "60 秒一轮：图标大小，左右半屏满屏巡逻"),
             Feature(icon: "hand.tap.fill",
                     text: "轻点屏幕：单指爱心 / 双指音符 / 三指星光"),
             Feature(icon: "iphone.slash",

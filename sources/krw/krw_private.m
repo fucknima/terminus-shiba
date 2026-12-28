@@ -28,6 +28,17 @@ int krw_kread_bulk_session_begin(void) {
     }
 }
 
+BOOL krw_kread_bulk_session_is_active(void) {
+    NSRecursiveLock *lock = KRWAPILock();
+    [lock lock];
+    @try {
+        KRWContext *context = KRWAPIContext();
+        return context ? context.isBulkReadSessionActive : NO;
+    } @finally {
+        [lock unlock];
+    }
+}
+
 int krw_kread_bulk_session_end(void) {
     NSRecursiveLock *lock = KRWAPILock();
     [lock lock];

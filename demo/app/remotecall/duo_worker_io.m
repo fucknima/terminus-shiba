@@ -158,6 +158,16 @@ static void RCIOWorkerTrace(const char *format, ...) {
 
 static uint8_t gRCDuoLocalToken[16];
 static BOOL gRCDuoLocalTokenEnabled;
+/* Set when a worker socket exchange fails at the transport level (peer
+ * closed, EPIPE, garbled frame).  The controller then stops trusting the
+ * socket and finishes the session on the in-process KRW carrier instead
+ * of leaving SpringBoard half restored. */
+static _Atomic BOOL gRCDuoWorkerIOBroken;
+
+BOOL RCDuoWorkerIOIsBroken(void) {
+    return atomic_load_explicit(&gRCDuoWorkerIOBroken,
+                                memory_order_acquire);
+}
 
 void RCDuoWorkerIOPrepareLocalToken(void) {
     static dispatch_once_t once;
@@ -286,6 +296,9 @@ static BOOL RCIOExchange(RCDuoWorkerIO *io, RCDuoWorkerOp operation,
     BOOL valid = exchanged && reply.magic == kDuoWorkerIOMagic &&
         reply.sequence == request.sequence &&
         reply.length == expectedReplyLength;
+    if (!exchanged || !valid)
+        atomic_store_explicit(&gRCDuoWorkerIOBroken, YES,
+                              memory_order_release);
     if (remoteStatus)
         *remoteStatus = valid ? reply.status : KRWStatusInvalidArgument;
     if (!valid || reply.status != KRWStatusOK) {
@@ -347,6 +360,8 @@ BOOL RCDuoWorkerIOConnect(RCDuoWorkerIO *io,
         return NO;
     }
     KRWInfo info = krw_info();
+    atomic_store_explicit(&gRCDuoWorkerIOBroken, NO,
+                          memory_order_release);
     *io = (RCDuoWorkerIO){
         .fd = -1,
         .slide = info.kernelSlide,
@@ -460,6 +475,9 @@ BOOL RCDuoWorkerIOWrite(RCDuoWorkerIO *io, uint64_t address,
         RCIOTransfer(io->fd, &reply, sizeof(reply), NO);
     BOOL valid = exchanged && reply.magic == kDuoWorkerIOMagic &&
         reply.sequence == request.sequence && reply.length == 0;
+    if (!exchanged || !valid)
+        atomic_store_explicit(&gRCDuoWorkerIOBroken, YES,
+                              memory_order_release);
     if (!valid || reply.status != KRWStatusOK) {
         if (error) *error = RCIOError(
             valid ? reply.status : 16,

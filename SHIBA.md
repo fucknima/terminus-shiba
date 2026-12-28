@@ -12,20 +12,25 @@ supported Terminus targets are unchanged.
 
 - `demo/app/revealer_squircle.png` is the Mugi stand pose (256×256 PNG), so the
   upstream legacy bounce demo shows the same dog.
-- **Mugi sprite-film pet (v5.0)**: the Duo (x1 24A446) overlay is one transparent 136 pt
-  `UIWindow` in SpringBoard's main window scene (`app.windows.firstObject.windowScene`),
-  holding a single `UIImageView`.  The whole 60-second behaviour loop is baked into one
+- **Mugi sprite-film pet (v5.0, resized in v5.1)**: the Duo (x1 24A446) overlay is one
+  transparent **64 pt** `UIWindow` (about one home-screen icon; the visible dog is ~53 pt)
+  in SpringBoard's main window scene (`app.windows.firstObject.windowScene`), holding a
+  single `UIImageView`.  The whole 60-second behaviour loop is baked into one
   `animationImages` film (500 frames at 0.12 s) plus one `CAKeyframeAnimation` on the
   container layer's `position` with one keyframe per film slot — one clock, so the
   6-frame trot, the sin² bounce, sleepy breathing, the scratch wiggle and the travel
   can never drift apart or overlap.  The film is generated per install from a time seed
-  following the original Mugi controller: a 3×4 zone-bag patrol (near/long weighting,
-  edges reachable), 13 idle clips (sit, listen, stretch, scratch, yawn, 5 s nap with
-  breathing, sniff, butterfly, watch, happy, play, curious, snack), a one-slot stand
-  bridge after clips that end sitting, and a closing walk back to the start so the loop
-  seams without a jump.  Sprites are 48 PNGs in the app bundle: 24 Mugi poses, 6
-  mirrored walk frames (right-facing) and 18 new FX-only frames (hearts / notes+star /
-  sparkle) for the tap reactions.
+  following the original Mugi controller: a **shuffled 3×4 zone lap that visits all 12
+  patrol zones exactly once** (both screen halves get equal time; the seed is retried
+  until 44–56 % of the lap is in the left half), 13 idle clips (sit, listen, stretch,
+  scratch, yawn, 5 s nap with breathing, sniff, butterfly, watch, happy, play, curious,
+  snack) with three clipped stops per lap, a one-slot stand bridge after clips that end
+  sitting, and a closing walk back to the start so the loop seams without a jump.  The
+  patrol box keeps **12 pt to the left/right edges, 64 pt from the top** (status
+  bar / island) **and 34 pt from the bottom** (home indicator), so the sprite never
+  leaves the screen or slips under system chrome.  Sprites are 48 PNGs in the app
+  bundle: 24 Mugi poses, 6 mirrored walk frames (right-facing) and 18 new FX-only frames
+  (hearts / notes+star / sparkle) for the tap reactions.
 - **Tap reactions**: three `UITapGestureRecognizer`s (1/2/3 fingers) on the visible
   SpringBoard windows (`cancelsTouchesInView` / `delays` off) call `startAnimating` on
   the three FX-only `UIImageView`s (6 frames, `repeatCount` 1).  They overlay the pet
@@ -35,10 +40,12 @@ supported Terminus targets are unchanged.
   (`startAnimating` right after, then one run-loop check-in).  An animation committed
   while the window is still hidden is dropped on this target (upstream device note), so
   nothing is added before the unhide.
-- **Hide**: find the tagged window(s) → `setHidden:YES` → 1 s run-loop check-in →
-  walk the associated recognizer array (`view` + `removeGestureRecognizer:`) → clear
-  the association.  `removeFromSuperview` / `setWindowScene:nil` are never called on a
-  window (they crashed SpringBoard in v1.0).
+- **Hide**: find the tagged window(s) → `setHidden:YES` → walk the associated
+  recognizer array (`view` + `removeGestureRecognizer:`) → clear the association,
+  back-to-back with **no run-loop pause** (the v4/v5 `hide-checkin` 1 s slice is where
+  the worker socket died on device in v5.0; v3 ran the same calls without it).
+  `removeFromSuperview` / `setWindowScene:nil` are never called on a window (they
+  crashed SpringBoard in v1.0).
 - **Stale state**: the app persists the boot timestamp and SpringBoard PID on start; on
   foreground it clears a stale `pet.running` after a reboot/respring.
 - **No auto-hide**: the 30-second `NSTimer` from the previous build is gone. The overlay
@@ -114,6 +121,40 @@ from the app bundle, `UIImageView.animationImages` + `startAnimating`, a contain
 `startAnimating`, `firstObject.windowScene`, difftime-seeded `setWindowLevel:`, KVC
 `frame`.  The 44-asset Mugi set is trimmed to the 48 sprites actually used
 (`mugi_react_*`, `mugi_fx_*` and `mugi_blank` are gone).
+
+## v5.1: icon-size pet, full-screen patrol, hide reliability
+
+Device feedback on v5.0 (`Documents/Demo.log`, `Documents/worker.log`, 24A446):
+
+- **Too big**: all Mugi sprites fill 82–92 % of their 256 px canvas, so the 136 pt
+  container drew a ~112–120 pt dog (about twice a home-screen icon).  v5.1 drops the
+  container to **64 pt** (visible dog ≈ 53 pt) and scales the idle lifts with it.
+- **Off-screen / right-leaning**: the old patrol box had only a 2 pt margin (the body
+  touched the edge on every idle lift) and the near-distance weighting plus a
+  right-bottom start let seeds spend whole films on the right side; worse,
+  `(uint32_t)(CFAbsoluteTimeGetCurrent() * 1000.0)` saturates on arm64, so every
+  install replayed the same right-leaning film.  v5.1:
+  - patrol box padded 12 pt left/right, 64 pt top (status bar / island), 34 pt bottom
+    (home indicator), idle lifts sized to the 64 pt pet so nothing leaves the screen;
+  - one shuffled zone lap visiting each of the 12 zones exactly once (no distance
+    bias), three idle clips per lap, leg lengths scaled to fill all 500 slots and a
+    closing leg back to the start for a seamless loop; the seed is retried until the
+    lap spends 44–56 % of its time in the left half;
+  - the seed now folds the millisecond clock through 64 bits so each install really
+    gets its own film.
+- **收走失败** (hide): the first stop attempt died with `queued TRO helper failed to
+  return` (the queued worker handoff occasionally does not wake its helper), the retry
+  died with `task_exc_guard restore ... worker write ... errno=32` — the localhost
+  worker socket was closed mid-session right after the 1 s `hide-checkin` run-loop
+  slice, so the guard word could not be restored (`reboot_required=1`).  v5.1:
+  - the `hide-checkin` run-loop pause is gone (hide is the v3-style straight run of
+    `setHidden:` → recogniser removal → assoc clear);
+  - `RCDuoWorkerIOIsBroken()` — once a worker exchange fails at the transport level
+    (EPIPE/garbled frame), every read/write/quiesce falls back to the in-process KRW
+    carrier so the session can still restore the guard word, thread state and the
+    exception reply instead of leaving SpringBoard armed;
+  - the app retries the hide session once automatically when the first session fails
+    (`[Stop] retrying once after a failed hide session`).
 
 ## Use
 
