@@ -9986,6 +9986,11 @@ static BOOL RCDuoRunOverlay(
             0, NULL) ||
         !RCDuoPetAddSubview(&setup, window, pet)) return NO;
 
+    if (!RCDuoRemotePhasePauseString(signer, targetThread,
+            targetOriginalOptions, exceptionPort, pending, pendingActive,
+            setup.buffer + offsetDurPause, atofFn, runLoopFn, runLoopMode,
+            logger, error, @"pet-phase-0")) return NO;
+
     /* ---- tail, body, legs ---- */
     uint64_t tailRoot = 0, tailMain = 0, tailTip = 0;
     if (!RCDuoPetMakeView(&setup, keyFrame, 0, 96.0, 62.0, 44.0, 46.0, 0,
@@ -10236,6 +10241,11 @@ static BOOL RCDuoRunOverlay(
         !RCDuoPetAddKeyframe(&setup, headLayer, keyRotation, headArray,
             headTimesArray, offsetDurHead)) return NO;
 
+    if (!RCDuoRemotePhasePauseString(signer, targetThread,
+            targetOriginalOptions, exceptionPort, pending, pendingActive,
+            setup.buffer + offsetDurPause, atofFn, runLoopFn, runLoopMode,
+            logger, error, @"pet-phase-3")) return NO;
+
     uint32_t seed = (uint32_t)(CFAbsoluteTimeGetCurrent() * 1000.0) ^
         0x9e3779b9u;
     if (!seed) seed = 0x51b4a7e3u;
@@ -10270,6 +10280,10 @@ static BOOL RCDuoRunOverlay(
     if (!RCDuoPetAddKeyframe(&setup, petLayer, keyPosition, moveArray, 0,
             offsetDurWander)) return NO;
 
+    if (!RCDuoRemotePhasePauseString(signer, targetThread,
+            targetOriginalOptions, exceptionPort, pending, pendingActive,
+            setup.buffer + offsetDurPause, atofFn, runLoopFn, runLoopMode,
+            logger, error, @"pet-phase-4")) return NO;
     if (progress) progress(5);
 
     /* ---- tap gestures on visible SpringBoard windows ---- */
