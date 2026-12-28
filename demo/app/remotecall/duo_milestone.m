@@ -9270,6 +9270,8 @@ typedef struct {
     RCDuoExceptionMessage *pending;
     BOOL *pendingActive;
     uint64_t objcMsgSend;
+    uint64_t objcGetClassFn;
+    uint64_t selRegisterNameFn;
     uint64_t mallocFn;
     uint64_t memsetFn;
     uint64_t setjmpFn;
@@ -9308,14 +9310,86 @@ static void RCDuoPetSetError(RCDuoPetSetup *setup, NSInteger code,
     if (error && !*error) *error = RCError(code, message);
 }
 
+static BOOL RCDuoPetSendSelector(RCDuoPetSetup *setup, uint64_t receiver,
+                                 uint64_t selector, NSUInteger argc,
+                                 uint64_t a1, uint64_t a2, uint64_t a3,
+                                 uint64_t a4, uint64_t *result,
+                                 NSString *label) {
+    uint64_t arguments[6] = {receiver, selector, a1, a2, a3, a4};
+    return RCDuoRemoteDispatch(setup->signer, setup->targetThread,
+        setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
+        setup->pendingActive, setup->objcMsgSend, arguments, 2 + argc,
+        NULL, 0, result, setup->logger, RCDuoPetError(setup), label);
+}
+
+static BOOL RCDuoPetTargetClass(RCDuoPetSetup *setup, const char *name,
+                                uint64_t *classOut) {
+    size_t length = strlen(name) + 1;
+    if (length == 0 || length > 0x80) return NO;
+    if (!RCDuoRemoteWriteBytes(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
+            setup->pendingActive, setup->setjmpFn, setup->buffer + 0x1000,
+            name, length, setup->logger, RCDuoPetError(setup),
+            @"pet-class-name")) return NO;
+    uint64_t arguments[2] = {setup->buffer + 0x1000, 0};
+    uint64_t value = 0;
+    if (!RCDuoRemoteDispatch(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
+            setup->pendingActive, setup->objcGetClassFn, arguments, 1,
+            NULL, 0, &value, setup->logger, RCDuoPetError(setup),
+            @"pet-objc_getClass") || !value) {
+        RCDuoPetSetError(setup, 190,
+            [NSString stringWithFormat:@"pet class %s unavailable", name]);
+        return NO;
+    }
+    *classOut = value;
+    return YES;
+}
+
+static BOOL RCDuoPetSelector(RCDuoPetSetup *setup, const char *name,
+                             uint64_t *selectorOut) {
+    static NSMutableDictionary *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ cache = [NSMutableDictionary new]; });
+    NSString *key = [NSString stringWithUTF8String:name];
+    if (!key) return NO;
+    NSNumber *cached = cache[key];
+    if (cached) {
+        *selectorOut = cached.unsignedLongLongValue;
+        return YES;
+    }
+    size_t length = strlen(name) + 1;
+    if (length == 0 || length > 0x80) return NO;
+    if (!RCDuoRemoteWriteBytes(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
+            setup->pendingActive, setup->setjmpFn, setup->buffer + 0x1100,
+            name, length, setup->logger, RCDuoPetError(setup),
+            @"pet-selector-name")) return NO;
+    uint64_t arguments[2] = {setup->buffer + 0x1100, 0};
+    uint64_t value = 0;
+    if (!RCDuoRemoteDispatch(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
+            setup->pendingActive, setup->selRegisterNameFn, arguments, 1,
+            NULL, 0, &value, setup->logger, RCDuoPetError(setup),
+            @"pet-sel_registerName") || !value) {
+        RCDuoPetSetError(setup, 191,
+            [NSString stringWithFormat:@"pet selector %s unavailable", name]);
+        return NO;
+    }
+    cache[key] = @(value);
+    *selectorOut = value;
+    return YES;
+}
+
 static BOOL RCDuoPetMsg(RCDuoPetSetup *setup, uint64_t receiver,
                         const char *selector, NSUInteger argc,
                         uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4,
                         uint64_t *result) {
-    return RCDuoRemoteMessage(setup->signer, setup->targetThread,
-        setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
-        setup->pendingActive, setup->objcMsgSend, receiver, selector, argc,
-        a1, a2, a3, a4, result, setup->logger, RCDuoPetError(setup));
+    uint64_t selectorValue = 0;
+    if (!RCDuoPetSelector(setup, selector, &selectorValue)) return NO;
+    return RCDuoPetSendSelector(setup, receiver, selectorValue, argc,
+        a1, a2, a3, a4, result,
+        [NSString stringWithFormat:@"objc:%s", selector]);
 }
 
 static BOOL RCDuoPetSeedAtOf(RCDuoPetSetup *setup, size_t offset) {
@@ -9340,10 +9414,12 @@ static BOOL RCDuoPetString(RCDuoPetSetup *setup, size_t offset,
 
 static BOOL RCDuoPetNumber(RCDuoPetSetup *setup, size_t offset,
                            uint64_t *numberOut) {
+    uint64_t selector = 0;
+    if (!RCDuoPetSelector(setup, "numberWithDouble:", &selector)) return NO;
     if (!RCDuoPetSeedAtOf(setup, offset)) return NO;
     uint64_t value = 0;
-    if (!RCDuoPetMsg(setup, setup->numberClass, "numberWithDouble:", 0,
-            0, 0, 0, 0, &value) || !value) {
+    if (!RCDuoPetSendSelector(setup, setup->numberClass, selector, 0,
+            0, 0, 0, 0, &value, @"objc:numberWithDouble:") || !value) {
         RCDuoPetSetError(setup, 182, @"pet number creation failed");
         return NO;
     }
@@ -9365,10 +9441,13 @@ static BOOL RCDuoPetNamedColor(RCDuoPetSetup *setup, const char *selector,
 
 static BOOL RCDuoPetColorAlpha(RCDuoPetSetup *setup, uint64_t baseColor,
                                size_t offsetAlpha, uint64_t *colorOut) {
+    uint64_t selector = 0;
+    if (!RCDuoPetSelector(setup, "colorWithAlphaComponent:", &selector))
+        return NO;
     if (!RCDuoPetSeedAtOf(setup, offsetAlpha)) return NO;
     uint64_t color = 0;
-    if (!RCDuoPetMsg(setup, baseColor, "colorWithAlphaComponent:", 0,
-            0, 0, 0, 0, &color) || !color) {
+    if (!RCDuoPetSendSelector(setup, baseColor, selector, 0, 0, 0, 0, 0,
+            &color, @"objc:colorWithAlphaComponent:") || !color) {
         RCDuoPetSetError(setup, 183, @"pet alpha color creation failed");
         return NO;
     }
@@ -9378,8 +9457,12 @@ static BOOL RCDuoPetColorAlpha(RCDuoPetSetup *setup, uint64_t baseColor,
 
 static BOOL RCDuoPetSetDouble(RCDuoPetSetup *setup, uint64_t object,
                               const char *selector, size_t offset) {
+    uint64_t selectorValue = 0;
+    if (!RCDuoPetSelector(setup, selector, &selectorValue)) return NO;
     if (!RCDuoPetSeedAtOf(setup, offset)) return NO;
-    return RCDuoPetMsg(setup, object, selector, 0, 0, 0, 0, 0, NULL);
+    return RCDuoPetSendSelector(setup, object, selectorValue, 0,
+        0, 0, 0, 0, NULL,
+        [NSString stringWithFormat:@"objc:%s", selector]);
 }
 
 static BOOL RCDuoPetNewArray(RCDuoPetSetup *setup, uint64_t *arrayOut) {
@@ -9674,36 +9757,19 @@ static BOOL RCDuoRunOverlay(
                                                         "objc_setAssociatedObject");
     uint64_t objcGetAssocFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
                                                         "objc_getAssociatedObject");
-    if (!objcMsgSend || !mallocFn || !memsetFn || !setjmpFn || !atofFn ||
-        !runLoopFn || !runLoopMode || !objcSetAssocFn || !objcGetAssocFn) {
+    uint64_t objcGetClassFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
+                                                       "objc_getClass");
+    uint64_t selRegisterNameFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
+                                                      "sel_registerName");
+    if (!objcMsgSend || !objcGetClassFn || !selRegisterNameFn ||
+        !mallocFn || !memsetFn || !setjmpFn || !atofFn || !runLoopFn ||
+        !runLoopMode || !objcSetAssocFn || !objcGetAssocFn) {
         if (error) *error = RCError(164,
             @"shared-cache call targets were unavailable");
         return NO;
     }
     if (!RCDuoTranslateSharedCacheAddress(signer, runLoopMode, NO,
             &runLoopMode, error, @"kCFRunLoopDefaultMode")) return NO;
-
-    uint64_t appClass = RCDuoClass(signer, "UIApplication");
-    uint64_t windowClass = RCDuoClass(signer, "UIWindow");
-    uint64_t viewClass = RCDuoClass(signer, "UIView");
-    uint64_t colorClass = RCDuoClass(signer, "UIColor");
-    uint64_t imageClass = RCDuoClass(signer, "UIImage");
-    uint64_t imageViewClass = RCDuoClass(signer, "UIImageView");
-    uint64_t stringClass = RCDuoClass(signer, "NSString");
-    uint64_t numberClass = RCDuoClass(signer, "NSNumber");
-    uint64_t mutableArrayClass = RCDuoClass(signer, "NSMutableArray");
-    uint64_t valueClass = RCDuoClass(signer, "NSValue");
-    uint64_t basicClass = RCDuoClass(signer, "CABasicAnimation");
-    uint64_t keyframeClass = RCDuoClass(signer, "CAKeyframeAnimation");
-    uint64_t tapClass = RCDuoClass(signer, "UITapGestureRecognizer");
-    if (!appClass || !windowClass || !viewClass || !colorClass || !imageClass ||
-        !imageViewClass || !stringClass || !numberClass ||
-        !mutableArrayClass || !valueClass || !basicClass || !keyframeClass ||
-        !tapClass) {
-        if (error) *error = RCError(165,
-            @"code-pet UIKit class resolution failed");
-        return NO;
-    }
 
     size_t offsetFrame, offsetPosition, offsetRotation, offsetScaleY;
     size_t offsetTranslationY, offsetCGRect, offsetCGPoint;
@@ -9818,25 +9884,14 @@ static BOOL RCDuoRunOverlay(
     setup.pending = pending;
     setup.pendingActive = pendingActive;
     setup.objcMsgSend = objcMsgSend;
+    setup.objcGetClassFn = objcGetClassFn;
+    setup.selRegisterNameFn = selRegisterNameFn;
     setup.mallocFn = mallocFn;
     setup.memsetFn = memsetFn;
     setup.setjmpFn = setjmpFn;
     setup.atofFn = atofFn;
     setup.runLoopFn = runLoopFn;
     setup.runLoopMode = runLoopMode;
-    setup.appClass = appClass;
-    setup.windowClass = windowClass;
-    setup.viewClass = viewClass;
-    setup.colorClass = colorClass;
-    setup.imageClass = imageClass;
-    setup.imageViewClass = imageViewClass;
-    setup.stringClass = stringClass;
-    setup.numberClass = numberClass;
-    setup.mutableArrayClass = mutableArrayClass;
-    setup.valueClass = valueClass;
-    setup.basicAnimationClass = basicClass;
-    setup.keyframeAnimationClass = keyframeClass;
-    setup.tapClass = tapClass;
     setup.offsetCGRect = offsetCGRect;
     setup.offsetCGPoint = offsetCGPoint;
     setup.offsetHuge = offsetHuge;
@@ -9880,6 +9935,31 @@ static BOOL RCDuoRunOverlay(
             exceptionPort, pending, pendingActive, memsetFn, arguments, 3,
             NULL, 0, NULL, logger, error, @"pet-scratch-memset")) return NO;
 
+    if (!RCDuoPetTargetClass(&setup, "UIApplication", &setup.appClass) ||
+        !RCDuoPetTargetClass(&setup, "UIWindow", &setup.windowClass) ||
+        !RCDuoPetTargetClass(&setup, "UIView", &setup.viewClass) ||
+        !RCDuoPetTargetClass(&setup, "UIColor", &setup.colorClass) ||
+        !RCDuoPetTargetClass(&setup, "UIImage", &setup.imageClass) ||
+        !RCDuoPetTargetClass(&setup, "UIImageView", &setup.imageViewClass) ||
+        !RCDuoPetTargetClass(&setup, "NSString", &setup.stringClass) ||
+        !RCDuoPetTargetClass(&setup, "NSNumber", &setup.numberClass) ||
+        !RCDuoPetTargetClass(&setup, "NSMutableArray",
+            &setup.mutableArrayClass) ||
+        !RCDuoPetTargetClass(&setup, "NSValue", &setup.valueClass) ||
+        !RCDuoPetTargetClass(&setup, "CABasicAnimation",
+            &setup.basicAnimationClass) ||
+        !RCDuoPetTargetClass(&setup, "CAKeyframeAnimation",
+            &setup.keyframeAnimationClass) ||
+        !RCDuoPetTargetClass(&setup, "UITapGestureRecognizer",
+            &setup.tapClass)) {
+        RCDuoPetSetError(&setup, 165,
+            @"code-pet UIKit class resolution failed");
+        return NO;
+    }
+    RCLog(logger,
+        @"RC DUO PET classes color=0x%016llx view=0x%016llx image=0x%016llx tap=0x%016llx",
+        setup.colorClass, setup.viewClass, setup.imageClass, setup.tapClass);
+
     uint64_t orange = 0, white = 0, black = 0, red = 0, yellow = 0;
     uint64_t purple = 0, clear = 0, cream = 0, softWhite = 0, blush = 0;
     if (!RCDuoPetNamedColor(&setup, "orangeColor", &orange) ||
@@ -9905,7 +9985,7 @@ static BOOL RCDuoRunOverlay(
 
     uint64_t app = 0, windows = 0, firstWindow = 0, keyWindow = 0;
     uint64_t sceneHost = 0, scene = 0;
-    if (!RCDuoPetMsg(&setup, appClass, "sharedApplication", 0, 0, 0, 0, 0,
+    if (!RCDuoPetMsg(&setup, setup.appClass, "sharedApplication", 0, 0, 0, 0, 0,
             &app) || !app ||
         !RCDuoPetMsg(&setup, app, "windows", 0, 0, 0, 0, 0, &windows) ||
         !windows) return NO;
@@ -9950,7 +10030,7 @@ static BOOL RCDuoRunOverlay(
     double screenWidth = gRCDuoOverlayScreenWidth;
     double screenHeight = gRCDuoOverlayScreenHeight;
     uint64_t window = 0;
-    if (!RCDuoPetMsg(&setup, windowClass, "alloc", 0, 0, 0, 0, 0,
+    if (!RCDuoPetMsg(&setup, setup.windowClass, "alloc", 0, 0, 0, 0, 0,
             &window) ||
         !RCDuoPetMsg(&setup, window, "initWithWindowScene:", 1, scene,
             0, 0, 0, &window) || !window ||
@@ -10115,7 +10195,7 @@ static BOOL RCDuoRunOverlay(
     unsigned fxFramesCount[3] = {5, 5, 5};
     for (unsigned r = 0; r < 3; ++r) {
         uint64_t view = 0, imageArray = 0;
-        if (!RCDuoPetMsg(&setup, imageViewClass, "alloc", 0, 0, 0, 0, 0,
+        if (!RCDuoPetMsg(&setup, setup.imageViewClass, "alloc", 0, 0, 0, 0, 0,
                 &view) ||
             !RCDuoPetMsg(&setup, view, "init", 0, 0, 0, 0, 0, &view) ||
             !view ||
@@ -10319,9 +10399,10 @@ static BOOL RCDuoRunOverlay(
         }
     }
 #undef RC_PET_ADD_HOST
-    uint64_t startAnimatingSelector = RCDuoSelector(signer, "startAnimating");
+    uint64_t startAnimatingSelector = 0;
     uint64_t recognizersArray = 0;
-    if (!startAnimatingSelector ||
+    if (!RCDuoPetSelector(&setup, "startAnimating",
+            &startAnimatingSelector) ||
         !RCDuoPetNewArray(&setup, &recognizersArray)) {
         if (error && !*error) *error = RCError(189,
             @"pet gesture setup was unavailable");
@@ -10330,7 +10411,7 @@ static BOOL RCDuoRunOverlay(
     for (unsigned h = 0; h < hostCount; ++h) {
         for (unsigned r = 0; r < 3; ++r) {
             uint64_t recognizer = 0;
-            if (!RCDuoPetMsg(&setup, tapClass, "alloc", 0, 0, 0, 0, 0,
+            if (!RCDuoPetMsg(&setup, setup.tapClass, "alloc", 0, 0, 0, 0, 0,
                     &recognizer) ||
                 !RCDuoPetMsg(&setup, recognizer,
                     "initWithTarget:action:", 2, fxViews[r],
