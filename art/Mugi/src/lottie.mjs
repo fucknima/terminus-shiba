@@ -18,7 +18,12 @@ function timeline(clips,id,components,scale=1){
       const prev=keys.at(-1);
       if(prev.t===start){
         if(equal(prev.s,values[0]))keys.pop();
-        else {prev.t-=.001;prev.h=1;}
+        else {
+          // A one-ULP hold keeps the boundary distinct on float32 players
+          // without changing the preceding pose at integer frame times.
+          prev.t-=2**(Math.floor(Math.log2(start))-23);
+          prev.h=1;
+        }
       }else prev.h=1;
     }
     if(!changes)keys.push({t:start,s:values[0],h:1});
@@ -44,8 +49,10 @@ function form(n,index){
   it.push({ty:'tr',p:prop([0,0]),a:prop([0,0]),s:prop([100,100]),r:prop(0),o:prop(100),sk:prop(0),sa:prop(0)});
   return {ty:'gr',nm:'Ink '+index,it};
 }
-export function lottie(model,sections){
-  let duration=0;
+export function lottie(model,sections,offset=0){
+  // Shape keys and cut points share the composition clock. A layer's st
+  // cannot be used as a substitute for shifting its animated shape keys.
+  let duration=offset;
   const timelineClips=sections.map(clip=>{const start=duration;duration+=clip.frames;return {clip,start};});
   const markers=timelineClips.map(({clip,start})=>({tm:start,cm:clip.name,dr:clip.frames}));
   const layers=[];
@@ -59,8 +66,37 @@ export function lottie(model,sections){
       r:key([3]),o:key([6],100),sk:prop(0),sa:prop(0)});
     return {ty:'gr',nm:n.id,it};
   }
-  layers.push({ddd:0,ind:1,ty:4,nm:'Akamugi · '+model.kind,sr:1,ip:0,op:duration,st:0,ao:0,bm:0,
+  layers.push({ddd:0,ind:1,ty:4,nm:'Akamugi · '+model.kind,sr:1,ip:offset,op:duration,st:0,ao:0,bm:0,
     ks:{o:prop(100),a:prop([0,0,0]),p:prop([0,0,0]),s:prop([100,100,100]),r:prop(0)},
     shapes:[sub(0)]});
   return {v:'5.12.2',fr:30,ip:0,op:duration,w:64,h:64,nm:'Akamugi',ddd:0,assets:[],layers,markers};
+}
+
+// Keep every public marker in its original file even when that pose now has
+// its own drawing. A cut changes the active vector layer, never the host URL.
+export const playlists={
+  lounge:'lounge listen relax drowsy sleep yawn butterfly cuddle',
+  sit:'sit tilt wave beg smile pet scratch snack lick',
+  stand:'stand walk trot bow sniff jump fetch run',
+  belly:'belly',
+  portrait:'portrait',
+  effects:'hearts stars notes',
+  comic:'lounge run sit snack drowsy sleep'
+};
+export const repetitions=(pack,name)=>pack==='comic'&&name==='run'?4:1;
+export function sequence({rigs,clips},pack){
+  const sections=[],markers=[];
+  let frames=0;
+  for(const name of playlists[pack].split(' ')){
+    const clip=clips[name],count=repetitions(pack,name);
+    markers.push({cm:name,tm:frames,dr:clip.frames*count});
+    if(sections.at(-1)?.kind!==clip.kind)sections.push({kind:clip.kind,start:frames,list:[]});
+    for(let i=0;i<count;i++)sections.at(-1).list.push(clip);
+    frames+=clip.frames*count;
+  }
+  const layers=sections.map(({kind,start,list},i)=>{
+    const [layer]=lottie(rigs[kind],list,start).layers;
+    return {...layer,ind:i+1};
+  });
+  return {v:'5.12.2',fr:30,ip:0,op:frames,w:64,h:64,nm:'Akamugi · '+pack,ddd:0,assets:[],layers,markers};
 }

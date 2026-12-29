@@ -233,7 +233,8 @@ static inline BOOL MGVShowSlot(CALayer *host, int slot) {
 // Optional action picker. The caller owns the previous choice and any touch logic.
 static inline MGVClip MGVNextReaction(MGVClip previous) {
     static const MGVClip list[] = { MGVListen, MGVTilt, MGVLick, MGVWave, MGVSmile,
-        MGVJump, MGVPet, MGVBow, MGVBeg, MGVCuddle, MGVButterfly, MGVBelly };
+        MGVJump, MGVPet, MGVBow, MGVBeg, MGVCuddle, MGVButterfly, MGVBelly,
+        MGVRun, MGVSnack };
     const uint32_t count = (uint32_t)(sizeof(list)/sizeof(list[0]));
     uint32_t skip = count;
     for (uint32_t i=0;i<count;i++) if (list[i]==previous) {skip=i;break;}

@@ -1,34 +1,47 @@
 // No display server required. Project every visible outline through the same joint hierarchy.
 import {library,sample} from '../src/model.mjs';
+import {playlists,repetitions} from '../src/lottie.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const {rigs,clips}=library();
-for(const kind of Object.keys(rigs)){
+const published=Object.keys(playlists).filter(k=>k!=='comic').flatMap(k=>playlists[k].split(' '));
+assert.deepEqual(published.sort(),Object.keys(clips).sort());
+assert.equal(playlists.comic,'lounge run sit snack drowsy sleep');
+for(const [kind,list] of Object.entries(playlists)){
  const json=JSON.parse(readFileSync(new URL('../Lottie/'+kind+'.json',import.meta.url),'utf8'));
  assert.deepEqual(json.assets,[]);
  assert.deepEqual([json.fr,json.ip,json.w,json.h],[30,0,64,64]);
- assert.equal(json.layers.length,1);
- assert.equal(json.layers[0].ty,4);
  let start=0;
- const markers=Object.values(clips).filter(c=>c.kind===kind).map(c=>{
-   const tm=start; start+=c.frames;
-   return {cm:c.name,tm,dr:c.frames};
+ const markers=list.split(' ').map(name=>{
+   const tm=start,dr=clips[name].frames*repetitions(kind,name);
+   start+=dr;
+   return {cm:name,tm,dr};
  });
  assert.deepEqual(json.markers,markers);
  assert.equal(json.op,start);
- const visit=parts=>parts.forEach(part=>{
+ const visit=(parts,layer)=>parts.forEach(part=>{
    assert(['gr','sh','fl','st','tr'].includes(part.ty));
-   if(part.ty==='gr')visit(part.it);
+   if(part.ty==='gr')visit(part.it,layer);
    if(part.ty==='tr')for(const k of ['a','p','r','s','o']){
      if(!part[k].a)continue;
      let previous=-1;
+     assert.equal(part[k].k[0].t,layer.ip);
      for(const key of part[k].k){
-       assert(key.t>previous && key.t<=json.op && key.s.every(Number.isFinite));
+       assert(key.t>previous && key.t<=layer.op && key.s.every(Number.isFinite));
        previous=key.t;
      }
    }
  });
- visit(json.layers[0].shapes);
+ let cursor=0;
+ for(const layer of json.layers){
+   assert.equal(layer.ty,4);
+   assert.equal(layer.st,0);
+   assert.equal(layer.ip,cursor);
+   assert(layer.op>layer.ip);
+   cursor=layer.op;
+   visit(layer.shapes,layer);
+ }
+ assert.equal(cursor,start);
 }
 function mat([x,y,d,sx,sy],[u,v]){
   const c=Math.cos(d*Math.PI/180),s=Math.sin(d*Math.PI/180);

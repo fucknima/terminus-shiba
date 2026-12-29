@@ -1,7 +1,7 @@
 // Compile the authoring curves once. No SVG parser or evaluation in the iOS host.
 import assert from 'node:assert/strict';
 import {rig} from './character.mjs';
-import {films,pose} from './motion.mjs';
+import {films,pose,nativeOrder} from './motion.mjs';
 export const round=(x,d=3)=>Object.is(+x.toFixed(d),-0)?0:+x.toFixed(d);
 export const xy=([x,y])=>[round(x/4,4),round(y/4,4)];
 const diff=(a,b)=>a.map((x,i)=>round(x-b[i],4));
@@ -115,5 +115,6 @@ export function library(){
       clips[name]=compile(kind,name,frames,still,model);
     }
   }
-  return {rigs,clips};
+  assert.deepEqual(Object.keys(clips).sort(),[...nativeOrder].sort());
+  return {rigs,clips:Object.fromEntries(nativeOrder.map(name=>[name,clips[name]]))};
 }

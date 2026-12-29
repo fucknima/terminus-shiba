@@ -7,6 +7,17 @@
 
 #define COUNT(a) (sizeof(a)/sizeof((a)[0]))
 int main(void) {
+    const MGVClip order[]={MGVLounge,MGVRun,MGVSit,MGVSnack,MGVDrowsy,MGVSleep};
+    assert(COUNT(order)==MGVComicPanelCount);
+    unsigned cursor=0;
+    for (size_t i=0;i<COUNT(order);i++){
+        const MGVComicPanel p=MGVComicPanels[i];
+        assert(p.clip==order[i] && p.firstFrame==cursor);
+        assert(p.frameCount==MGVClips[p.clip].frames*(p.clip==MGVRun?4:1));
+        cursor+=p.frameCount;
+    }
+    assert(cursor==MGVComicFrames);
+    assert(MGVLounge==0 && MGVSit==8 && MGVStand==17 && MGVNotes==28 && MGVRun==29);
     for (size_t i=0;i<COUNT(MGVBrushes);i++){
         MGVBrush b=MGVBrushes[i];
         size_t j=b.first,end=j+b.count;

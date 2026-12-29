@@ -1,21 +1,36 @@
-# 赤麦 · Akamugi
+# 赤麦 · 六格日常
 
-![赤麦正面坐姿、招手、散步、侧卧和邀玩](Preview.svg)
+![趴着侧耳听、跑来、仰头等饭、吃饭、摊开打盹和蜷尾熟睡](Preview.svg)
 
-赤麦正对着你坐下，前爪平平落地，尾巴搭在左后腿旁边。耳尖圆钝，眼睛眯成两道细细的杏仁，嘴角向上弯。脸颊下方的奶油色毛领一直延伸到胸口，身上没有配饰。
+[打开无字六格预览](Preview.svg) · [连续播放用的 comic.json](Lottie/comic.json) · [原生播放器](../../demo/app/MugiVector/MugiVector.h) · [矢量数据](../../demo/app/MugiVector/MugiVectorData.h)
 
-主图是 8 秒的 `sit` 循环。它先转耳朵，再移开视线、轻轻歪头，回过头时眼睛眯得更细，鼻尖跟着动两下。右侧依次是招手、散步、侧卧和邀玩。预览里的背景仅用于展示，素材自带透明底。
+赤麦趴着听到动静，竖起耳朵跑过来，坐好后仰着头等饭。吃两口，抬头停一下，又把鼻尖埋回碗里。吃饱后它先伸开四肢打盹，再把尾巴卷到鼻尖旁睡着。
 
-## 直接接入 Core Animation
+预览里的六格并排播放。房间、床垫和边框只在预览里出现。原生图层和 Lottie 保留透明背景、脚下的影子和各动作需要的道具。角色没有背带，也没有文字、对话框或水印。
 
-[原生头文件](../../demo/app/MugiVector/MugiVector.h) 与 [矢量数据](../../demo/app/MugiVector/MugiVectorData.h) 放在同一个目录。下面示例从 `demo/app` 的一个 Objective-C 或 Objective-C++ 文件调用。链接 Foundation、CoreGraphics 和 QuartzCore 即可，无需解析 JSON 或加载图片。建议只在一个实现文件中引入头文件，避免重复编译静态表。
+## 六格顺序
+
+直接加载 [comic.json](Lottie/comic.json) 即可按顺序播放六个片段。合计 1,183 帧，约 39.43 秒。奔跑连续迈步四轮。需要单独选动作时，可以用下面的枚举或 marker。
+
+| 画面 | 原生枚举 | Lottie marker | 起始帧 | 持续帧数 |
+| --- | --- | --- | ---: | ---: |
+| 趴卧侧耳 | `MGVLounge` | `lounge` | 0 | 300 |
+| 腾空跑来 | `MGVRun` | `run` | 300 | 88 |
+| 仰头等饭 | `MGVSit` | `sit` | 388 | 210 |
+| 低头吃饭 | `MGVSnack` | `snack` | 598 | 150 |
+| 侧躺打盹 | `MGVDrowsy` | `drowsy` | 748 | 195 |
+| 蜷尾熟睡 | `MGVSleep` | `sleep` | 943 | 240 |
+
+## 在本地视图上播放
+
+将 `MugiVector.h` 和 `MugiVectorData.h` 放在同一目录。以下示例从 `demo/app` 的一个 Objective-C 或 Objective-C++ 实现文件调用。链接 Foundation、CoreGraphics 和 QuartzCore。原生播放不需要装入 JSON 或第三方库。
 
 ```objc
 #import "MugiVector/MugiVector.h"
 
 // 在主线程创建一次，保留 pet 供后续切换动作。
 CALayer *pet = MGVMakeLayer(64, self.view.traitCollection.displayScale,
-                            MGVSit, NO, MGVLoop);
+                            MGVLounge, NO, MGVLoop);
 if (pet) {
     pet.position = CGPointMake(CGRectGetMidX(self.view.bounds),
                                CGRectGetMidY(self.view.bounds));
@@ -23,19 +38,29 @@ if (pet) {
 }
 ```
 
-只在状态变化时切换。下面每行都是独立的调用示例。
+只在切换动作时调用。下面每行都是独立示例。
 
 ```objc
-MGVPlay(pet, MGVPortrait, NO, MGVLoop);        // 轻量正面坐姿，13 个形状层
-MGVPlay(pet, MGVWalk, YES, MGVLoop);           // 向左走，NO 表示向右
+MGVPlay(pet, MGVPortrait, NO, MGVLoop);        // 第一格的 13 个形状层轻量版
+MGVPlay(pet, MGVRun, NO, MGVLoop);             // 奔跑
+MGVPlay(pet, MGVWalk, YES, MGVLoop);           // 镜像散步
 MGVPlay(pet, MGVWave, NO, MGVOnce);            // 招手一次
-MGVPlay(pet, MGVSleep, NO, MGVStill);          // 熟睡代表帧，适合减少动态效果
-MGVPresent(pet, MGVTrot, NO, MGVStill, 0.25);  // 取小跑周期的 1/4 处
+MGVPlay(pet, MGVSleep, NO, MGVStill);          // 蜷睡静帧
+MGVPresent(pet, MGVTrot, NO, MGVStill, 0.25);  // 小跑周期的 1/4 处
 ```
 
-轻量版 `MGVPortrait` 的 13 个具名形状层共同表现呼吸、耳朵转动、眨眼、鼻尖微动、歪头和扫尾。完整版 `MGVSit` 把眼神、眼睑、口鼻、下颌、舌头和毛色分区单独处理。原来的侧卧动作仍然可用 `MGVLounge` 播放。走路和小跑用不同的着地时序，前后腿各有两段关节，脚掌在摆动时单独翻转。
+原生代码按六格顺序播放时，`MGVComicPanels` 数组和 `comic.json` 时间一致。由宿主在每格开始时选一次动作，下一格到来时替换即可。单独播放 `MGVRun` 的一轮是 22 帧。
 
-在已有的点击回调里可以用以下三行。每只宠物自己保存一个 `MGVClip previous`，初值为 `MGVClipCount`。内置 12 种反应，相邻两次不会相同。
+```objc
+if ((unsigned)index < MGVComicPanelCount) {
+    MGVComicPanel panel = MGVComicPanels[index];
+    MGVPlay(pet, panel.clip, NO, MGVLoop);
+    CFTimeInterval seconds = (double)panel.frameCount / MGVFPS;
+    // 用 seconds 安排下一次切换。
+}
+```
+
+在已有的点击回调中可以从 14 种反应里随机挑选，相邻两次不会相同。每只宠物保存一个 `MGVClip previous`，初值为 `MGVClipCount`。
 
 ```objc
 MGVClip next = MGVNextReaction(previous);
@@ -43,35 +68,35 @@ if (MGVPlay(pet, next, NO, MGVOnce)) previous = next;
 CFTimeInterval seconds = MGVDuration(next);
 ```
 
-单次播放结束时留在该片段的首尾姿势。需要回到待机时，可用宿主已有的动作调度，在 `seconds` 后切回 `MGVSit`。如期间收到新动作，应忽略上一次的结束事件。特效可以放到另一个同尺寸的层上独立播放。
+单次播放结束时停在该片段的首尾姿势。需要回到待机时，用宿主已有的调度在 `seconds` 后切回 `MGVLounge`。期间收到新动作时，忽略上一个结束事件。特效可单独在另一个同尺寸图层上播放。
 
-- 画布为 64 × 64 点，路径、描边和关节随尺寸一起缩放。修改宿主尺寸后重选一次动作即可。
-- 动作切换只替换本库自己的子层。宿主的位置、变换、其他子层和动画均保留。移动由宿主控制。动画交给 `CAKeyframeAnimation`，无需逐帧调用，也不启动定时器。
-- `MGVClipNamed("mugi_walk")` 和 `MGVClipNamed("walk")` 返回同一枚举。未知名称返回 `MGVClipCount`。
-- `MGVShowSlot(pet, n)` 按仓库原有 48 个槽位取矢量静帧。0–17 为姿势，18–23 左行，24–29 右行，30–47 依次为爱心、星星和音符。连续走路推荐直接播放 `MGVWalk`。
-- 纯 C 可以只引入 `MugiVectorData.h`。从 `MGVClips` 取得节点和轨道起点，`MGVNodes` 按父节点优先排列。`content >= 0` 指向画笔，负值对应 `firstTrack - 1 - content`。绘制命令为移动、直线、三次贝塞尔和闭合。空轨道表示该片段不使用这个分组。
+- 画布为 64 × 64 点。路径、描边和关节随尺寸一起缩放。修改宿主尺寸后重选一次动作即可。
+- 替换动作只更新本库自己的子层。宿主的位置、变换、其他子层和动画均保留。动画交给 `CAKeyframeAnimation`，无需逐帧调用或定时器。移动、手势和生命周期由宿主控制。
+- 原有 29 个动作编号不变，追加 `MGVRun`。`MGVClipNamed("mugi_walk")` 与 `MGVClipNamed("walk")` 等价。未知名称返回 `MGVClipCount`。
+- `MGVShowSlot(pet, n)` 兼容原有 48 个槽位。0–17 为姿势，18–23 左行，24–29 右行，30–47 依次为爱心、星星和音符。
+- 纯 C 可以只引入 `MugiVectorData.h`。从 `MGVClips` 取得节点和轨道起点，`MGVNodes` 按父节点优先排列。`content >= 0` 指向画笔，负值对应 `firstTrack - 1 - content`。空轨道表示该片段不使用这个分组。
 
-## Lottie 片段
+## 选用 Lottie 文件
 
-六个文件使用同一套路径和关键帧，均为 30 fps。每个片段带同名 marker，`tm` 为起始帧，`dr` 为持续帧数。只循环所选区间即可。不同动作之间的切换由宿主决定。
+六个原有文件的 marker 名称与顺序保留。动作时长有调整，按 `tm` 和 `dr` 读取帧区间。所有动画均为 30 fps，只有矢量形状、描边、填色与关键帧。
 
 | 文件 | 可选片段 |
 | --- | --- |
-| [portrait.json](Lottie/portrait.json) | `portrait` 轻量正面坐姿 |
-| [lounge.json](Lottie/lounge.json) | `lounge` 侧卧待机 · `listen` 侧耳听 · `relax` 放松 · `drowsy` 打盹 · `sleep` 熟睡 · `yawn` 哈欠 · `butterfly` 蝴蝶落鼻 · `cuddle` 抱玩具 |
-| [sit.json](Lottie/sit.json) | `sit` 正面坐姿 · `tilt` 歪头 · `wave` 招手 · `beg` 拜拜 · `smile` 笑 · `pet` 摸头 · `scratch` 挠脸 · `snack` 啃零食 · `lick` 舔鼻 |
-| [stand.json](Lottie/stand.json) | `stand` 站立 · `walk` 散步 · `trot` 小跑 · `bow` 邀玩 · `sniff` 嗅闻 · `jump` 跃起 · `fetch` 叼球 |
+| [lounge.json](Lottie/lounge.json) | `lounge` 趴卧 · `listen` 侧耳 · `relax` 放松 · `drowsy` 侧躺打盹 · `sleep` 蜷睡 · `yawn` 哈欠 · `butterfly` 蝴蝶落鼻 · `cuddle` 抱球 |
+| [sit.json](Lottie/sit.json) | `sit` 仰头坐 · `tilt` 歪头 · `wave` 招手 · `beg` 拜拜 · `smile` 笑 · `pet` 摸头 · `scratch` 挠脸 · `snack` 吃饭 · `lick` 舔鼻 |
+| [stand.json](Lottie/stand.json) | `stand` 站立 · `walk` 散步 · `trot` 小跑 · `bow` 邀玩 · `sniff` 嗅闻 · `jump` 起跳 · `fetch` 叼球 · `run` 奔跑 |
+| [portrait.json](Lottie/portrait.json) | `portrait` 轻量趴姿 |
 | [belly.json](Lottie/belly.json) | `belly` 翻肚踢腿 |
 | [effects.json](Lottie/effects.json) | `hearts` 爱心 · `stars` 星星 · `notes` 音符 |
 
 ## 修改与验证
 
-在 [front.mjs](src/front.mjs) 调整正面坐姿和轻量版，两者共用脸部轮廓、前腿和胸毛路径。其他姿态见 [character.mjs](src/character.mjs)，共用部件见 [shapes.mjs](src/shapes.mjs)，关节和动作节奏见 [motion.mjs](src/motion.mjs)。仓库已包含生成结果。只有修改或拆分素材时才需要 Node.js，生成脚本只用内置模块。在仓库根目录运行以下命令。
+[角色索引](src/character.mjs) 按姿态引用各自的路径。绘制工具在 [shapes.mjs](src/shapes.mjs)，节奏和关节在 [motion.mjs](src/motion.mjs)，连续播放顺序在 [lottie.mjs](src/lottie.mjs)。修改时在仓库根目录运行以下命令，生成脚本只用 Node.js 内置模块。
 
 ```sh
-node art/Mugi/export.mjs                         # 同步原生数据、Lottie 和预览
-node art/Mugi/export.mjs --split /tmp/akamugi   # 可选，每个动作单独一个 JSON
-bash art/Mugi/Tests/verify.sh                    # 校验生成结果、轮廓、循环和索引
+node art/Mugi/export.mjs                         # 同步原生数据、Lottie 和六格预览
+node art/Mugi/export.mjs --split /tmp/akamugi   # 可选，拆成 30 个独立 JSON
+bash art/Mugi/Tests/verify.sh                    # 验证时间轴、轮廓、首尾和数据索引
 ```
 
-在装有 Xcode 的 macOS 上，校验脚本还会用 iOS SDK 检查 Objective-C 和 Objective-C++ 语法，在 macOS 本地绘制正反两个朝向，并检查图层数量、静帧切换和随机反应。测试不构建 App。素材不接管宿主的手势、移动或生命周期。
+在装有 Xcode 的 macOS 上，脚本还会用 iOS SDK 检查 Objective-C 和 Objective-C++ 语法，在 macOS 本地绘制左右两个朝向并核对轻量版图层数量。测试不构建 App。

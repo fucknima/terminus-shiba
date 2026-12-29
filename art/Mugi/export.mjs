@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {library} from './src/model.mjs';
 import {native} from './src/native.mjs';
-import {lottie} from './src/lottie.mjs';
+import {lottie,playlists,sequence} from './src/lottie.mjs';
 import {preview} from './src/preview.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
@@ -27,8 +27,7 @@ if(split>=0){
 }else{
   write('../../demo/app/MugiVector/MugiVectorData.h',native(data));
   write('Preview.svg',preview(data));
-  for(const rig of Object.values(rigs)){
-    const contents=lottie(rig,Object.values(clips).filter(clip=>clip.kind===rig.kind));
-    write('Lottie/'+rig.kind+'.json',JSON.stringify(contents)+'\n');
+  for(const pack of Object.keys(playlists)){
+    write('Lottie/'+pack+'.json',JSON.stringify(sequence(data,pack))+'\n');
   }
 }
