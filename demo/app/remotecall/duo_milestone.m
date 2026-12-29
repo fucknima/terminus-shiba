@@ -11213,8 +11213,8 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
     uint64_t heldGuardSlot = 0;
     if (reuseHeldHandler) {
         NSError *heldSlotError = nil;
-        if (!RCRead64(originalActionsPointer +
-                          (uint64_t)EXC_GUARD * 0x20,
+        uint64_t heldActionArray = RCPointerForAccess(originalActionsPointer);
+        if (!RCRead64(heldActionArray + (uint64_t)EXC_GUARD * 0x20,
                       &heldGuardSlot, &heldSlotError,
                       @"held EXC_GUARD action slot") ||
             heldGuardSlot == 0) {
