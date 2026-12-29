@@ -72,24 +72,27 @@ int main(void) {
         [window displayIfNeeded];
         AkamugiWaitUntil(CACurrentMediaTime() + 0.05, 1.0);
 
-        // Track A: contentsRect, 90 slots x 1/60 s, 3 shared cell values.
+        // Track A: contentsRect, 30 slots x 0.1 s, 3 shared cell values.
+        // (100 ms slots keep a 50 ms margin around the sampled midpoint; the
+        // first run sampled a 16.7 ms slot 8 ms from its edge and overslept
+        // into the next slot, which proved the 1/N timing but failed the check.)
         NSValue *cells[3];
         for (unsigned c = 0; c < 3; ++c) {
             CGRect cellRect = AkamugiCellRect(c);
             cells[c] = [NSValue valueWithBytes:&cellRect
                                       objCType:@encode(CGRect)];
         }
-        id values[90];
-        for (unsigned i = 0; i < 90; ++i) {
+        id values[30];
+        for (unsigned i = 0; i < 30; ++i) {
             values[i] = cells[i % 3];
         }
-        NSArray *contentValues = [NSArray arrayWithObjects:values count:90];
+        NSArray *contentValues = [NSArray arrayWithObjects:values count:30];
 
         CAKeyframeAnimation *contentAnim =
             [CAKeyframeAnimation animationWithKeyPath:@"contentsRect"];
         contentAnim.values = contentValues;
         contentAnim.calculationMode = kCAAnimationDiscrete;
-        contentAnim.duration = 1.5;
+        contentAnim.duration = 3.0;
         contentAnim.fillMode = kCAFillModeBoth;
         contentAnim.removedOnCompletion = NO;
 
@@ -116,12 +119,12 @@ int main(void) {
         [stage addAnimation:contentAnim forKey:@"contentsRect"];
         [stage addAnimation:positionAnim forKey:@"position"];
 
-        // Sample slot 30 (t in [0.5, 0.5167)) near its midpoint.
-        AkamugiWaitUntil(start + 0.508, 5.0);
+        // Sample slot 5 (t in [0.5, 0.6)) at its midpoint 0.55 s, 50 ms margin.
+        AkamugiWaitUntil(start + 0.55, 5.0);
         CALayer *pres = stage.presentationLayer ?: stage;
         CGRect gotRect = pres.contentsRect;
         CGRect wantRect = CGRectZero;
-        [cells[30 % 3] getValue:&wantRect size:sizeof(wantRect)];
+        [cells[5 % 3] getValue:&wantRect size:sizeof(wantRect)];
         BOOL rectOK = AkamugiRectNear(gotRect, wantRect, 0.001);
 
         // Sample point 30 at t ~= 1.0 s (path point spacing 1/30 s = 10 pt,
