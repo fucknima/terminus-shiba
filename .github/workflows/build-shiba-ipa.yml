@@ -73,18 +73,24 @@ jobs:
             ${{ runner.temp }}/TerminusShiba-unsigned.ipa.sha256
           compression-level: 0
 
-      - name: Publish v5.0 release
+      - name: Publish release for this version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=shiba-overlay-5.0
-          title="Terminus Shiba overlay v5.0 — Mugi sprite-film pet (24A446 / iPhone19,2)"
-          if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$tag" -R "$GITHUB_REPOSITORY" --title "$title" \
-              --notes "Auto-built from ${GITHUB_SHA} (run ${GITHUB_RUN_ID}). Mugi 精灵 60 秒行为电影：单 UIImageView animationImages 500 帧 + 同长 CAKeyframeAnimation position；点击纯特效帧。"
+          # Version comes from MARKETING_VERSION (bumped +0.1 per build since
+          # v5.2) so this workflow can never clobber an older release.
+          version=$(sed -n 's/.*MARKETING_VERSION = \([0-9.]*\);.*/\1/p' demo/Demo.xcodeproj/project.pbxproj | head -1)
+          test -n "$version" || { echo "MARKETING_VERSION missing"; exit 1; }
+          tag="shiba-overlay-${version}"
+          title="Terminus Shiba overlay ${version} — Mugi desktop pet (24A446 / iPhone19,2)"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release $tag already exists; leaving it untouched"
+            exit 0
           fi
-          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber \
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --title "$title" \
+            --notes "Auto-built from ${GITHUB_SHA} (run ${GITHUB_RUN_ID})."
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" \
             "$RUNNER_TEMP/TerminusShiba-unsigned.ipa" \
             "$RUNNER_TEMP/TerminusShiba-unsigned.ipa.sha256"
           echo "release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag"
