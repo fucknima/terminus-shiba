@@ -1,15 +1,6 @@
-// Authoring space: 256 units. The native data is exported in 64-point coordinates.
-// Group position is the location of its pivot in parent space (same as Lottie's p/a).
-export const G = (id, x, y, ax, ay, ...items) => ({id,x,y,ax,ay,items});
-const P = (fill,d,stroke='',width=0) => ({fill,d,stroke,width});
-const ink='482418', dark='2E1C1B', fur='C86A27', pale='FFE7BC', ivory='FFF5DE';
-const edge=(color,path,w=2.8) => P(color,path,ink,w);
-const line=(c,w,d)=>P('',d,c,w);
-function oval(x,y,w,h){
-  const a=w*.55228475,b=h*.55228475;
-  return `M ${x-w} ${y} C ${x-w} ${y-b} ${x-a} ${y-h} ${x} ${y-h} C ${x+a} ${y-h} ${x+w} ${y-b} ${x+w} ${y} C ${x+w} ${y+b} ${x+a} ${y+h} ${x} ${y+h} C ${x-a} ${y+h} ${x-w} ${y+b} ${x-w} ${y} Z`;
-}
-const dot=(c,x,y,w,h=w)=>P(c,oval(x,y,w,h));
+import {G,P,dark,pale,ivory,edge,line,oval,dot,pad,ball,bone} from './shapes.mjs';
+import {sit,portrait} from './front.mjs';
+export {G};
 
 // Rounder near ear, upright pointed far ear. Both turn from the cartilage, not the tip.
 function ears(){
@@ -147,7 +138,8 @@ export function rig(kind) {
  if(kind==='portrait')return portrait();
  if(kind==='effects') return G('art',0,0,0,0,...accents());
  return G('art',128,128,128,128,
-    G('shadow',129,213,129,213,P('572A1C',oval(129,213,103,8))),
+    kind==='sit'?G('shadow',128,224,128,224,P('572A1C',oval(128,224,83,9))):
+      G('shadow',129,213,129,213,P('572A1C',oval(129,213,103,8))),
     G('dog',128,220,128,220,...(kind==='lounge'?lounge():kind==='sit'?sit():kind==='belly'?onBack():standing())),
     ...(kind==='lounge'?[insect(),ball('toy',204,186)]:[]));
 }
@@ -211,67 +203,12 @@ function standing(){
   ];
 }
 
-function pad(id,x,y) {
-  return G(id,x,y,0,0,
-    edge('C66823','M -15 -3 Q -9 -11 -12 -31 Q -15 -50 -4 -54 C 14 -63 22 -43 16 -23 Q 17 3 6 10 Q -12 20 -15 -3 Z'),
-    P('EA9641','M -9 4 Q -1 -17 -6 -31 L 14 -30 L 8 -10 Z'),
-    edge('FFE7BB','M -13 -29 Q -21 -52 -6 -57 Q 9 -63 16 -50 Q 24 -29 11 -24 Q -1 -16 -13 -29 Z',2.4),
-    P('593325',oval(-9,-44,3.3,4.4)+oval(-2,-50,3.3,4.4)+oval(6,-50,3.3,4.4)+oval(13,-44,3.4,4.3)+'M -7 -30 C -12 -35 -4 -42 1 -42 C 5 -43 14 -35 10 -30 Q 8 -27 2 -29 Q -3 -27 -7 -30 Z'),
-    P('BD7963',oval(-1,-39,3,1.65)+oval(-2.2,-51,1.7,1.2)+oval(6,-51,1.7,1.2)));
-}
-function seatedLeg(id,x,y) {
-  return G(id,x,y,0,0,
-    edge('C06422','M -13 -17 Q 5 -31 16 -13 L 12 27 L 9 45 L 12 50 Q 18 63 2 64 L -12 63 Q -21 62 -17 51 L -13 45 Z'),
-    P('E99241','M 0 -21 L 12 -11 L 6 47 L -4 44 Z'),
-    P('F8CA88','M -12 32 L -2 39 L 0 35 L 6 41 L 9 38 L 8 45 L 13 55 Q 14 62 -12 62 Q -22 61 -12 46 Z'),
-    P(ivory,'M -15 53 L -9 47 Q 0 51 6 46 Q 12 50 12 58 L -9 60 Q -17 60 -15 53 Z'),
-    line('B67840',1.75,'M -8 54 L -9 60 M 1 53 L 2 60'),
-    P(dark,oval(-7,61,2,1.6)+oval(3,61,2,1.6)+oval(10,60,1.5,1.1)));
-}
-function sit(){
-  return [
-    plume(69,191),
-    edge('A84B1D','M 149 152 Q 170 118 194 150 Q 207 169 194 191 Q 216 209 193 214 L 154 208 Z'),
-    edge('BA621F','M 73 185 Q 69 108 111 74 Q 139 51 175 90 C 199 129 181 174 166 202 Q 121 216 83 206 Z'),
-    P('EB9A45','M 83 148 L 90 111 Q 106 84 127 85 L 163 124 L 158 188 Q 133 213 98 190 Z'),
-    P('FED595','M 93 140 L 106 110 L 170 115 L 163 196 Q 114 215 93 164 Z'),
-    P(pale,'M 104 143 L 164 121 L 159 194 L 148 190 L 149 197 L 131 192 L 131 197 L 120 193 Z'),
-    edge('BE611E','M 104 151 Q 67 123 55 158 Q 44 188 67 207 L 99 213 Q 112 212 104 201 L 97 197 Q 114 168 104 151 Z'),
-    P('DF8435','M 58 181 Q 49 155 73 144 Q 94 141 104 164 Q 93 151 74 161 Z'),
-    P('F2B966','M 58 171 Q 63 150 86 151 Q 68 154 58 171 Z'),
-    P('FFE0A8','M 73 207 Q 85 193 98 199 Q 107 202 105 210 L 98 212 Z M 180 206 L 192 194 Q 206 198 202 209 L 192 212 Z'),
-    line('845123',1.8,'M 91 204 L 90 209 M 99 205 L 99 211 M 192 204 L 193 210'),
-    seatedLeg('legRight',166,155),seatedLeg('legLeft',118,155),
-    G('chest',138,132,138,132,
-      P('B75B22','M 93 78 Q 121 47 165 67 Q 196 77 188 122 L 188 136 L 184 132 L 178 148 L 176 145 L 160 160 L 160 157 L 143 165 L 146 160 Q 107 156 97 138 L 94 141 L 91 122 L 88 124 Z'),
-      P('E98E3A','M 96 89 L 179 77 Q 195 122 176 139 L 177 135 L 167 146 L 160 144 L 135 156 Q 103 152 96 127 L 96 132 L 91 119 Z'),
-      P('F8C174','M 99 90 L 184 88 Q 190 109 177 128 L 177 124 Q 171 144 151 154 L 152 151 L 144 158 Q 124 151 112 139 L 114 147 L 101 128 L 102 133 Z'),
-      P(pale,'M 99 98 L 180 94 L 176 120 L 174 117 L 165 137 L 165 132 L 145 154 L 141 150 L 141 153 Q 109 139 99 98 Z'),
-      P(ivory,'M 110 103 L 174 109 Q 167 131 145 145 L 147 140 L 142 144 Q 127 137 110 103 Z')),
-    head(140,107),
-    pad('liftL',108,157),pad('liftR',173,157)
-  ];
-}
-
 function insect(){
   const wing = (side)=>G(side,0,0,0,0,
     P('31809B','M 0 0 Q -14 8 -9 -3 C -20 -19 -5 -23 0 -3 Z','143D4E',1.8),
     P('81E2D1','M -1 -3 Q -12 -8 -11 -14 Q -5 -19 -1 -3 Z M -3 0 L -8 0 Q -10 3 -3 0 Z'));
   return G('butterfly',183,92,0,0,wing('wingL'),wing('wingR'),
     line('153D4E',1.3,'M 0 -2 Q -1 -8 -5 -9 M 0 -2 Q 1 -8 6 -9'),dot('172D34',0,-1,1.55,4));
-}
-function ball(id,x,y) {
-  return G(id,x,y,0,0,
-    edge('CA3431',oval(0,0,14,14),2.3),
-    P('F76A45','M -13 -2 C -10 -18 10 -15 11 -3 Q -2 8 -13 -2 Z'),
-    P('FFE4AE','M -13 -1 C -4 6 4 -12 11 -7 L 13 -3 C 5 -6 -1 10 -13 3 Z'),
-    dot('FFFBE9',-5,-7,2.8,1.7));
-}
-function bone() {
-  return G('bone',11,29,0,0,
-    edge('E89639','M -18 -5 L 15 -5 C 19 -17 32 -10 26 -1 C 34 7 20 15 15 6 L -15 6 C -19 16 -32 8 -26 0 C -34 -9 -20 -15 -18 -5 Z',2.1),
-    line('FFD981',2.5,'M -23 -6 Q -20 -7 -19 -3 L 17 -3 L 20 -6'),
-    P('AC5419',oval(-14,1,1.4,1.6)+oval(-8,1,1.3,1.3)+oval(6,1,1.3,1.3)+oval(13,1,1.3,1.3)));
 }
 function onBack(){
   return [
@@ -291,35 +228,4 @@ function accents(){
     ['note','38BAAC','M -6 3 L -6 -9 L 9 -12 L 9 3 C 9 9 0 9 1 3 Q 2 0 5 0 L 5 -6 L -2 -4 L -2 6 C -2 12 -12 12 -11 6 Q -11 3 -6 3 Z']
   ];
   return patterns.flatMap(([id,color,path])=>Array.from({length:3},(_,i)=>G(id+i,0,0,0,0,P(color,path,'FFF4D4',1.9))));
-}
-
-// Thirteen paint planes for small displays. No bitmap fallback. Each group has
-// one path (which may contain several subpaths) and a named pivot in the canvas.
-function portrait() {
-  const plane=(id,x,y,paint)=>G(id,x,y,x,y,paint);
-  return G('art',128,128,128,128,
-    plane('shadow',125,211,P('49261C',oval(125,211,103,9))),
-    plane('tail',48,171,downTail().items[0]),
-    plane('pawFar',182,150,edge('B86326','M 161 131 Q 191 128 207 158 Q 218 177 238 190 Q 255 204 242 209 Q 234 213 205 194 L 162 175 Z',3)),
-    plane('body',117,184,edge('C36A25','M 31 174 Q 26 147 48 128 Q 65 106 121 103 Q 145 82 185 90 Q 215 106 199 143 Q 176 182 152 181 Q 169 191 149 196 L 110 191 Q 121 195 143 198 Q 157 200 154 211 Q 152 217 130 213 L 91 208 Q 78 207 85 184 Q 47 195 31 174 Z',3.2)),
-    plane('pawNear',137,159,longPaw().items[0]),
-    plane('head',168,120,edge('CF7025','M 120 85 Q 121 78 124 73 Q 114 44 126 39 Q 136 38 146 50 Q 167 41 189 50 Q 204 36 214 37 Q 220 40 208 71 Q 216 84 215 94 L 217 95 Q 216 109 211 117 L 211 114 Q 201 131 180 133 Q 148 139 125 115 L 124 118 Q 115 108 117 97 L 115 99 Z',3.5)),
-    plane('cheeks',164,92,P('EE9642',
-      'M 121 94 Q 133 81 151 94 L 162 96 Q 149 72 166 58 Q 145 51 132 74 L 131 68 Z M 185 56 Q 194 65 188 77 Q 203 79 210 90 Q 205 64 185 56 Z '+
-      'M 40 149 Q 60 117 94 138 L 104 149 Q 100 151 100 175 Q 68 145 40 165 Z M 135 161 Q 147 177 169 183 Q 182 188 210 203 Q 179 199 157 187 Z')),
-    plane('cream',156,127,P('FFEDCA',
-      'M 121 96 Q 130 88 144 97 Q 152 103 160 102 L 165 109 Q 181 102 190 106 Q 204 90 212 92 Q 215 103 206 112 L 207 108 Q 202 125 183 130 Q 146 135 128 112 L 126 115 Z '+
-      'M 141 80 Q 149 72 155 81 Q 147 79 141 80 Z M 184 80 Q 189 72 195 78 Q 188 77 184 80 Z '+
-      'M 136 125 Q 160 144 200 127 Q 189 150 175 158 L 174 154 L 169 159 L 152 147 L 155 147 Z '+
-      'M 34 164 Q 61 148 85 167 L 81 167 L 86 173 Q 69 188 42 178 Z M 101 164 L 126 165 L 132 179 L 103 180 Z '+
-      'M 126 200 Q 153 199 152 210 Q 146 215 135 210 Z M 211 203 Q 238 204 238 217 L 224 218 Z M 224 190 Q 245 195 244 205 L 235 206 Z')),
-    plane('earNear',136,64,P('6B321B','M 125 69 Q 120 43 127 44 Q 138 46 142 55 L 136 54 L 138 59 L 134 57 L 135 62 L 130 60 Z')),
-    plane('earFar',197,59,P('71371D','M 193 53 Q 207 41 212 42 Q 211 54 205 64 L 204 56 L 200 59 L 201 54 L 195 56 Z')),
-    plane('eyes',171,88,P('261916','M 141 86 Q 152 79 162 92 Q 148 94 141 86 Z M 183 91 Q 185 82 198 83 Q 194 92 183 91 Z')),
-    plane('nose',179,112,P('261C19','M 169 110 Q 168 105 180 105 Q 191 104 190 110 Q 188 118 180 118 Q 171 117 169 110 Z')),
-    plane('mouth',178,120,line('43221B',2.5,
-      'M 155 115 Q 162 127 179 119 Q 188 126 195 116 M 179 115 L 179 119 '+
-      'M 137 207 L 140 211 M 144 205 L 146 207 M 148 209 L 150 210 M 230 214 L 232 218 M 223 214 L 226 217 M 239 201 L 241 205 '+
-      'M 90 154 Q 108 168 104 188 Q 108 195 123 196 M 55 130 Q 79 123 98 144'))
-  );
 }

@@ -54,15 +54,15 @@ export function preview({rigs,clips}){
  };
  // Quiet colours outside the transparent assets. Each viewport is a 64 pt drawing.
  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" width="960" height="440" stroke-linejoin="round" stroke-linecap="round">
-<title>Akamugi · lounge, wave, walk, sleep and play bow</title>
+<title>Akamugi · sit, wave, walk, lounge and play bow</title>
 <rect width="960" height="440" rx="24" fill="#FBF2DE"/>
-<path fill="#F8D487" d="M75 252 A147 147 0 1 1 369 252 Z"/>
-<path fill="#F7E6C6" d="M0 254 Q105 238 225 269 Q380 300 452 255 V440 H24 Q0 440 0 416 Z"/>
+<circle fill="#F9D58A" cx="226" cy="195" r="154"/>
+<path fill="#F7E6C6" d="M0 258 Q103 233 225 268 Q380 299 452 255 V440 H24 Q0 440 0 416 Z"/>
 <path fill="#DFEFE9" d="M452 0 H706 V220 H452Z M706 220 H960 V416 Q960 440 936 440 H706Z"/>
-${panel('lounge',8,-6,440,0)}
-${panel('wave',476,2,211)}
+${panel('sit',-4,-12,460)}
+${panel('wave',464,-3,226)}
 ${panel('walk',727,2,211)}
-${panel('sleep',460,204,234)}
+${panel('lounge',460,204,234,0)}
 ${panel('bow',724,224,213)}
 </svg>\n`;
 }

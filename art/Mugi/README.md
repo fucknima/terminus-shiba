@@ -1,10 +1,10 @@
 # 赤麦 · Akamugi
 
-![赤麦趴着听声音、招手、走路、睡觉和邀玩](Preview.svg)
+![赤麦正面坐姿、招手、散步、侧卧和邀玩](Preview.svg)
 
-赤麦最有辨识度的姿态是侧卧时把前爪伸得很远，后脚露出一点肉垫，眼睛微微眯着，嘴角向上挑。近侧的耳尖稍圆，远侧更挺。赤褐色背毛过渡到奶油色的脸颊、胸口和腹部，躺下时松开卷尾。
+赤麦正对着你坐下，前爪平平落地，尾巴搭在左后腿旁边。耳尖圆钝，眼睛眯成两道细细的杏仁，嘴角向上弯。脸颊下方的奶油色毛领一直延伸到胸口，身上没有配饰。
 
-看一轮 12 秒的 `lounge`，先是耳朵动一下，眼神跟过去，再抬下巴、拍尾巴。等它放松下来，会连眨两次眼，最后舔一下鼻子。右侧是招手、走路、熟睡和压低前身邀玩。预览里的背景仅用于展示，素材自带透明底。
+主图是 8 秒的 `sit` 循环。它先转耳朵，再移开视线、轻轻歪头，回过头时眼睛眯得更细，鼻尖跟着动两下。右侧依次是招手、散步、侧卧和邀玩。预览里的背景仅用于展示，素材自带透明底。
 
 ## 直接接入 Core Animation
 
@@ -15,7 +15,7 @@
 
 // 在主线程创建一次，保留 pet 供后续切换动作。
 CALayer *pet = MGVMakeLayer(64, self.view.traitCollection.displayScale,
-                            MGVLounge, NO, MGVLoop);
+                            MGVSit, NO, MGVLoop);
 if (pet) {
     pet.position = CGPointMake(CGRectGetMidX(self.view.bounds),
                                CGRectGetMidY(self.view.bounds));
@@ -26,14 +26,14 @@ if (pet) {
 只在状态变化时切换。下面每行都是独立的调用示例。
 
 ```objc
-MGVPlay(pet, MGVPortrait, NO, MGVLoop);        // 轻量趴姿，13 个形状层
+MGVPlay(pet, MGVPortrait, NO, MGVLoop);        // 轻量正面坐姿，13 个形状层
 MGVPlay(pet, MGVWalk, YES, MGVLoop);           // 向左走，NO 表示向右
 MGVPlay(pet, MGVWave, NO, MGVOnce);            // 招手一次
 MGVPlay(pet, MGVSleep, NO, MGVStill);          // 熟睡代表帧，适合减少动态效果
 MGVPresent(pet, MGVTrot, NO, MGVStill, 0.25);  // 取小跑周期的 1/4 处
 ```
 
-轻量版 `MGVPortrait` 的 13 个具名形状层共同表现呼吸、耳朵转动、眨眼、鼻尖微动、伸爪和扫尾。完整版 `MGVLounge` 把眼神、眼睑、口鼻、下颌、舌头和毛色分区单独处理。走路和小跑用不同的着地时序，前后腿各有两段关节，脚掌在摆动时单独翻转。
+轻量版 `MGVPortrait` 的 13 个具名形状层共同表现呼吸、耳朵转动、眨眼、鼻尖微动、歪头和扫尾。完整版 `MGVSit` 把眼神、眼睑、口鼻、下颌、舌头和毛色分区单独处理。原来的侧卧动作仍然可用 `MGVLounge` 播放。走路和小跑用不同的着地时序，前后腿各有两段关节，脚掌在摆动时单独翻转。
 
 在已有的点击回调里可以用以下三行。每只宠物自己保存一个 `MGVClip previous`，初值为 `MGVClipCount`。内置 12 种反应，相邻两次不会相同。
 
@@ -43,7 +43,7 @@ if (MGVPlay(pet, next, NO, MGVOnce)) previous = next;
 CFTimeInterval seconds = MGVDuration(next);
 ```
 
-单次播放结束时留在该片段的首尾姿势。需要回到待机时，可用宿主已有的动作调度，在 `seconds` 后切回 `MGVLounge`。如期间收到新动作，应忽略上一次的结束事件。特效可以放到另一个同尺寸的层上独立播放。
+单次播放结束时留在该片段的首尾姿势。需要回到待机时，可用宿主已有的动作调度，在 `seconds` 后切回 `MGVSit`。如期间收到新动作，应忽略上一次的结束事件。特效可以放到另一个同尺寸的层上独立播放。
 
 - 画布为 64 × 64 点，路径、描边和关节随尺寸一起缩放。修改宿主尺寸后重选一次动作即可。
 - 动作切换只替换本库自己的子层。宿主的位置、变换、其他子层和动画均保留。移动由宿主控制。动画交给 `CAKeyframeAnimation`，无需逐帧调用，也不启动定时器。
@@ -57,16 +57,16 @@ CFTimeInterval seconds = MGVDuration(next);
 
 | 文件 | 可选片段 |
 | --- | --- |
-| [portrait.json](Lottie/portrait.json) | `portrait` 轻量趴姿 |
+| [portrait.json](Lottie/portrait.json) | `portrait` 轻量正面坐姿 |
 | [lounge.json](Lottie/lounge.json) | `lounge` 侧卧待机 · `listen` 侧耳听 · `relax` 放松 · `drowsy` 打盹 · `sleep` 熟睡 · `yawn` 哈欠 · `butterfly` 蝴蝶落鼻 · `cuddle` 抱玩具 |
-| [sit.json](Lottie/sit.json) | `sit` 坐姿 · `tilt` 歪头 · `wave` 招手 · `beg` 拜拜 · `smile` 笑 · `pet` 摸头 · `scratch` 挠脸 · `snack` 啃零食 · `lick` 舔鼻 |
+| [sit.json](Lottie/sit.json) | `sit` 正面坐姿 · `tilt` 歪头 · `wave` 招手 · `beg` 拜拜 · `smile` 笑 · `pet` 摸头 · `scratch` 挠脸 · `snack` 啃零食 · `lick` 舔鼻 |
 | [stand.json](Lottie/stand.json) | `stand` 站立 · `walk` 散步 · `trot` 小跑 · `bow` 邀玩 · `sniff` 嗅闻 · `jump` 跃起 · `fetch` 叼球 |
 | [belly.json](Lottie/belly.json) | `belly` 翻肚踢腿 |
 | [effects.json](Lottie/effects.json) | `hearts` 爱心 · `stars` 星星 · `notes` 音符 |
 
 ## 修改与验证
 
-在 [character.mjs](src/character.mjs) 调整路径和分组，在 [motion.mjs](src/motion.mjs) 调整关节、节奏与关键动作。仓库已包含生成结果。只有修改或拆分素材时才需要 Node.js，生成脚本只用内置模块。在仓库根目录运行以下命令。
+在 [front.mjs](src/front.mjs) 调整正面坐姿和轻量版，两者共用脸部轮廓、前腿和胸毛路径。其他姿态见 [character.mjs](src/character.mjs)，共用部件见 [shapes.mjs](src/shapes.mjs)，关节和动作节奏见 [motion.mjs](src/motion.mjs)。仓库已包含生成结果。只有修改或拆分素材时才需要 Node.js，生成脚本只用内置模块。在仓库根目录运行以下命令。
 
 ```sh
 node art/Mugi/export.mjs                         # 同步原生数据、Lottie 和预览

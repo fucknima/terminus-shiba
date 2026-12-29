@@ -2,7 +2,7 @@
 export const films={
   lounge:{lounge:[360,.06],listen:[114,.47],relax:[135,.44],drowsy:[165,.62],
     sleep:[210,.52],yawn:[126,.46],butterfly:[210,.46],cuddle:[180,.54]},
-  sit:{sit:[240,.41],tilt:[108,.43],wave:[111,.40],beg:[114,.46],smile:[126,.39],
+  sit:{sit:[240,.04],tilt:[108,.43],wave:[111,.40],beg:[114,.46],smile:[126,.39],
     pet:[144,.54],scratch:[111,.43],snack:[153,.40],lick:[84,.46]},
   stand:{stand:[225,.42],walk:[27,.16],trot:[18,.42],bow:[105,.49],sniff:[135,.49],
     jump:[45,.50],fetch:[144,.47]},
@@ -86,18 +86,29 @@ export function pose(kind,name,u,defaults) {
   }
   change('art',0,0,0,.95,.95);
   if(kind==='portrait'){
-    const breathing=.5-.5*cos(3*u),hear=bell(u,.22,.27,.345);
+    const breathing=.5-.5*cos(3*u);
+    const first=bell(u,.12,.171,.225),second=bell(u,.191,.24,.293);
     const blink=beat(u,.136,.147,.154,.168)+beat(u,.69,.702,.709,.724)+beat(u,.732,.74,.744,.758);
+    const look=beat(u,.18,.27,.35,.465)-.62*beat(u,.54,.62,.72,.817);
+    const tilt=6*look-.8*breathing,rad=tilt*Math.PI/180;
+    const lift=-1.6*breathing-2.3*look;
+    // The 13 pieces are siblings in Core Animation. Rotate every face pivot
+    // about the neck before adding the local movement of that part.
+    function face(id,x=0,y=0,r=0,sx=1,sy=1){
+      const [px,py]=defaults[id],dx=px-128+x,dy=py-111+y;
+      put(id,128+2*look+dx*Math.cos(rad)-dy*Math.sin(rad),
+             111+lift+dy*Math.cos(rad)+dx*Math.sin(rad),tilt+r,sx,sy);
+    }
     change('shadow',0,0,0,1,1,.15);
-    change('tail',0,0,(2.5+6*beat(u,.24,.34,.47,.63))*sin(6*u));
-    change('body',0,0,0,1+.006*breathing,1+.026*breathing);
-    change('earNear',0,0,-15*hear+8*bell(u,.36,.406,.47));
-    change('earFar',0,0,14*bell(u,.26,.32,.4));
-    change('eyes',hear,-.58*breathing,0,1,1-.92*blink);
-    change('head',0,-.96*breathing);
-    change('nose',0,-.44*breathing,0,1+.08*bell(u,.49,.51,.54),1);
-    change('pawNear',0,0,-1.6*bell(u,.79,.865,.94));
-    change('pawFar',0,0,-1.3*bell(u,.81,.88,.96));
+    change('tail',0,0,(3+9*beat(u,.24,.34,.47,.63))*sin(6*u));
+    change('body',0,0,0,1+.009*breathing,1+.018*breathing);
+    change('cream',0,-.64*breathing,0,1+.007*breathing,1+.012*breathing);
+    face('earNear',0,0,-14*first+7*second);
+    face('earFar',0,0,11*second);
+    face('head');face('cheeks');
+    face('eyes',.85*look,0,0,1,1-.91*blink);
+    face('nose',.58*look,-.35*breathing,0,1+.09*bell(u,.49,.51,.54),1);
+    face('mouth',.36*look,0,0,1+.09*beat(u,.3,.41,.5,.6),1);
     return {...defaults,...state};
   }
   const moving=name==='trot'||name==='walk';
@@ -123,7 +134,13 @@ export function pose(kind,name,u,defaults) {
     earR=12*bell(u,.128,.154,.204)-9*bell(u,.603,.62,.65);
     gx=1.15*glance;gy=-.6*cue;
     wag=longer?beat(u,.22,.26,.38,.48):.3+.7*cue;
-    smile=.83*beat(u,.37,.435,.526,.577);
+    smile=sitting?0:.83*beat(u,.37,.435,.526,.577);
+    if(sitting){
+      // Smile with a soft squint, lips slightly apart, tongue tucked away.
+      const squint=beat(u,.339,.426,.487,.572);
+      closed=.33*squint;hy+=1.6*squint;ears=6*squint;
+      nose=bell(u,.77,.787,.81)+.7*bell(u,.81,.83,.86);
+    }
     lick=longer?bell(u,.81,.842,.863):0;
   }
   if(looking) {
@@ -179,17 +196,22 @@ export function pose(kind,name,u,defaults) {
     if(name==='wave'||name==='beg'||name==='scratch'){
       const both=name==='beg', scratch=name==='scratch';
       const raise=beat(u,.045,.215,.75,.96);
-      const a=beat(u,.08,.12,.83,.92);
+      const fold=ramp(raise,0,.47),advance=ramp(raise,.33,1);
+      const padIn=ramp(raise,.286,.407),grounded=1-ramp(raise,.407,.49);
       const w=(both?.5:1)*sin(u*(scratch?6:3))*p;
       // The weight shifts before the paw comes off the ground.
       const shift=both?0:4.6*beat(u,.01,.145,.83,.989);
       change('chest',shift,-1.35*breath+2*raise,raise*2,1,1+.03*breath);
-      change('legLeft',0,0,0,1,1-.75*raise,1-ramp(a,0,.63));
-      put('liftL',113-11*raise,185-31*raise+(scratch?8:2)*w,
-        scratch?-12+8*w:-20*raise+19*w,.83+.17*raise,.08+.92*raise,ramp(a,.1,.85));
+      // Fold the elbow before the paw turns forward. The wrist stays at the
+      // shoulder while the toe pads travel in a short arc beside the cheek.
+      const bend=1-.79*fold;
+      change('legLeft',shift-2*fold,8*fold,5*fold,1,bend,grounded);
+      put('liftL',92+shift+(scratch?4:-4)*advance,194-35*advance+(scratch?8:2)*w,
+        scratch?-6*advance+9*w:-13*advance+21*w,.86+.12*advance,.40+.60*advance,padIn);
       if(both){
-        change('legRight',0,0,0,1,1-.75*raise,1-ramp(a,0,.63));
-        put('liftR',169+10*raise,185-28*raise-2*w,18*raise-20*w,.86,.08+.86*raise,ramp(a,.1,.85));
+        change('legRight',2*fold,8*fold,-5*fold,1,bend,grounded);
+        put('liftR',164+4*advance,194-35*advance-2*w,13*advance-21*w,
+            .86+.12*advance,.40+.60*advance,padIn);
       }
       tilt=(scratch?-15:both?-3:7)*raise;smile=.82*raise;hx=shift;wag=happy;
       hy-=both?6*raise:2*raise;
@@ -263,6 +285,7 @@ export function pose(kind,name,u,defaults) {
   change('nose',.44*gx,-nose*.91-breath*.39,0,1+.065*nose+.025*breath,1-.074*nose);
   change('jaw',0,0,0,1,Math.max(.05,jaw),ramp(jaw,.06,.22));
   change('tongue',0,0,0,1,.65+.26*Math.min(1,jaw)+.10*sin(moving?2*u:4*u));
+  if(sitting)change('mouth',0,0,0,1+.065*beat(u,.35,.44,.54,.64),1);
   change('lick',0,0,0,1,Math.max(.035,lick),ramp(lick,.04,.27));
   return {...defaults,...state};
 }
