@@ -75,7 +75,9 @@ int main(void) {
         // Track A: contentsRect, 90 slots x 1/60 s, 3 shared cell values.
         NSValue *cells[3];
         for (unsigned c = 0; c < 3; ++c) {
-            cells[c] = [NSValue valueWithCGRect:AkamugiCellRect(c)];
+            CGRect cellRect = AkamugiCellRect(c);
+            cells[c] = [NSValue valueWithBytes:&cellRect
+                                      objCType:@encode(CGRect)];
         }
         id values[90];
         for (unsigned i = 0; i < 90; ++i) {
@@ -118,7 +120,8 @@ int main(void) {
         AkamugiWaitUntil(start + 0.508, 5.0);
         CALayer *pres = stage.presentationLayer ?: stage;
         CGRect gotRect = pres.contentsRect;
-        CGRect wantRect = cells[30 % 3].CGRectValue;
+        CGRect wantRect = CGRectZero;
+        [cells[30 % 3] getValue:&wantRect size:sizeof(wantRect)];
         BOOL rectOK = AkamugiRectNear(gotRect, wantRect, 0.001);
 
         // Sample point 30 at t ~= 1.0 s (path point spacing 1/30 s = 10 pt,
