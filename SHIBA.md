@@ -10,6 +10,15 @@ supported Terminus targets are unchanged.
 
 ## What changes from upstream
 
+- **Akamugi vector pet (v6.0)**: the overlay is now the Akamugi portrait
+  clip from `art/Mugi` (PR #1), replayed into SpringBoard as 13 CAShapeLayer
+  parts (shadow, tail, body, two paws, cream belly, two ears, head, cheeks,
+  eyes, nose, mouth) under one root layer.  The portrait loop (tail wag, ear
+  twitches, blinks, breathing) is carried by 18 CAKeyframeAnimations built
+  from subsampled PR keyframes; the 60 s behaviour film moves the 64 pt
+  container over the **whole screen** with no reserved bands, and taps on the
+  desktop fire hearts / stars / notes rendered at runtime from the PR effects
+  clips.  See the v6.0 section at the end.
 - `demo/app/revealer_squircle.png` is the Mugi stand pose (256×256 PNG), so the
   upstream legacy bounce demo shows the same dog.
 - **Mugi sprite-film pet (v5.0; 64 pt in v5.1; atlas + body track in v5.2)**: the Duo
@@ -459,3 +468,43 @@ With the probe validated and the stop session moved to the held-port path
   `RC DUO HIDE window=0x... found=1 hidden=1`.
 - Tap interactions will return as vector reactions in the next design pass.
 - Version 5.9 / build 59.
+
+## v6.0: Akamugi vector portrait, full-screen roam, tap reactions
+
+- **PR #1 assets adopted**: `demo/app/MugiVector/MugiVector.h` and
+  `MugiVectorData.h` are now in the repo.  `duo_milestone.m` includes the
+  header-only vector library and replays the light `MGVPortrait` clip
+  (240 frames @ 30 fps, 27 nodes, 13 shape layers, 14 joints) through the
+  existing RemoteCall layer builder.  Full PR clips (`sit` 109 shapes,
+  `walk` 119 shapes, …) remain host-only; the portrait clip is the one small
+  enough for the target call budget.
+- **Portrait rig**: 13 `CAShapeLayer`s + 1 root `CALayer`, 12 cached
+  `CGColorCreate` colors, sampled polylines via `CGPathAddLines` +
+  `CGPathAddPath` (546 points, 23 subpaths).  Joint tracks become 18
+  `CAKeyframeAnimation`s added in the reveal transaction: 10 `transform`
+  keyframe animations (tail 17 samples, ears 13, body/cream/head/cheeks/nose/
+  mouth 7, eyes 41) and 8 `position` path animations (CGPath through the
+  sampled joint positions).  Identity model transforms and `(0,0)` positions
+  are skipped.  Setup log: `RC DUO AKAMUGI b=portrait layers=14 anims=18`.
+- **Full-screen roam**: the old 12 pt side margins, 64 pt top inset, 34 pt
+  bottom inset and the 44–56 % left/right lap retry are gone.  The film
+  bounds are `minX = minY = 32`, `maxX = W - 32`, `maxY = H - 32` (the 64 pt
+  container always stays fully inside the screen); the shuffled 3×4 zone
+  lap, three idle stops, hello clip, bounce/lean body track and 60 s loop
+  remain.  The position/body tracks are sampled every second 0.12 s slot and
+  the 251 move NSValues are packed into one `+[NSArray arrayWithObjects:
+  count:]` call instead of 251 `addObject:` calls.
+- **Tap interaction**: the PR `hearts` / `stars` / `notes` clips are rendered
+  in the app process with CoreGraphics at runtime (64 px, 6 frames each, no
+  PNG assets on disk), written to SpringBoard as `NSData`/`UIImage` and set
+  as `animationImages` on three `UIImageView`s inside the pet container.
+  Three `UITapGestureRecognizer`s (1/2/3 fingers → hearts/stars/notes) are
+  attached to SpringBoard's key/first window and call `startAnimating`
+  (`cancelsTouchesInView` / `delays` off).  Recognizers are retained in an
+  array associated with `UIApplication`; 收走 removes them before hiding the
+  window (`gestures_removed=` in the HIDE log).  FX log:
+  `RC DUO FX b=shape=1 kinds=3 frames=6`; tap log: `RC DUO TAP hosts=…
+  recognizers=…`.
+- **Overlay PASS line**: `overlay=PASS mode=mugi-vector … body=1 vector=1
+  akamugi=1 fx=1 setup_ms=…`.
+- Version 6.0 / build 60.

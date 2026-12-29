@@ -42,7 +42,12 @@ jobs:
           test ! -e "${APP}/mugi_film_atlas.png"
           n=$(ls "${APP}" | grep -c '^mugi_.*\.png$' || true)
           test "$n" -eq 0 || { echo "expected no old sprite PNGs, found $n"; exit 1; }
-          grep -aq "RC DUO VECTOR b=shape=1 layers=13 tail=1 blink=1 ears=2 paws=2" "${APP}/Demo"
+          grep -aq "RC DUO AKAMUGI b=portrait layers=14" "${APP}/Demo"
+          grep -aq "RC DUO FX b=shape=1 kinds=3 frames=6" "${APP}/Demo"
+          grep -aq "RC DUO TAP hosts=" "${APP}/Demo"
+          grep -aq "akamugi=1 fx=1" "${APP}/Demo"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/Info.plist" | grep -qx "6.0"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/Info.plist" | grep -qx "60"
           rm -rf "$RUNNER_TEMP/pkg"
           mkdir -p "$RUNNER_TEMP/pkg/Payload"
           cp -R "${APP}" "$RUNNER_TEMP/pkg/Payload/"
