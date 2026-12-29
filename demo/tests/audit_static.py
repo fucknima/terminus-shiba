@@ -78,6 +78,10 @@ def main() -> None:
         "RC DUO PROBE b=shape=0 step=disabled",
         "RCDUO_MUGI_ENABLE_B_PROBE 1",
         "target_gone=1 stale_kernel_access_skipped=1",
+        "RC DUO HANDLER held=1",
+        "held-port AST_GUARD",
+        "skipping_tro=1",
+        "held-port-guard-restore",
     ):
         assert invariant in duo
     for value in ("0xfffffe000b7c8840", "0xfffffe000b87f948"):
@@ -103,8 +107,8 @@ def main() -> None:
     # only film texture loaded by the overlay (contentsRect keyframes).
     assert (APP / "mugi_film_atlas.png").is_file()
     assert "mugi_film_atlas.png" in project
-    assert "MARKETING_VERSION = 5.6;" in project
-    assert "CURRENT_PROJECT_VERSION = 56;" in project
+    assert "MARKETING_VERSION = 5.7;" in project
+    assert "CURRENT_PROJECT_VERSION = 57;" in project
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
 

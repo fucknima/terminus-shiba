@@ -357,3 +357,48 @@ fork bundles the kernelcache instead:
 - Installed in the app bundle as `kernelcache.iphone19,2-24A446`, which
   `bundledKernelcachePath` resolves before any network path, so `krw_init`
   skips the download and goes straight to the KASLR disclosure step.
+
+## v5.7: stop session reuses the held exception handler (no second TRO dance)
+
+v5.6 device log (24A446) confirmed the probe: `RC DUO PROBE b=shape=1 path=1
+color=1 layer=0x0600007bf7b31f20 dot=1 size=22 pos=32,-9 duration=3` and
+`overlay=PASS mode=mugi-film ... slots=500 atlas=1 body=1 setup_ms=11315`.
+The stop tap then hit a different failure: the hide session started a fresh
+TRO dance and the device died with a watchdog timeout (panic log: `watchdog
+timeout: no checkins from watchdogd in 94 seconds`, kernel_task thread 631).
+
+The stackshot showed the deadlock cycle the stop dance created:
+- Demo's TRO helper (`RCDuoHelperExitTrampoline`) and PerfPowerServices'
+  `com.apple.powerlog.workqueue.PLCoalitionAgent` thread were both blocked on
+  the same kernel mutex owned by Demo's wake thread (the dummy thread's
+  forged kernel mutex, owner ctid = wake thread).  PerfPowerServices walks
+  Demo's threads while the mutex is forged.
+- Demo's worker I/O thread (inside the queued TRO script) was blocked in
+  `krw_kread_bulk_session_begin -> KRWContext(ANEWrite) write64MaxAtAddress ->
+  -[KRWTransport loadModelData:operation:error:]` waiting on the same
+  PerfPowerServices thread's power/ANE lock; the controller thread waited in
+  `RCDuoWorkerIOTROFinish` while the wake thread spun in `RCDuoMutexWakeThread`
+  and watchdogd starved for 94 s.
+So repeating the TRO dance for the stop session is the hazard; it is not an
+overlay-setup or probe problem.
+
+v5.7 keeps the exception action + receive port installed after a successful
+overlay session and reuses them for the stop session:
+- **Held handler** — the overlay session skips the pre-reply/post-restore
+  action clears and records the live `thread_ro->exc_actions` pointer plus
+  pid/task/thread (`RC DUO HANDLER held=1 ...`).  The stop session verifies
+  the same SpringBoard pid/task/thread, the action array pointer and a nonzero
+  EXC_GUARD slot (`RC DUO HANDLER held_action=... guard_slot=... reuse=1
+  skipping_tro=1`).
+- **Direct stop trigger** — when the held handler is valid the stop session
+  skips `thread_create`/the dummy thread/the TRO helper entirely: it writes
+  the monotonic mach_exc info/code words, the task guard word and AST_GUARD
+  through the worker (`RC DUO INJECT ... armed=held-port`), receives the
+  guard exception on the held port, restores the two mach_exc words and
+  drains the carrier (`held-port-guard-restore`), then runs the existing hide
+  dispatch (`RC DUO HIDE ... found=1 hidden=1 gestures_removed=24`).
+- After the stop restore is verified, all held action slots are cleared and
+  the held state is released (`RC DUO HANDLER released=1`).  If the held
+  handler is not valid (app relaunched, target changed, slot cleared), the
+  old TRO-dance path remains as fallback.
+- Version 5.7 / build 57.
