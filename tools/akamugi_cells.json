@@ -1,0 +1,325 @@
+{
+ "atlas": "akamugi_film.png",
+ "cols": 16,
+ "rows": 10,
+ "cell_px": 192,
+ "clip_frames": {
+  "walk": 27,
+  "trot": 18,
+  "run": 22,
+  "jump": 45,
+  "sit": 210,
+  "stand": 225,
+  "sniff": 135,
+  "scratch": 111,
+  "lounge": 300,
+  "drowsy": 195,
+  "sleep": 240,
+  "snack": 150,
+  "bow": 105,
+  "yawn": 126,
+  "hearts": 36,
+  "stars": 36,
+  "notes": 42
+ },
+ "groups": [
+  {
+   "name": "walk",
+   "clip": "walk",
+   "first": 0,
+   "count": 27,
+   "frames": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26
+   ],
+   "hold": 1
+  },
+  {
+   "name": "trot",
+   "clip": "trot",
+   "first": 27,
+   "count": 18,
+   "frames": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17
+   ],
+   "hold": 1
+  },
+  {
+   "name": "run",
+   "clip": "run",
+   "first": 45,
+   "count": 22,
+   "frames": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21
+   ],
+   "hold": 1
+  },
+  {
+   "name": "jump",
+   "clip": "jump",
+   "first": 67,
+   "count": 12,
+   "frames": [
+    0,
+    4,
+    8,
+    12,
+    15,
+    18,
+    21,
+    24,
+    27,
+    31,
+    36,
+    42
+   ],
+   "hold": 3
+  },
+  {
+   "name": "sit",
+   "clip": "sit",
+   "first": 79,
+   "count": 8,
+   "frames": [
+    0,
+    30,
+    60,
+    90,
+    120,
+    150,
+    180,
+    200
+   ],
+   "hold": 3
+  },
+  {
+   "name": "stand",
+   "clip": "stand",
+   "first": 87,
+   "count": 4,
+   "frames": [
+    20,
+    90,
+    160,
+    210
+   ],
+   "hold": 4
+  },
+  {
+   "name": "sniff",
+   "clip": "sniff",
+   "first": 91,
+   "count": 8,
+   "frames": [
+    2,
+    20,
+    38,
+    56,
+    74,
+    92,
+    110,
+    131
+   ],
+   "hold": 3
+  },
+  {
+   "name": "scratch",
+   "clip": "scratch",
+   "first": 99,
+   "count": 4,
+   "frames": [
+    10,
+    40,
+    70,
+    100
+   ],
+   "hold": 3
+  },
+  {
+   "name": "lounge",
+   "clip": "lounge",
+   "first": 103,
+   "count": 8,
+   "frames": [
+    0,
+    43,
+    86,
+    129,
+    172,
+    215,
+    258,
+    295
+   ],
+   "hold": 4
+  },
+  {
+   "name": "drowsy",
+   "clip": "drowsy",
+   "first": 111,
+   "count": 4,
+   "frames": [
+    24,
+    84,
+    142,
+    189
+   ],
+   "hold": 5
+  },
+  {
+   "name": "sleep",
+   "clip": "sleep",
+   "first": 115,
+   "count": 4,
+   "frames": [
+    20,
+    90,
+    160,
+    232
+   ],
+   "hold": 6
+  },
+  {
+   "name": "snack",
+   "clip": "snack",
+   "first": 119,
+   "count": 6,
+   "frames": [
+    4,
+    28,
+    54,
+    82,
+    110,
+    142
+   ],
+   "hold": 4
+  },
+  {
+   "name": "bow",
+   "clip": "bow",
+   "first": 125,
+   "count": 4,
+   "frames": [
+    8,
+    34,
+    68,
+    98
+   ],
+   "hold": 3
+  },
+  {
+   "name": "yawn",
+   "clip": "yawn",
+   "first": 129,
+   "count": 4,
+   "frames": [
+    10,
+    44,
+    80,
+    118
+   ],
+   "hold": 3
+  }
+ ],
+ "fx": {
+  "hearts": {
+   "count": 6,
+   "frames": [
+    2,
+    8,
+    14,
+    20,
+    26,
+    32
+   ],
+   "file": "akamugi_fx_hearts_%d.png"
+  },
+  "stars": {
+   "count": 6,
+   "frames": [
+    2,
+    8,
+    14,
+    20,
+    26,
+    32
+   ],
+   "file": "akamugi_fx_stars_%d.png"
+  },
+  "notes": {
+   "count": 6,
+   "frames": [
+    2,
+    9,
+    16,
+    23,
+    30,
+    37
+   ],
+   "file": "akamugi_fx_notes_%d.png"
+  }
+ },
+ "used_cells": 133
+}

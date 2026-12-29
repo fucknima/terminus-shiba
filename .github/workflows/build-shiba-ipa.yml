@@ -28,6 +28,11 @@ jobs:
       - name: Audit static invariants
         run: python3 demo/tests/audit_static.py
 
+      - name: Akamugi film C tests
+        run: |
+          set -euo pipefail
+          clang -O1 -I demo/app/remotecall tools/akamugi_check.c -o "$RUNNER_TEMP/akamugi_check" && "$RUNNER_TEMP/akamugi_check"
+
       - name: Build Demo (unsigned)
         run: |
           set -euo pipefail
@@ -44,10 +49,15 @@ jobs:
           echo "APP=${APP}"
           test -d "${APP}"
           test -f "${APP}/kernelcache.iphone19,2-24A446"
-          test ! -e "${APP}/mugi_film_atlas.png"
-          n=$(ls "${APP}" | grep -c '^mugi_.*\.png$' || true)
-          test "$n" -eq 0 || { echo "expected no old sprite PNGs, found $n"; exit 1; }
-          grep -aq "RC DUO VECTOR b=shape=1 layers=13 tail=1 blink=1 ears=2 paws=2" "${APP}/Demo"
+          test -f "${APP}/akamugi_film.png"
+          n=$(ls "${APP}"/akamugi_fx_*.png | wc -l | tr -d ' ')
+          test "$n" -eq 18 || { echo "expected 18 akamugi_fx PNGs, found $n"; exit 1; }
+          grep -aq "RC DUO AKAMUGI b=film cells=133 slots=1800 fps=30" "${APP}/Demo"
+          grep -aq "overlay=PASS mode=akamugi-film" "${APP}/Demo"
+          grep -aq "akamugi=1 fx=1" "${APP}/Demo"
+          grep -aq "RC DUO FX b=shape=1 kinds=3 frames=6" "${APP}/Demo"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/Info.plist" | grep -qx "7.0"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/Info.plist" | grep -qx "70"
           echo "APP=${APP}" >> "$GITHUB_ENV"
 
       - name: Package IPA

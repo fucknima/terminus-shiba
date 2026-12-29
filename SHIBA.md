@@ -10,6 +10,26 @@ supported Terminus targets are unchanged.
 
 ## What changes from upstream
 
+- **Akamugi film pet (v7.0)**: the overlay is now a 60 s / 30 fps **physics-baked
+  film** drawn from the PR #1 head (3f5bed9) Akamugi vector clips.  A 16×10
+  atlas of 192 px cells (`akamugi_film.png`, 133 used cells: walk 27, trot 18,
+  run 22, jump 12, sit 8, stand 4, sniff 8, scratch 4, lounge 8, drowsy 4,
+  sleep 4, snack 6, bow 4, yawn 4; rendered from the PR header by
+  `tools/akamugi_render.py`) feeds one 64 pt container layer; three tracks
+  installed in one reveal transaction drive it: a discrete `contentsRect`
+  flipbook over 1800 slot pointers (133 shared cell NSValues), a 901-point
+  `position` CGPath (slots sampled every second slot), and a discrete
+  `transform.scale.x` mirror track keyed at every turnaround.  The film is
+  produced on the host by `akamugi_film.h`: a fixed six-panel story
+  (lounge 90 / run 88 [4 strides, host x ±96 pt] / sit 75 / snack 72 /
+  drowsy 60 / sleep 120 / yawn 36 slots), then 3–5 free-roam legs (walk 8.5 pt
+  per 27-slot cycle, trot 10 pt / 18, run 24 pt / 22; cadence ramps 1.35↔1.0
+  for acceleration so the paws stay locked to the ground), 1–2 hops with a
+  real 0.5·900·t·(0.7−t) lift over the jump clip's air slots, eight activities,
+  a zigzag return home (|dy| ≤ 0.5|dx|) and a phase-aligned lounge tail whose
+  slot 1799 equals slot 0 (seamless loop).  Tap hearts / stars / notes stay
+  (18 FX PNGs from the bundle, one keyWindow host, 3 recognizers).  See the
+  v7.0 section at the end.
 - **Akamugi vector pet (v6.0)**: the overlay is now the Akamugi portrait
   clip from `art/Mugi` (PR #1), replayed into SpringBoard as 13 CAShapeLayer
   parts (shadow, tail, body, two paws, cream belly, two ears, head, cheeks,
@@ -525,3 +545,76 @@ With the probe validated and the stop session moved to the held-port path
   container; all 13 shape layers, 18 animations, 3 FX image views and the tap
   recognizers can build.
 - Version 6.1 / build 61.
+
+## v7.0: Akamugi film — PR #1 head art, 30 fps atlas, physics-baked 60 s life
+
+- **PR #1 head re-synced**: `demo/app/MugiVector/MugiVector.h` (11,118 B) and
+  `MugiVectorData.h` (645,934 B) are now the exact PR head `3f5bed97` bytes
+  (the v6.1 copies were an older snapshot: 29 clips, no `MGVRun`, max 151
+  nodes).  The head adds `MGVRun` (22 f), `MGVComicPanels` / `MGVComicFrames
+  = 1183`, drops `MGVMaxNodes` to 128 and redraws the clips (walk 128 nodes /
+  93 brushes / 1027 points, lounge 300 f, sit 210, drowsy 195, sleep 240,
+  snack 150).  The stale local copies are gone; `duo_milestone.m` no longer
+  includes `MugiVector.h`.
+- **Atlas** `demo/app/akamugi_film.png`: 16×10 cells of 192 px (64 pt @3×),
+  3072×1920, 2,406,985 B, sha256 `0dc2e52f…42b1de`; 133 used cells (0..132)
+  from the fixed cell table in `tools/akamugi_cells.json` + 27 spare
+  transparent cells.  Rendered on Linux by `tools/akamugi_render.py` +
+  `tools/akamugi_frames.c` (C dumper that samples the PR tracks, composes the
+  parent chain and emits SVG; cairosvg rasterises 192 px; PIL pastes the
+  grid).  Ink bbox in 64-pt space (4.33, 1.67)→(62.33, 59.67), no clipping.
+  `tools/akamugi_atlas_report.json` records sha / bytes / bbox.  The 18 tap
+  FX frames are 64 px PNGs `akamugi_fx_{hearts,stars,notes}_{0..5}.png`
+  sampled mid-phase (PR frame 0 of each effects clip is fully transparent).
+- **Film** `demo/app/remotecall/akamugi_film.h` (header-only, host-side, no
+  UIKit): `AkamugiFilmBuild(seed, W, H, slots, stats)` fills 1800 slots at
+  dt = 1/30 s.  Storyboard: slots 0–89 lounge, 90–177 run (4 strides, host
+  moves `dir·96 pt` along x at the run cadence), 178–252 sit, 253–324 snack,
+  325–384 drowsy, 385–504 sleep, 505–540 yawn, roam from 541, tail lounge
+  phase-aligned so slot 1799 == slot 0 (cell 103, flip 0, home xy).
+  Locomotion: walk 8.5 pt / 27-slot cycle, trot 10 pt / 18, run 24 pt / 22;
+  cadence multiplier ramps 1.35→1.0 (12 slots) and back for accel/decel so
+  the ground speed always equals stride × cadence (no paw slide); a 6-slot
+  stand beat precedes every flip.  Hops use the jump clip's air slots 9..29
+  (`lift = 0.5·900·t·(0.7−t)`, max ≈55 pt, base y ≥ 92).  Activities: sit
+  75 / sniff 48 / scratch 36 / lounge 96 / drowsy 60 / sleep 150 / bow 36 /
+  yawn 36 / stand 24 slots.  Roam targets stay in `[36, W−36] × [0.30H,
+  0.70H]`, |dy| ≤ 0.5|dx|, 60–260 pt; return-home uses a zigzag waypoint
+  router under the same slope rule; the whole plan is seed-driven (clock
+  folded like v6.0) and has a deterministic fallback so every seed closes.
+  `tools/akamugi_check.c` (run in CI) asserts bounds, seam, gait lock,
+  jump curve, coverage and a 527-seed × 3-size scan: 0 failures, 16,333 gait
+  lock samples in the 6-seed suite.
+- **SpringBoard build** (v7 `RCDuoRunOverlay`, prefix `RCDuoFilm*`):
+  one 64 pt container; layer `contents` = atlas CGImage, `contentsScale` 3;
+  three CAKeyframeAnimations added with `setHidden:NO` in one transaction:
+  • `contentsRect` — `calculationMode = discrete`, 1800 pointers referencing
+  133 shared cell NSValues (one 14,400 B write + `arrayWithObjects:count:`);
+  • `position` — CAKeyframeAnimation `path`, 901 CGPoint = `slots[2k]` for
+  k = 0..899 plus `slots[0]` (14,416 B write + `CGPathCreateMutable` +
+  `CGPathAddLines`);  • `transform.scale.x` — discrete mirror, shared
+  ±1 NSNumber values, keyTimes at every flip (`0 … 1.0`, keyCount ==
+  valueCount).  Two extra 0.25 s run-loop pauses (`mugi-phase-film`,
+  `mugi-phase-move`) keep the long sequence from blocking SpringBoard's main
+  thread; array buffer raised 0x2000 → 0x5000.  Removed: the v5 500-slot
+  film / body matrix and the whole v6 portrait vector builder plus its
+  in-app FX PNG renderer.
+- **FX**: 3 UIImageViews loaded from the 18 bundle PNGs
+  (`imageWithContentsOfFile:` — 18 calls instead of v6.0's byte push which
+  cost ~100 RemoteCall spills per 8 KB frame);
+  durations 0.90 / 0.84 / 1.02 s, repeatCount 1; one recognizer host
+  (keyWindow, fallback firstWindow) with 1/2/3-finger recognizers → 3
+  recognizers instead of 6.
+- **Logs**: `RC DUO AKAMUGI b=film cells=133 slots=1800 fps=30 flips=%d
+  hops=%d`, `RC DUO FX b=shape=1 kinds=3 frames=6`, `RC DUO TAP hosts=1
+  recognizers=3`, PASS `RC DUO CALL overlay=PASS mode=akamugi-film
+  window=… pose=… slots=1800 cells=133 film=1 akamugi=1 fx=1 setup_ms=…`;
+  failures `RC DUO AKAMUGI b=0 step=<slots|build|tracks|image|atlas|cgimage>`.
+  Budget estimate ≈ 880–900 RemoteCall dispatches (80 B/spill), same class
+  as v5.7's proven ~900 / 11.3 s.
+- **Tests / CI**: `demo/tests/audit_static.py` rewritten for v7 (19 PNG
+  resources in the pbxproj, atlas 3072×1920, FX 18 × 64×64, cells json,
+  film log strings, no `RCDuoAkamugi`/`MGV*`/old film symbols, versions);
+  both workflows run `tools/akamugi_check.c`; the m15 workflow also runs a
+  non-blocking macOS CA replay check (`tools/akamugi_ca_check.m`).  Version
+  7.0 / build 70.

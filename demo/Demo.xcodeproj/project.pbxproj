@@ -50,6 +50,25 @@
 		A10000000000000000000034 /* krw_ane_write.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000057 /* krw_ane_write.m */; };
 		A10000000000000000000035 /* krw_util.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000059 /* krw_util.m */; };
 		A10000000000000000000036 /* kernel_layout.c in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005B /* kernel_layout.c */; };
+		C10000000000000000000030 /* akamugi_film.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000030 /* akamugi_film.png */; };
+		C10000000000000000000031 /* akamugi_fx_hearts_0.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000031 /* akamugi_fx_hearts_0.png */; };
+		C10000000000000000000032 /* akamugi_fx_hearts_1.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000032 /* akamugi_fx_hearts_1.png */; };
+		C10000000000000000000033 /* akamugi_fx_hearts_2.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000033 /* akamugi_fx_hearts_2.png */; };
+		C10000000000000000000034 /* akamugi_fx_hearts_3.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000034 /* akamugi_fx_hearts_3.png */; };
+		C10000000000000000000035 /* akamugi_fx_hearts_4.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000035 /* akamugi_fx_hearts_4.png */; };
+		C10000000000000000000036 /* akamugi_fx_hearts_5.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000036 /* akamugi_fx_hearts_5.png */; };
+		C10000000000000000000037 /* akamugi_fx_stars_0.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000037 /* akamugi_fx_stars_0.png */; };
+		C10000000000000000000038 /* akamugi_fx_stars_1.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000038 /* akamugi_fx_stars_1.png */; };
+		C10000000000000000000039 /* akamugi_fx_stars_2.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000039 /* akamugi_fx_stars_2.png */; };
+		C1000000000000000000003A /* akamugi_fx_stars_3.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000003A /* akamugi_fx_stars_3.png */; };
+		C1000000000000000000003B /* akamugi_fx_stars_4.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000003B /* akamugi_fx_stars_4.png */; };
+		C1000000000000000000003C /* akamugi_fx_stars_5.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000003C /* akamugi_fx_stars_5.png */; };
+		C1000000000000000000003D /* akamugi_fx_notes_0.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000003D /* akamugi_fx_notes_0.png */; };
+		C1000000000000000000003E /* akamugi_fx_notes_1.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000003E /* akamugi_fx_notes_1.png */; };
+		C1000000000000000000003F /* akamugi_fx_notes_2.png in Resources */ = {isa = PBXBuildFile; fileRef = C2000000000000000000003F /* akamugi_fx_notes_2.png */; };
+		C10000000000000000000040 /* akamugi_fx_notes_3.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000040 /* akamugi_fx_notes_3.png */; };
+		C10000000000000000000041 /* akamugi_fx_notes_4.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000041 /* akamugi_fx_notes_4.png */; };
+		C10000000000000000000042 /* akamugi_fx_notes_5.png in Resources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000042 /* akamugi_fx_notes_5.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -123,6 +142,25 @@
 		A20000000000000000000059 /* krw_util.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = krw_util.m; sourceTree = "<group>"; };
 		A2000000000000000000005A /* kernel_layout.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = kernel_layout.h; sourceTree = "<group>"; };
 		A2000000000000000000005B /* kernel_layout.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = kernel_layout.c; sourceTree = "<group>"; };
+		C20000000000000000000030 /* akamugi_film.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_film.png; sourceTree = "<group>"; };
+		C20000000000000000000031 /* akamugi_fx_hearts_0.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_hearts_0.png; sourceTree = "<group>"; };
+		C20000000000000000000032 /* akamugi_fx_hearts_1.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_hearts_1.png; sourceTree = "<group>"; };
+		C20000000000000000000033 /* akamugi_fx_hearts_2.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_hearts_2.png; sourceTree = "<group>"; };
+		C20000000000000000000034 /* akamugi_fx_hearts_3.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_hearts_3.png; sourceTree = "<group>"; };
+		C20000000000000000000035 /* akamugi_fx_hearts_4.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_hearts_4.png; sourceTree = "<group>"; };
+		C20000000000000000000036 /* akamugi_fx_hearts_5.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_hearts_5.png; sourceTree = "<group>"; };
+		C20000000000000000000037 /* akamugi_fx_stars_0.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_stars_0.png; sourceTree = "<group>"; };
+		C20000000000000000000038 /* akamugi_fx_stars_1.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_stars_1.png; sourceTree = "<group>"; };
+		C20000000000000000000039 /* akamugi_fx_stars_2.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_stars_2.png; sourceTree = "<group>"; };
+		C2000000000000000000003A /* akamugi_fx_stars_3.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_stars_3.png; sourceTree = "<group>"; };
+		C2000000000000000000003B /* akamugi_fx_stars_4.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_stars_4.png; sourceTree = "<group>"; };
+		C2000000000000000000003C /* akamugi_fx_stars_5.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_stars_5.png; sourceTree = "<group>"; };
+		C2000000000000000000003D /* akamugi_fx_notes_0.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_notes_0.png; sourceTree = "<group>"; };
+		C2000000000000000000003E /* akamugi_fx_notes_1.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_notes_1.png; sourceTree = "<group>"; };
+		C2000000000000000000003F /* akamugi_fx_notes_2.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_notes_2.png; sourceTree = "<group>"; };
+		C20000000000000000000040 /* akamugi_fx_notes_3.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_notes_3.png; sourceTree = "<group>"; };
+		C20000000000000000000041 /* akamugi_fx_notes_4.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_notes_4.png; sourceTree = "<group>"; };
+		C20000000000000000000042 /* akamugi_fx_notes_5.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = akamugi_fx_notes_5.png; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -170,6 +208,25 @@
 				A20000000000000000000036 /* remotecall.m */,
 				A2000000000000000000003A /* Assets.xcassets */,
 				C2000000000000000000001F /* kernelcache.iphone19,2-24A446 */,
+				C20000000000000000000030 /* akamugi_film.png */,
+				C20000000000000000000031 /* akamugi_fx_hearts_0.png */,
+				C20000000000000000000032 /* akamugi_fx_hearts_1.png */,
+				C20000000000000000000033 /* akamugi_fx_hearts_2.png */,
+				C20000000000000000000034 /* akamugi_fx_hearts_3.png */,
+				C20000000000000000000035 /* akamugi_fx_hearts_4.png */,
+				C20000000000000000000036 /* akamugi_fx_hearts_5.png */,
+				C20000000000000000000037 /* akamugi_fx_stars_0.png */,
+				C20000000000000000000038 /* akamugi_fx_stars_1.png */,
+				C20000000000000000000039 /* akamugi_fx_stars_2.png */,
+				C2000000000000000000003A /* akamugi_fx_stars_3.png */,
+				C2000000000000000000003B /* akamugi_fx_stars_4.png */,
+				C2000000000000000000003C /* akamugi_fx_stars_5.png */,
+				C2000000000000000000003D /* akamugi_fx_notes_0.png */,
+				C2000000000000000000003E /* akamugi_fx_notes_1.png */,
+				C2000000000000000000003F /* akamugi_fx_notes_2.png */,
+				C20000000000000000000040 /* akamugi_fx_notes_3.png */,
+				C20000000000000000000041 /* akamugi_fx_notes_4.png */,
+				C20000000000000000000042 /* akamugi_fx_notes_5.png */,
 			);
 			path = app;
 			sourceTree = "<group>";
@@ -349,6 +406,25 @@
 				C10000000000000000000022 /* read_s9_template.hwx in Resources */,
 				C10000000000000000000023 /* zero_s6_template.hwx in Resources */,
 				C10000000000000000000024 /* zero_s9_template.hwx in Resources */,
+				C10000000000000000000030 /* akamugi_film.png in Resources */,
+				C10000000000000000000031 /* akamugi_fx_hearts_0.png in Resources */,
+				C10000000000000000000032 /* akamugi_fx_hearts_1.png in Resources */,
+				C10000000000000000000033 /* akamugi_fx_hearts_2.png in Resources */,
+				C10000000000000000000034 /* akamugi_fx_hearts_3.png in Resources */,
+				C10000000000000000000035 /* akamugi_fx_hearts_4.png in Resources */,
+				C10000000000000000000036 /* akamugi_fx_hearts_5.png in Resources */,
+				C10000000000000000000037 /* akamugi_fx_stars_0.png in Resources */,
+				C10000000000000000000038 /* akamugi_fx_stars_1.png in Resources */,
+				C10000000000000000000039 /* akamugi_fx_stars_2.png in Resources */,
+				C1000000000000000000003A /* akamugi_fx_stars_3.png in Resources */,
+				C1000000000000000000003B /* akamugi_fx_stars_4.png in Resources */,
+				C1000000000000000000003C /* akamugi_fx_stars_5.png in Resources */,
+				C1000000000000000000003D /* akamugi_fx_notes_0.png in Resources */,
+				C1000000000000000000003E /* akamugi_fx_notes_1.png in Resources */,
+				C1000000000000000000003F /* akamugi_fx_notes_2.png in Resources */,
+				C10000000000000000000040 /* akamugi_fx_notes_3.png in Resources */,
+				C10000000000000000000041 /* akamugi_fx_notes_4.png in Resources */,
+				C10000000000000000000042 /* akamugi_fx_notes_5.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -430,7 +506,7 @@
 				ARCHS = arm64e;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 61;
+				CURRENT_PROJECT_VERSION = 70;
 				GENERATE_INFOPLIST_FILE = NO;
 				HEADER_SEARCH_PATHS = (
 					"$(SRCROOT)/App",
@@ -440,7 +516,7 @@
 					"$(SRCROOT)/../third_party/partial/include",
 				);
 				INFOPLIST_FILE = app/info.plist;
-				MARKETING_VERSION = 6.1;
+				MARKETING_VERSION = 7.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lcompression",
@@ -464,7 +540,7 @@
 				ARCHS = arm64e;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 61;
+				CURRENT_PROJECT_VERSION = 70;
 				GENERATE_INFOPLIST_FILE = NO;
 				HEADER_SEARCH_PATHS = (
 					"$(SRCROOT)/App",
@@ -474,7 +550,7 @@
 					"$(SRCROOT)/../third_party/partial/include",
 				);
 				INFOPLIST_FILE = app/info.plist;
-				MARKETING_VERSION = 6.1;
+				MARKETING_VERSION = 7.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lcompression",

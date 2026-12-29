@@ -44,7 +44,7 @@ struct ContentView: View {
         Step(number: 4, title: "接管 SpringBoard 线程"),
         Step(number: 5, title: "远程调用测试"),
         Step(number: 6, title: "搭建麦麦窗口"),
-        Step(number: 7, title: "载入阿卡姆吉矢量与身体动画"),
+        Step(number: 7, title: "载入赤麦图集与物理影片"),
         Step(number: 8, title: "植入点击互动"),
         Step(number: 9, title: "恢复现场并完成"),
     ]
@@ -72,10 +72,10 @@ struct ContentView: View {
 
     private static let appVersion: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
-            as? String ?? "6.1"
+            as? String ?? "7.0"
     private static let buildNumber: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")
-            as? String ?? "61"
+            as? String ?? "70"
 
     @AppStorage("mugi.pet.running") private var petRunning = false
     @AppStorage("mugi.pet.boot") private var petBoot: Double = 0
@@ -107,7 +107,7 @@ struct ContentView: View {
         case .takeOver: return "正在接管 SpringBoard 线程…"
         case .remoteTest: return "正在远程调用测试…"
         case .window: return "正在搭建麦麦窗口…"
-        case .image: return "正在准备矢量与动作素材…"
+        case .image: return "正在准备赤麦图集与素材…"
         case .animation: return "正在写入行为与互动…"
         case .restore: return "正在恢复现场…"
         default: return "准备中…"
