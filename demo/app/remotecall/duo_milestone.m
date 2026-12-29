@@ -9880,6 +9880,16 @@ static BOOL RCDuoMugiString(RCDuoMugiSetup *setup, size_t offset,
     return YES;
 }
 
+/* Retain an object in the target for the life of the overlay.  Keyframe
+ * arrays, CAAnimation objects and the KVC/CA key strings are autoreleased;
+ * setup runs several run-loop slices after creating them, so pin one
+ * reference explicitly instead of relying on the target's autorelease pool
+ * surviving the slices. */
+static BOOL RCDuoMugiRetain(RCDuoMugiSetup *setup, uint64_t object) {
+    if (!object) return NO;
+    return RCDuoMugiMsg(setup, object, "retain", 0, 0, 0, 0, 0, NULL);
+}
+
 /* Leaves the double of a numeric literal (atof on the remote string) in d0
  * and sends the message immediately: no remote call may sit in between. */
 static BOOL RCDuoMugiSetDouble(RCDuoMugiSetup *setup, uint64_t object,
@@ -10013,25 +10023,25 @@ static BOOL RCDuoMugiMakeStructValue(RCDuoMugiSetup *setup,
 }
 
 static BOOL RCDuoMugiSetLayerRect(RCDuoMugiSetup *setup, uint64_t layer,
-                                  size_t keyOffset, double x, double y,
+                                  uint64_t keyString, double x, double y,
                                   double width, double height) {
     RCDuoRect rect = {x, y, width, height};
     return RCDuoSetViewStruct(setup->signer, setup->targetThread,
         setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
         setup->pendingActive, setup->objcMsgSend, setup->setjmpFn,
         setup->valueClass, setup->scratch, setup->buffer + setup->offsetCGRect,
-        setup->buffer + keyOffset, layer, &rect, sizeof(rect), setup->logger,
+        keyString, layer, &rect, sizeof(rect), setup->logger,
         RCDuoMugiError(setup), @"mugi-layer-rect");
 }
 
 static BOOL RCDuoMugiSetLayerPoint(RCDuoMugiSetup *setup, uint64_t layer,
-                                   size_t keyOffset, double x, double y) {
+                                   uint64_t keyString, double x, double y) {
     double point[2] = {x, y};
     return RCDuoSetViewStruct(setup->signer, setup->targetThread,
         setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
         setup->pendingActive, setup->objcMsgSend, setup->setjmpFn,
         setup->valueClass, setup->scratch, setup->buffer + setup->offsetCGPoint,
-        setup->buffer + keyOffset, layer, point, sizeof(point), setup->logger,
+        keyString, layer, point, sizeof(point), setup->logger,
         RCDuoMugiError(setup), @"mugi-layer-point");
 }
 
@@ -10040,13 +10050,19 @@ static BOOL RCDuoMugiSetLayerPoint(RCDuoMugiSetup *setup, uint64_t layer,
  * the pet for ~1.5 s (opacity keyframes hold 1,1,0 and forwards-fill).
  * Any failure is logged as `RC DUO PROBE b=shape=0 step=...` and the pet
  * setup continues untouched. */
+#define RCDUO_MUGI_ENABLE_B_PROBE 0
+
 static void RCDuoMugiProbeShapeLayer(RCDuoMugiSetup *setup,
                                      uint64_t containerLayer,
-                                     size_t offsetBounds,
-                                     size_t offsetPosition,
+                                     uint64_t keyBounds,
+                                     uint64_t keyPosition,
                                      size_t offsetOpacity,
                                      size_t offsetForwards,
                                      size_t offsetProbeSeconds) {
+    if (!RCDUO_MUGI_ENABLE_B_PROBE) {
+        RCLog(setup->logger, @"RC DUO PROBE b=shape=0 step=disabled");
+        return;
+    }
     uint64_t colorSpaceFn = (uint64_t)(uintptr_t)dlsym(
         RTLD_DEFAULT, "CGColorSpaceCreateDeviceRGB");
     uint64_t colorCreateFn = (uint64_t)(uintptr_t)dlsym(
@@ -10130,9 +10146,9 @@ static void RCDuoMugiProbeShapeLayer(RCDuoMugiSetup *setup,
         !layer ||
         !RCDuoMugiMsg(setup, layer, "init", 0, 0, 0, 0, 0, &layer) ||
         !layer ||
-        !RCDuoMugiSetLayerRect(setup, layer, offsetBounds, 0.0, 0.0, 22.0,
+        !RCDuoMugiSetLayerRect(setup, layer, keyBounds, 0.0, 0.0, 22.0,
             22.0) ||
-        !RCDuoMugiSetLayerPoint(setup, layer, offsetPosition, 32.0, -9.0) ||
+        !RCDuoMugiSetLayerPoint(setup, layer, keyPosition, 32.0, -9.0) ||
         !RCDuoMugiMsg(setup, layer, "setPath:", 1, path, 0, 0, 0, NULL) ||
         !RCDuoMugiMsg(setup, layer, "setFillColor:", 1, color, 0, 0, 0,
             NULL)) goto done;
@@ -10480,7 +10496,8 @@ static BOOL RCDuoRunOverlay(
     }
     uint64_t filmArray = 0;
     if (!RCDuoMugiArrayFromObjects(&setup, arrayBuffer, filmPtrs,
-            RCDuoPetFilmSlots, @"mugi-film", &filmArray)) return NO;
+            RCDuoPetFilmSlots, @"mugi-film", &filmArray) ||
+        !RCDuoMugiRetain(&setup, filmArray)) return NO;
     if (!RCDuoRemotePhasePauseString(signer, targetThread,
             targetOriginalOptions, exceptionPort, pending, pendingActive,
             setup.buffer + offsetPause, atofFn, runLoopFn, runLoopMode,
@@ -10501,19 +10518,24 @@ static BOOL RCDuoRunOverlay(
                 setjmpFn, arrayBuffer, points, sizeof(points), logger, error,
                 @"mugi-points")) return NO;
     }
-    uint64_t movePtrs[RCDuoPetFilmSlots + 1] = {0};
+    /* The move values are retained by the array as they are created, so the
+     * three run-loop slices below never sit between value creation and the
+     * first retain.  (v5.4 packed these pointers and paused before building
+     * the array; moveArray keeps the proven retain-each-step layout.) */
+    uint64_t moveArray = 0;
+    if (!RCDuoMugiNewArray(&setup, &moveArray) ||
+        !RCDuoMugiRetain(&setup, moveArray)) return NO;
     for (unsigned index = 0; index < positionCount; ++index) {
+        uint64_t value = 0;
         if (!RCDuoMugiMakePointValue(&setup, arrayBuffer + index * 16,
-                &movePtrs[index])) return NO;
+                &value) ||
+            !RCDuoMugiArrayAdd(&setup, moveArray, value)) return NO;
         if ((index == 124 || index == 249 || index == 374) &&
             !RCDuoRemotePhasePauseString(signer, targetThread,
                 targetOriginalOptions, exceptionPort, pending, pendingActive,
                 setup.buffer + offsetPause, atofFn, runLoopFn, runLoopMode,
                 logger, error, @"mugi-phase-path")) return NO;
     }
-    uint64_t moveArray = 0;
-    if (!RCDuoMugiArrayFromObjects(&setup, arrayBuffer, movePtrs,
-            positionCount, @"mugi-move", &moveArray)) return NO;
     if (!RCDuoRemotePhasePauseString(signer, targetThread,
             targetOriginalOptions, exceptionPort, pending, pendingActive,
             setup.buffer + offsetPause, atofFn, runLoopFn, runLoopMode,
@@ -10529,7 +10551,15 @@ static BOOL RCDuoRunOverlay(
         !RCDuoMugiString(&setup, offsetContentsRect, &keyContentsRect) ||
         !RCDuoMugiString(&setup, offsetContentsScale, &keyContentsScale) ||
         !RCDuoMugiString(&setup, offsetTransform, &keyTransform) ||
-        !RCDuoMugiString(&setup, offsetDiscrete, &discreteMode)) return NO;
+        !RCDuoMugiString(&setup, offsetDiscrete, &discreteMode) ||
+        !RCDuoMugiRetain(&setup, keyFrame) ||
+        !RCDuoMugiRetain(&setup, keyPosition) ||
+        !RCDuoMugiRetain(&setup, keyBounds) ||
+        !RCDuoMugiRetain(&setup, keyCenter) ||
+        !RCDuoMugiRetain(&setup, keyContentsRect) ||
+        !RCDuoMugiRetain(&setup, keyContentsScale) ||
+        !RCDuoMugiRetain(&setup, keyTransform) ||
+        !RCDuoMugiRetain(&setup, discreteMode)) return NO;
     setup.keyFrame = keyFrame;
     setup.keyBounds = keyBounds;
     setup.keyCenter = keyCenter;
@@ -10544,7 +10574,8 @@ static BOOL RCDuoRunOverlay(
         !RCDuoMugiSetDouble(&setup, cellAnimation, "setDuration:",
             offsetFilmSeconds) ||
         !RCDuoMugiSetDouble(&setup, cellAnimation, "setRepeatDuration:",
-            offsetHuge)) return NO;
+            offsetHuge) ||
+        !RCDuoMugiRetain(&setup, cellAnimation)) return NO;
 
     /* ---- body language: 27 quantised CATransform3D matrices, 501 slots ---- */
     {
@@ -10568,7 +10599,8 @@ static BOOL RCDuoRunOverlay(
     }
     uint64_t bodyArray = 0;
     if (!RCDuoMugiArrayFromObjects(&setup, arrayBuffer, bodyPtrs,
-            RCDuoPetFilmSlots + 1, @"mugi-body", &bodyArray)) return NO;
+            RCDuoPetFilmSlots + 1, @"mugi-body", &bodyArray) ||
+        !RCDuoMugiRetain(&setup, bodyArray)) return NO;
     if (!RCDuoRemotePhasePauseString(signer, targetThread,
             targetOriginalOptions, exceptionPort, pending, pendingActive,
             setup.buffer + offsetPause, atofFn, runLoopFn, runLoopMode,
@@ -10581,7 +10613,8 @@ static BOOL RCDuoRunOverlay(
         !RCDuoMugiSetDouble(&setup, bodyAnimation, "setDuration:",
             offsetFilmSeconds) ||
         !RCDuoMugiSetDouble(&setup, bodyAnimation, "setRepeatDuration:",
-            offsetHuge)) return NO;
+            offsetHuge) ||
+        !RCDuoMugiRetain(&setup, bodyAnimation)) return NO;
 
     uint64_t moveAnimation = 0;
     if (!RCDuoMugiMsg(&setup, setup.keyframeClass, "animationWithKeyPath:", 1,
@@ -10591,7 +10624,8 @@ static BOOL RCDuoRunOverlay(
         !RCDuoMugiSetDouble(&setup, moveAnimation, "setDuration:",
             offsetFilmSeconds) ||
         !RCDuoMugiSetDouble(&setup, moveAnimation, "setRepeatDuration:",
-            offsetHuge)) return NO;
+            offsetHuge) ||
+        !RCDuoMugiRetain(&setup, moveAnimation)) return NO;
 
     /* ---- the window, the film view and the three FX views ---- */
     uint64_t app = 0, windows = 0, firstWindow = 0, scene = 0;
@@ -10659,7 +10693,7 @@ static BOOL RCDuoRunOverlay(
             &containerLayer) || !containerLayer ||
         !RCDuoMugiMsg(&setup, containerLayer, "setContents:", 1, atlasCGImage,
             0, 0, 0, NULL) ||
-        !RCDuoMugiSetLayerRect(&setup, containerLayer, offsetContentsRect,
+        !RCDuoMugiSetLayerRect(&setup, containerLayer, keyContentsRect,
             0.0, 0.0, 1.0 / (double)RCDuoAtlasCols,
             1.0 / (double)RCDuoAtlasRows)) return NO;
     {
@@ -10796,8 +10830,8 @@ static BOOL RCDuoRunOverlay(
             bodyAnimation, keyTransform, 0, 0, NULL) ||
         !RCDuoMugiMsg(&setup, containerLayer, "addAnimation:forKey:", 2,
             moveAnimation, keyPosition, 0, 0, NULL)) return NO;
-    RCDuoMugiProbeShapeLayer(&setup, containerLayer, offsetBounds,
-        offsetPosition, offsetOpacity, offsetForwards, offsetProbeSeconds);
+    RCDuoMugiProbeShapeLayer(&setup, containerLayer, keyBounds,
+        keyPosition, offsetOpacity, offsetForwards, offsetProbeSeconds);
     if (!RCDuoMugiMsg(&setup, window, "setHidden:", 1, 0, 0, 0, 0, NULL))
         return NO;
     gRCDuoOverlayWindow = window;
@@ -10991,6 +11025,10 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
     RCInitializePACSigner(&pacSigner);
     RCDuoExceptionMessage firstException = {0};
     RCDuoExceptionMessage returnException = {0};
+    RCDuoProcBSDInfo targetIdentity = {0};
+    BOOL targetIdentityValid = NO;
+    BOOL targetKnown = NO;
+    BOOL targetProcessAlive = NO;
     BOOL success = NO;
 
     RCLog(logger, @"RC DUO BEGIN slide=0x%016llx", info.kernelSlide);
@@ -11099,6 +11137,10 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
         goto cleanup;
     }
     gRCDuoLastSpringBoardPID = springBoardPID;
+    targetKnown = YES;
+    targetIdentityValid =
+        RCReadProcessIdentity(springBoardPID, &targetIdentity, NULL) &&
+        RCProcessIdentityIsLiveSpringBoard(&targetIdentity, NULL);
     if (progress) progress(1);
     targetListHead = targetTask + o->task_threads;
     if (!RCReadPointer(targetListHead, &targetThread,
@@ -11528,6 +11570,16 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
             @"final restore state was not the canonical NO_PTRAUTH snapshot");
         goto cleanup;
     }
+    /* If SpringBoard died from the remote fault, its old thread/task slots
+     * have been freed and can carry a new MTE tag.  Any further kernel read
+     * through the cached pointers (even a read-before-write in KRW) would
+     * tag-check fault and panic the kernel.  Check the userland process
+     * identity before touching the target again; cleanup repeats the check
+     * before every target-memory step. */
+    if (targetKnown &&
+        !RCVerifyLiveSpringBoardIdentity(springBoardPID,
+            targetIdentityValid ? &targetIdentity : NULL, &operationError,
+            @"restore liveness")) goto cleanup;
     if (!RCWrite64(guardWordAddress, originalGuardWord, &operationError,
                    @"task_exc_guard restore")) goto cleanup;
     guardPatched = NO;
@@ -11568,6 +11620,10 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
             repeatedException.state.pc]);
         goto cleanup;
     }
+    if (targetKnown &&
+        !RCVerifyLiveSpringBoardIdentity(springBoardPID,
+            targetIdentityValid ? &targetIdentity : NULL, &operationError,
+            @"post-restore liveness")) goto cleanup;
     RCLog(logger, @"RC DUO RESTORE verified=1 repeat_exception=0");
 
     // The target is running again.  Clear the last (BAD_ACCESS) handler slot
@@ -11615,6 +11671,14 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
     success = YES;
 
 cleanup:
+    targetProcessAlive = targetKnown &&
+        RCVerifyLiveSpringBoardIdentity(springBoardPID,
+            targetIdentityValid ? &targetIdentity : NULL, NULL,
+            @"remote-call cleanup liveness");
+    if (targetKnown && !targetProcessAlive && !success) {
+        RCLog(logger,
+            @"RC DUO CLEANUP target_gone=1 stale_kernel_access_skipped=1");
+    }
     if (replyReadSessionOpen) {
         if (RCReadSessionEnd(&replySessionError,
                              @"reply-bulk cleanup")) {
@@ -11655,7 +11719,7 @@ cleanup:
             @"RC DUO CLEANUP target_quarantined=1 reason=not-parked ast_armed=1 reboot_required=1");
     }
 
-    if (!injectionPatched && guardFieldsPatched &&
+    if (targetProcessAlive && !injectionPatched && guardFieldsPatched &&
         (targetParked || !actionsMayBeInstalled)) {
         BOOL fieldsRestored =
             RCWrite64(machInfoAddress, originalMachInfo, NULL,
@@ -11664,7 +11728,7 @@ cleanup:
                       @"cleanup mach_exc code");
         if (fieldsRestored) guardFieldsPatched = NO;
     }
-    if (!injectionPatched && guardPatched &&
+    if (targetProcessAlive && !injectionPatched && guardPatched &&
         (targetParked || !actionsMayBeInstalled) &&
         !(firstExceptionReceived && !firstExceptionReplied &&
           !returnExceptionReceived)) {
@@ -11685,7 +11749,8 @@ cleanup:
         RCLog(logger,
               @"RC DUO CLEANUP target_handler_retained=1 reason=threads-ro-rotated reboot_required=1");
     }
-    if (!success && firstExceptionReceived && !firstExceptionReplied) {
+    if (!success && firstExceptionReceived && !firstExceptionReplied &&
+        targetProcessAlive) {
         NSError *replyError = nil;
         if (!RCPrepareCrossProcessExceptionReply(
                 targetThread, targetOriginalOptions, @"failure-first",
@@ -11699,7 +11764,8 @@ cleanup:
             targetParked = NO;
         }
     }
-    if (!success && returnExceptionReceived && !returnExceptionReplied) {
+    if (!success && returnExceptionReceived && !returnExceptionReplied &&
+        targetProcessAlive) {
         NSError *replyError = nil;
         const RCDuoThreadState *failureState =
             (targetNoPtrauthEnabled && firstExceptionReceived &&
@@ -11722,7 +11788,8 @@ cleanup:
                   replyError.localizedDescription ?: @"unknown");
         }
     }
-    if (!injectionPatched && guardPatched && !targetParked) {
+    if (targetProcessAlive && !injectionPatched && guardPatched &&
+        !targetParked) {
         if (RCWrite64(guardWordAddress, originalGuardWord, NULL,
                       @"post-reply cleanup task_exc_guard")) {
             guardPatched = NO;

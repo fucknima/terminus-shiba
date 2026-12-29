@@ -74,6 +74,9 @@ def main() -> None:
         "RCQuiesceTransportFlags",
         "mugi-phase-body",
         "mugi-phase-window",
+        "RCDuoMugiRetain",
+        "RC DUO PROBE b=shape=0 step=disabled",
+        "target_gone=1 stale_kernel_access_skipped=1",
     ):
         assert invariant in duo
     for value in ("0xfffffe000b7c8840", "0xfffffe000b87f948"):
@@ -99,8 +102,8 @@ def main() -> None:
     # only film texture loaded by the overlay (contentsRect keyframes).
     assert (APP / "mugi_film_atlas.png").is_file()
     assert "mugi_film_atlas.png" in project
-    assert "MARKETING_VERSION = 5.4;" in project
-    assert "CURRENT_PROJECT_VERSION = 54;" in project
+    assert "MARKETING_VERSION = 5.5;" in project
+    assert "CURRENT_PROJECT_VERSION = 55;" in project
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
 
