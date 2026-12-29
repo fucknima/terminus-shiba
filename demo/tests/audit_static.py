@@ -101,8 +101,8 @@ def main() -> None:
     assert "mugi_stand" not in read(APP / "content_view.swift")
     assert (APP / "MugiVector" / "MugiVector.h").is_file()
     assert (APP / "MugiVector" / "MugiVectorData.h").is_file()
-    assert "MARKETING_VERSION = 6.0;" in project
-    assert "CURRENT_PROJECT_VERSION = 60;" in project
+    assert "MARKETING_VERSION = 6.1;" in project
+    assert "CURRENT_PROJECT_VERSION = 61;" in project
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
 

@@ -508,3 +508,20 @@ With the probe validated and the stop session moved to the held-port path
 - **Overlay PASS line**: `overlay=PASS mode=mugi-vector … body=1 vector=1
   akamugi=1 fx=1 setup_ms=…`.
 - Version 6.0 / build 60.
+
+## v6.1: fix portrait builder failing at the root art layer
+
+- **Bug in v6.0**: the skip-if-identity / skip-if-zero conditions in
+  `RCDuoAkamugiMakeShapeLayer` and `RCDuoAkamugiMakePlainLayer` were written as
+  positive OR terms inside the failure `if (...) return NO;` chain.  Setting
+  the root art layer's position succeeded, the expression evaluated to true,
+  and the builder returned `NO` before setting the transform or adding the
+  layer.  On device the setup log stopped at `RC DUO AKAMUGI b=0 step=art`
+  (no `akamugi-xf-bytes`, no `addSublayer:`), and the overlay failed.
+- **Fix**: the conditions now express failure explicitly:
+  `((posX != 0 || posY != 0) && !RCDuoMugiSetLayerPoint(...))` and
+  `(!RCDuoAkamugiTransformIsIdentity(transform) && !RCDuoAkamugiSetTransform(...))`.
+  The root art layer now gets its scale 0.95 transform and is added to the
+  container; all 13 shape layers, 18 animations, 3 FX image views and the tap
+  recognizers can build.
+- Version 6.1 / build 61.

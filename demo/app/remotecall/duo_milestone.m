@@ -10305,11 +10305,11 @@ static BOOL RCDuoAkamugiMakeShapeLayer(RCDuoMugiSetup *setup,
             bounds[1], bounds[2], bounds[3]) ||
         !RCDuoMugiSetLayerPoint(setup, layer, style->keyAnchorPoint,
             anchorX, anchorY) ||
-        ((posX == 0.0 && posY == 0.0) ||
-            RCDuoMugiSetLayerPoint(setup, layer, style->keyPosition,
+        ((posX != 0.0 || posY != 0.0) &&
+            !RCDuoMugiSetLayerPoint(setup, layer, style->keyPosition,
                 posX, posY)) ||
-        (RCDuoAkamugiTransformIsIdentity(transform) ||
-            RCDuoAkamugiSetTransform(setup, style, layer, transform)) ||
+        (!RCDuoAkamugiTransformIsIdentity(transform) &&
+            !RCDuoAkamugiSetTransform(setup, style, layer, transform)) ||
         !RCDuoAkamugiSetOpacity(setup, layer, style->keyOpacity, opacity) ||
         !RCDuoMugiMsg(setup, parent, "addSublayer:", 1, layer, 0, 0, 0, NULL))
         return NO;
@@ -10333,11 +10333,11 @@ static BOOL RCDuoAkamugiMakePlainLayer(RCDuoMugiSetup *setup,
             64.0, 64.0) ||
         !RCDuoMugiSetLayerPoint(setup, layer, style->keyAnchorPoint,
             anchorX, anchorY) ||
-        ((posX == 0.0 && posY == 0.0) ||
-            RCDuoMugiSetLayerPoint(setup, layer, style->keyPosition,
+        ((posX != 0.0 || posY != 0.0) &&
+            !RCDuoMugiSetLayerPoint(setup, layer, style->keyPosition,
                 posX, posY)) ||
-        (RCDuoAkamugiTransformIsIdentity(transform) ||
-            RCDuoAkamugiSetTransform(setup, style, layer, transform)) ||
+        (!RCDuoAkamugiTransformIsIdentity(transform) &&
+            !RCDuoAkamugiSetTransform(setup, style, layer, transform)) ||
         !RCDuoMugiMsg(setup, parent, "addSublayer:", 1, layer, 0, 0, 0, NULL))
         return NO;
     *layerOut = layer;
