@@ -202,6 +202,43 @@ a 512-byte heap overrun plus garbage cell rects.  v5.3 allocates 0x800 and
 steps 32 bytes; nothing else in the film/body/probe setup changed.
 `MARKETING_VERSION` 5.3 / build 53.
 
+## v5.4: shorten the RemoteCall setup (v5.3 device reboot)
+
+v5.3 device log (`Documents/Demo.log`, 24A446): setup ran cleanly through the
+atlas cell values, film array, position values and cell animation, then the log
+ended abruptly in the body-array loop 28 `addObject:`s after
+`mugi-phase-body-3` (call ~2259, ~13 s into the session) — no `valid=0`,
+no cleanup/FAIL lines, i.e. the app/device went down with the target parked.
+v5.0 (which worked on device) finished its whole overlay in 2146 calls /
+12.2 s, so v5.3 simply pushed the session past the proven envelope: each
+remote call is a Mach exception round trip whose `thread_options` clear costs
+two ANE model loads through the observed-write path (~4500 model loads by the
+crash point, and per the KRW source repeated model creation while the trigger
+is active can damage the app heap).
+
+v5.4 cuts the session roughly in half without changing the rendered result:
+- **Packed keyframe arrays** — the film/position/body arrays are no longer
+  built with 500+ remote `addObject:` calls each.  The NSValue pointers are
+  copied into the target with the existing 80-byte `setjmp` register spills and
+  each whole array is created by one `+[NSArray arrayWithObjects:count:]`
+  call.  One shared `0x2000` target buffer is reused for cells (1536 B), film
+  pointers (4000 B), points (8016 B), position pointers (4008 B), matrices
+  (3456 B) and body pointers (4008 B); the last point spill ends at
+  8000 + 176 = 8176 bytes, inside the allocation (v5.2's 0x400 buffer / 16-byte
+  stride overrun stays fixed: 0x800 + 32-byte stride is now part of the shared
+  buffer).
+- **Quieter per-call trace** — the state-reply transport quiesce no longer
+  emits `transport-quiesce state=begin/done` for every remote call (failures
+  still log); each call keeps its `RC DUO STATE_REPLY` and `RC DUO CALL` lines.
+  This removes two `NSString`/`NSData`/`fsync` app-heap allocations per call
+  around the ANE writes and shortens the wall time.
+- **Pause layout** — 10 short (0.25 s) run-loop slices: `mugi-phase-0`,
+  `mugi-phase-film`, `mugi-phase-path` ×3, `mugi-phase-move`,
+  `mugi-phase-body`, `mugi-phase-window` (before the recognizer batch),
+  `mugi-phase-2`, `mugi-phase-3-checkin`.  Setup is ~1390 remote calls / ~7 s,
+  well inside v5.0's proven 2146-call / 12.2 s envelope.
+- Version 5.4 / build 54.
+
 ## Use
 
 Build the `Demo` target unsigned, then sign it with your own tool (SideStore, Feather,

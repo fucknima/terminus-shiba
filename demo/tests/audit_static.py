@@ -69,6 +69,11 @@ def main() -> None:
         "CATransform3D",
         "RC DUO PROBE b=shape=",
         "RCDuoMugiBodyMatrixIndex",
+        "arrayWithObjects:count:",
+        "RCDuoMugiArrayFromObjects",
+        "RCQuiesceTransportFlags",
+        "mugi-phase-body",
+        "mugi-phase-window",
     ):
         assert invariant in duo
     for value in ("0xfffffe000b7c8840", "0xfffffe000b87f948"):
@@ -94,8 +99,8 @@ def main() -> None:
     # only film texture loaded by the overlay (contentsRect keyframes).
     assert (APP / "mugi_film_atlas.png").is_file()
     assert "mugi_film_atlas.png" in project
-    assert "MARKETING_VERSION = 5.3;" in project
-    assert "CURRENT_PROJECT_VERSION = 53;" in project
+    assert "MARKETING_VERSION = 5.4;" in project
+    assert "CURRENT_PROJECT_VERSION = 54;" in project
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
 

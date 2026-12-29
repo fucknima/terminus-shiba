@@ -635,11 +635,19 @@ static BOOL RCWriteMonotonicMax64(uint64_t address, uint64_t value,
     return NO;
 }
 
-static BOOL RCQuiesceTransport(uint32_t timeoutMs, krw_log_block_t logger,
-                               NSError **error, NSString *phase) {
-    RCLog(logger,
-          @"RC DUO IO phase=transport-quiesce state=begin label=%@ timeout_ms=%u",
-          phase, timeoutMs);
+/* `announce` keeps the begin/done trace for the setup phases, while the
+ * per-remote-call state-reply quiesce runs quiet: four traced lines per
+ * call (each an NSString + NSData + fsync in the app heap) is a large part
+ * of both the session wall time and the app-heap churn around the ANE
+ * writes.  Failures are always traced. */
+static BOOL RCQuiesceTransportFlags(uint32_t timeoutMs, krw_log_block_t logger,
+                                    NSError **error, NSString *phase,
+                                    BOOL announce) {
+    if (announce) {
+        RCLog(logger,
+              @"RC DUO IO phase=transport-quiesce state=begin label=%@ timeout_ms=%u",
+              phase, timeoutMs);
+    }
     NSError *workerError = nil;
     int status = KRWStatusPrimitiveFailed;
     if (RCWorkerUsable()) {
@@ -665,10 +673,17 @@ static BOOL RCQuiesceTransport(uint32_t timeoutMs, krw_log_block_t logger,
               phase, krw_last_error().length ? krw_last_error() : @"unknown");
         return NO;
     }
-    RCLog(logger,
-          @"RC DUO IO phase=transport-quiesce state=done label=%@",
-          phase);
+    if (announce) {
+        RCLog(logger,
+              @"RC DUO IO phase=transport-quiesce state=done label=%@",
+              phase);
+    }
     return YES;
+}
+
+static BOOL RCQuiesceTransport(uint32_t timeoutMs, krw_log_block_t logger,
+                               NSError **error, NSString *phase) {
+    return RCQuiesceTransportFlags(timeoutMs, logger, error, phase, YES);
 }
 
 static uint64_t RCCanonicalize(uint64_t value) {
@@ -6510,8 +6525,9 @@ static BOOL RCPrepareCrossProcessExceptionReply(
     if (!RCWrite64(kernelThread + o->thread_options, originalOptions,
                    error, [phase stringByAppendingString:
                        @" TH_IN_MACH_EXCEPTION clear"]) ||
-        !RCQuiesceTransport(180000, logger, error,
-                            [@"state-reply-" stringByAppendingString:phase])) {
+        !RCQuiesceTransportFlags(180000, logger, error,
+                                 [@"state-reply-" stringByAppendingString:phase],
+                                 NO)) {
         return NO;
     }
     RCLog(logger,
@@ -9333,6 +9349,15 @@ static BOOL RCDuoSetViewStruct(
  * sparkle), so a tap never draws a second dog on top of the film.  All CA
  * animations are added in the same transaction as `setHidden:NO` — a
  * hidden-window commit is dropped on this target (upstream device note).
+ *
+ * v5.4 (safety): the three keyframe arrays are packed into one shared
+ * 0x2000 target buffer as NSValue pointers and each array is created by a
+ * single +[NSArray arrayWithObjects:count:] call (the old 500+ addObject:
+ * loops cost a Mach exception round trip, and two ANE model loads for the
+ * thread_options clear, per element).  The per-call state-reply quiesce no
+ * longer emits begin/done log lines (failures still log).  Setup drops from
+ * ~2700 remote calls to ~1300 with every main-thread slice well under 1 s,
+ * staying inside v5.0's proven 2146-call / 12.2 s envelope.
  */
 
 enum {
@@ -9799,6 +9824,7 @@ typedef struct {
     uint64_t stringClass;
     uint64_t numberClass;
     uint64_t mutableArrayClass;
+    uint64_t arrayClass;
     uint64_t valueClass;
     uint64_t keyframeClass;
     uint64_t tapClass;
@@ -9876,6 +9902,35 @@ static BOOL RCDuoMugiNewArray(RCDuoMugiSetup *setup, uint64_t *arrayOut) {
 static BOOL RCDuoMugiArrayAdd(RCDuoMugiSetup *setup, uint64_t array,
                               uint64_t object) {
     return RCDuoMugiMsg(setup, array, "addObject:", 1, object, 0, 0, 0, NULL);
+}
+
+/* Build a whole NSArray in one +[NSArray arrayWithObjects:count:] call:
+ * the object pointers are copied into the target with the same 80-byte
+ * setjmp register spills used for the coordinate buffers, then the class
+ * method retains every object at once.  A 500-element array costs 51
+ * remote calls instead of 500 addObject: round trips (and the per-call
+ * thread_options clear costs two ANE model loads each on device). */
+static BOOL RCDuoMugiArrayFromObjects(RCDuoMugiSetup *setup,
+                                      uint64_t buffer,
+                                      const uint64_t *objects,
+                                      size_t count,
+                                      NSString *label,
+                                      uint64_t *arrayOut) {
+    if (!objects || !count || !arrayOut) return NO;
+    if (!RCDuoRemoteWriteBytes(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort,
+            setup->pending, setup->pendingActive, setup->setjmpFn, buffer,
+            objects, count * sizeof(uint64_t), setup->logger,
+            RCDuoMugiError(setup), label)) return NO;
+    uint64_t array = 0;
+    if (!RCDuoMugiMsg(setup, setup->arrayClass,
+            "arrayWithObjects:count:", 2, buffer, (uint64_t)count, 0, 0,
+            &array) || !array) {
+        RCDuoMugiSetError(setup, 184, @"mugi array creation failed");
+        return NO;
+    }
+    *arrayOut = array;
+    return YES;
 }
 
 static BOOL RCDuoMugiSetViewRect(RCDuoMugiSetup *setup, uint64_t object,
@@ -10301,13 +10356,14 @@ static BOOL RCDuoRunOverlay(
     setup.stringClass = RCDuoClass(signer, "NSString");
     setup.numberClass = RCDuoClass(signer, "NSNumber");
     setup.mutableArrayClass = RCDuoClass(signer, "NSMutableArray");
+    setup.arrayClass = RCDuoClass(signer, "NSArray");
     setup.valueClass = RCDuoClass(signer, "NSValue");
     setup.keyframeClass = RCDuoClass(signer, "CAKeyframeAnimation");
     setup.tapClass = RCDuoClass(signer, "UITapGestureRecognizer");
     if (!setup.appClass || !setup.windowClass || !setup.viewClass ||
         !setup.imageClass || !setup.imageViewClass || !setup.stringClass ||
-        !setup.numberClass || !setup.mutableArrayClass || !setup.valueClass ||
-        !setup.keyframeClass || !setup.tapClass) {
+        !setup.numberClass || !setup.mutableArrayClass || !setup.arrayClass ||
+        !setup.valueClass || !setup.keyframeClass || !setup.tapClass) {
         if (error) *error = RCError(165,
             @"mugi UIKit class resolution failed");
         return NO;
@@ -10363,20 +10419,35 @@ static BOOL RCDuoRunOverlay(
     RCDuoMugiFilm film;
     RCDuoMugiBuildFilm(seed, startX, startY, minX, maxX, minY, maxY, &film);
 
-    /* 48 shared cell NSValues: one CGRect per atlas cell.
-     * RCDuoRect / CGRect is 4 doubles = 32 bytes -> 48 * 32 = 1536 bytes
-     * (0x600); allocate 0x800.  (v5.2 allocated 0x400 and stepped 16 bytes,
-     * overrunning the target heap and crashing SpringBoard mid-setup.) */
-    arguments[0] = 0x800;
+    /* ---- one shared 0x2000 target scratch for the keyframe arrays ----
+     * v5.3 built the film/position/body values arrays with 500+ remote
+     * addObject: calls each.  Every remote call is a full Mach exception
+     * round trip whose thread_options clear costs two ANE model loads on
+     * device; v5.3's log ended abruptly at call ~2259 (no FAIL/cleanup
+     * lines), so v5.4 stays far inside v5.0's proven call budget instead:
+     * the NSValue pointers are copied into the target with the 80-byte
+     * setjmp register spills and each whole array is built by one
+     * +[NSArray arrayWithObjects:count:] call.  The buffer is reused
+     * sequentially for cells (1536 B), film pointers (4000 B), points
+     * (8016 B), position pointers (4008 B), matrices (3456 B) and body
+     * pointers (4008 B).  The spill's setjmp stores at most 176 bytes per
+     * 80-byte chunk, so the last point spill (8000 + 176 = 8176) fits
+     * the 0x2000 allocation; every other write has a wider margin. */
+    arguments[0] = 0x2000;
     if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, mallocFn, arguments, 1,
             NULL, 0, &result, logger, error,
-            @"mugi-cells-malloc")) return NO;
-    uint64_t cellsBuffer = result;
-    if (!cellsBuffer) {
-        if (error) *error = RCError(166, @"mugi cell buffer failed");
+            @"mugi-array-malloc")) return NO;
+    uint64_t arrayBuffer = result;
+    if (!arrayBuffer) {
+        if (error) *error = RCError(166, @"mugi array buffer failed");
         return NO;
     }
+
+    /* 48 shared cell NSValues: one CGRect per atlas cell.
+     * RCDuoRect / CGRect is 4 doubles = 32 bytes -> 48 * 32 = 1536 bytes
+     * (0x600).  (v5.2 allocated 0x400 and stepped 16 bytes, overrunning the
+     * target heap and crashing SpringBoard mid-setup.) */
     {
         double cells[RCDuoAtlasCellCount * 4];
         for (unsigned cell = 0; cell < RCDuoAtlasCellCount; ++cell) {
@@ -10389,54 +10460,34 @@ static BOOL RCDuoRunOverlay(
         }
         if (!RCDuoRemoteWriteBytes(signer, targetThread,
                 targetOriginalOptions, exceptionPort, pending, pendingActive,
-                setjmpFn, cellsBuffer, cells, sizeof(cells), logger, error,
+                setjmpFn, arrayBuffer, cells, sizeof(cells), logger, error,
                 @"mugi-cells")) return NO;
     }
     uint64_t cellValues[RCDuoAtlasCellCount] = {0};
     for (unsigned cell = 0; cell < RCDuoAtlasCellCount; ++cell) {
-        if (!RCDuoMugiMakeStructValue(&setup, cellsBuffer + cell * 32,
+        if (!RCDuoMugiMakeStructValue(&setup, arrayBuffer + cell * 32,
                 offsetCGRect, &cellValues[cell])) return NO;
-        if (cell == 23 && !RCDuoRemotePhasePauseString(signer,
-                targetThread, targetOriginalOptions, exceptionPort, pending,
-                pendingActive, setup.buffer + offsetPause, atofFn, runLoopFn,
-                runLoopMode, logger, error, @"mugi-phase-atlas")) return NO;
     }
+
     /* Discrete keyframe values use N entries with implicit N+1 keyTimes
      * ([0, 1/N, ..., 1]), so N = 500 gives exactly one 0.12 s slot per value
      * and the last slot wraps to cell 0 at the 60 s loop point. */
-    uint64_t filmArray = 0;
-    if (!RCDuoMugiNewArray(&setup, &filmArray)) return NO;
+    uint64_t filmPtrs[RCDuoPetFilmSlots];
     for (unsigned slot = 0; slot < RCDuoPetFilmSlots; ++slot) {
         unsigned cell = RCDuoMugiFilmCell(film.pose[slot],
                                           film.right[slot]);
-        if (!RCDuoMugiArrayAdd(&setup, filmArray, cellValues[cell]))
-            return NO;
-        if (slot == 124 && !RCDuoRemotePhasePauseString(signer,
-                targetThread, targetOriginalOptions, exceptionPort, pending,
-                pendingActive, setup.buffer + offsetPause, atofFn, runLoopFn,
-                runLoopMode, logger, error, @"mugi-phase-film-1")) return NO;
-        if (slot == 249 && !RCDuoRemotePhasePauseString(signer,
-                targetThread, targetOriginalOptions, exceptionPort, pending,
-                pendingActive, setup.buffer + offsetPause, atofFn, runLoopFn,
-                runLoopMode, logger, error, @"mugi-phase-film-2")) return NO;
-        if (slot == 374 && !RCDuoRemotePhasePauseString(signer,
-                targetThread, targetOriginalOptions, exceptionPort, pending,
-                pendingActive, setup.buffer + offsetPause, atofFn, runLoopFn,
-                runLoopMode, logger, error, @"mugi-phase-film-3")) return NO;
+        filmPtrs[slot] = cellValues[cell];
     }
+    uint64_t filmArray = 0;
+    if (!RCDuoMugiArrayFromObjects(&setup, arrayBuffer, filmPtrs,
+            RCDuoPetFilmSlots, @"mugi-film", &filmArray)) return NO;
+    if (!RCDuoRemotePhasePauseString(signer, targetThread,
+            targetOriginalOptions, exceptionPort, pending, pendingActive,
+            setup.buffer + offsetPause, atofFn, runLoopFn, runLoopMode,
+            logger, error, @"mugi-phase-film")) return NO;
 
     /* one CGPoint per slot boundary (hop / bob baked into the path) */
     const unsigned positionCount = RCDuoPetFilmSlots + 1;
-    arguments[0] = 0x2000;
-    if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, mallocFn, arguments, 1,
-            NULL, 0, &result, logger, error,
-            @"mugi-points-malloc")) return NO;
-    uint64_t pointsBuffer = result;
-    if (!pointsBuffer) {
-        if (error) *error = RCError(166, @"mugi points buffer failed");
-        return NO;
-    }
     {
         double points[2 * (RCDuoPetFilmSlots + 1)];
         for (unsigned index = 0; index < RCDuoPetFilmSlots; ++index) {
@@ -10447,22 +10498,26 @@ static BOOL RCDuoRunOverlay(
         points[RCDuoPetFilmSlots * 2 + 1] = points[1];
         if (!RCDuoRemoteWriteBytes(signer, targetThread,
                 targetOriginalOptions, exceptionPort, pending, pendingActive,
-                setjmpFn, pointsBuffer, points, sizeof(points), logger, error,
+                setjmpFn, arrayBuffer, points, sizeof(points), logger, error,
                 @"mugi-points")) return NO;
     }
-    uint64_t moveArray = 0;
-    if (!RCDuoMugiNewArray(&setup, &moveArray)) return NO;
+    uint64_t movePtrs[RCDuoPetFilmSlots + 1] = {0};
     for (unsigned index = 0; index < positionCount; ++index) {
-        uint64_t value = 0;
-        if (!RCDuoMugiMakePointValue(&setup, pointsBuffer + index * 16,
-                &value) ||
-            !RCDuoMugiArrayAdd(&setup, moveArray, value)) return NO;
-        if ((index == 125 || index == 250 || index == 375) &&
+        if (!RCDuoMugiMakePointValue(&setup, arrayBuffer + index * 16,
+                &movePtrs[index])) return NO;
+        if ((index == 124 || index == 249 || index == 374) &&
             !RCDuoRemotePhasePauseString(signer, targetThread,
                 targetOriginalOptions, exceptionPort, pending, pendingActive,
                 setup.buffer + offsetPause, atofFn, runLoopFn, runLoopMode,
                 logger, error, @"mugi-phase-path")) return NO;
     }
+    uint64_t moveArray = 0;
+    if (!RCDuoMugiArrayFromObjects(&setup, arrayBuffer, movePtrs,
+            positionCount, @"mugi-move", &moveArray)) return NO;
+    if (!RCDuoRemotePhasePauseString(signer, targetThread,
+            targetOriginalOptions, exceptionPort, pending, pendingActive,
+            setup.buffer + offsetPause, atofFn, runLoopFn, runLoopMode,
+            logger, error, @"mugi-phase-move")) return NO;
 
     uint64_t keyFrame = 0, keyPosition = 0, keyBounds = 0, keyCenter = 0;
     uint64_t keyContentsRect = 0, keyContentsScale = 0, keyTransform = 0;
@@ -10492,50 +10547,32 @@ static BOOL RCDuoRunOverlay(
             offsetHuge)) return NO;
 
     /* ---- body language: 27 quantised CATransform3D matrices, 501 slots ---- */
-    arguments[0] = 0x1000;
-    if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, mallocFn, arguments, 1,
-            NULL, 0, &result, logger, error,
-            @"mugi-matrix-malloc")) return NO;
-    uint64_t matrixBuffer = result;
-    if (!matrixBuffer) {
-        if (error) *error = RCError(166, @"mugi matrix buffer failed");
-        return NO;
-    }
     {
         double matrices[RCDuoMugiBodyMatrixCount * 16];
         for (unsigned index = 0; index < RCDuoMugiBodyMatrixCount; ++index)
             RCDuoMugiBodyMatrix(index, matrices + index * 16);
         if (!RCDuoRemoteWriteBytes(signer, targetThread,
                 targetOriginalOptions, exceptionPort, pending, pendingActive,
-                setjmpFn, matrixBuffer, matrices, sizeof(matrices), logger,
+                setjmpFn, arrayBuffer, matrices, sizeof(matrices), logger,
                 error, @"mugi-matrices")) return NO;
     }
     uint64_t matrixValues[RCDuoMugiBodyMatrixCount] = {0};
     for (unsigned index = 0; index < RCDuoMugiBodyMatrixCount; ++index) {
-        if (!RCDuoMugiMakeStructValue(&setup, matrixBuffer + index * 128,
+        if (!RCDuoMugiMakeStructValue(&setup, arrayBuffer + index * 128,
                 offsetCATransform3D, &matrixValues[index])) return NO;
     }
-    uint64_t bodyArray = 0;
-    if (!RCDuoMugiNewArray(&setup, &bodyArray)) return NO;
+    uint64_t bodyPtrs[RCDuoPetFilmSlots + 1];
     for (unsigned slot = 0; slot <= RCDuoPetFilmSlots; ++slot) {
         unsigned index = slot < RCDuoPetFilmSlots ? slot : 0;
-        unsigned matrix = RCDuoMugiBodyMatrixIndex(&film, index);
-        if (!RCDuoMugiArrayAdd(&setup, bodyArray, matrixValues[matrix]))
-            return NO;
-        if (slot == 124 && !RCDuoRemotePhasePauseString(signer,
-                targetThread, targetOriginalOptions, exceptionPort, pending,
-                pendingActive, setup.buffer + offsetPause, atofFn, runLoopFn,
-                runLoopMode, logger, error, @"mugi-phase-body-1")) return NO;
-        if (slot == 249 && !RCDuoRemotePhasePauseString(signer,
-                targetThread, targetOriginalOptions, exceptionPort, pending,
-                pendingActive, setup.buffer + offsetPause, atofFn, runLoopFn,
-                runLoopMode, logger, error, @"mugi-phase-body-2")) return NO;
-        if (slot == 374 && !RCDuoRemotePhasePauseString(signer,
-                targetThread, targetOriginalOptions, exceptionPort, pending,
-                pendingActive, setup.buffer + offsetPause, atofFn, runLoopFn,
-                runLoopMode, logger, error, @"mugi-phase-body-3")) return NO;
+        bodyPtrs[slot] = matrixValues[RCDuoMugiBodyMatrixIndex(&film, index)];
     }
+    uint64_t bodyArray = 0;
+    if (!RCDuoMugiArrayFromObjects(&setup, arrayBuffer, bodyPtrs,
+            RCDuoPetFilmSlots + 1, @"mugi-body", &bodyArray)) return NO;
+    if (!RCDuoRemotePhasePauseString(signer, targetThread,
+            targetOriginalOptions, exceptionPort, pending, pendingActive,
+            setup.buffer + offsetPause, atofFn, runLoopFn, runLoopMode,
+            logger, error, @"mugi-phase-body")) return NO;
     uint64_t bodyAnimation = 0;
     if (!RCDuoMugiMsg(&setup, setup.keyframeClass, "animationWithKeyPath:", 1,
             keyTransform, 0, 0, 0, &bodyAnimation) || !bodyAnimation ||
@@ -10664,6 +10701,11 @@ static BOOL RCDuoRunOverlay(
     if (!RCDuoMugiMsg(&setup, window, "addSubview:", 1, container, 0, 0, 0,
             NULL)) return NO;
     if (progress) progress(5);
+    /* Let SpringBoard's main loop breathe before the recognizer batch. */
+    if (!RCDuoRemotePhasePauseString(signer, targetThread,
+            targetOriginalOptions, exceptionPort, pending, pendingActive,
+            setup.buffer + offsetPause, atofFn, runLoopFn, runLoopMode,
+            logger, error, @"mugi-phase-window")) return NO;
 
     /* ---- tap gestures (1/2/3 fingers) on the visible SpringBoard windows ---- */
     uint64_t hosts[RCDuoPetMaxHosts] = {0};
