@@ -731,3 +731,44 @@ at random, with proper transitions.
   install (and per finger), not per tap; the sticker auto-clears after its
   reel (trailing transparent frames) and the film continues underneath.
 - Version 7.2 / build 72.
+
+## v7.3: takeover TRO dance hardened — hide the dummy thread from thread walkers
+
+Device report after 7.2: the setup session wedged at the takeover step and the
+device rebooted.  `Demo.log` ended at `RC DUO IO phase=owner-store state=done
+mode=queued-worker`; `worker.log` ended at `WORKER TRO seq=889 start=received`
+(no `signature=PASS`); the panic log is `watchdog timeout: no checkins from
+watchdogd in 91 seconds`.  This is the same deadlock class the v5.7 notes
+described for the stop-session TRO dance, now hit by the setup dance:
+
+- the dance forges the dummy thread's `thread_mutex` (owner = the wake
+  thread's ctid) while the helper parks on `thread_lock(dummy)`;
+- PerfPowerServices' `PLCoalitionAgent` walks the app's listed threads
+  (`task_threads` / `thread_info` locks every thread) and blocks on that
+  forged mutex; while blocked it can hold the power/ANE lock the worker's ANE
+  model loads need → worker stalls inside `krw_kread_bulk_session_begin` /
+  exact writes, controller waits in `RCDuoWorkerIOTROFinish`, watchdogd
+  starves → panic.  7.2 had no setup-path changes; the race is in the
+  long-standing TRO dance and the earlier runs simply won it.
+
+Fix (`duo_milestone.m`, inside `RCSetExceptionPortWithTRODance`):
+- **`RCDuoTRODummyUnlink`** — before the owner store, take the dummy thread
+  off `selfTask`'s thread list so `task_threads` / `thread_info` walkers never
+  see it during the forged window.  Strict validation first: `prev` must be a
+  kernel back-pointer slot that currently holds the dummy (LIST-style
+  `thread_task_threads` next + `+8` back-pointer), `next` must be 0 or a
+  thread whose back-pointer returns to the dummy; circular sentinels or any
+  mismatch leave the thread linked (log `RC DUO TRO dummy-unlink skipped=1`)
+  and the dance behaves as before.  Logs `RC DUO TRO dummy-unlink prev=…
+  next=… head=…`.
+- **`RCDuoTRODummyRelink`** — after the forge is gone (worker path: after the
+  wake and helper exit; direct path: after the mutex release), verify the slot
+  still points where the unlink left it, then restore `prev->next = dummy`
+  and `next->prev = &dummy->next`.  Logs `RC DUO TRO dummy-relink …` /
+  `failed=1`; a failure after the helper resumed skips the relink instead of
+  re-exposing a forged mutex (`dummy-relink skipped=1`).
+- No other behaviour change in 7.3 (art, film, reactions, pbxproj resources
+  are 7.2's).  Residual race: a walk that already snapshotted the dummy
+  before the unlink could still lock it, but that snapshot-to-lock span is
+  milliseconds instead of the multi-second forged window.
+- Version 7.3 / build 73.
