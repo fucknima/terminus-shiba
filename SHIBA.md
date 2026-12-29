@@ -262,6 +262,30 @@ v5.5 changes:
   `RCDuoMugiRetain`.
 - Version 5.5 / build 55.
 
+## v5.6: re-enable the B probe (vector / Lottie-style route feasibility)
+
+v5.5 removed the only known fault in the vector probe path (the KVC keys for
+`bounds`/`position` were raw C strings); with the sprite film now verified on
+device, v5.6 turns `RCDUO_MUGI_ENABLE_B_PROBE` back on so the first transaction
+also creates the `CAShapeLayer` orange dot (`CGColorSpaceCreateDeviceRGB` →
+`CGColorCreate`, `CGPathCreateMutable` → `CGPathAddLines(24 points)`,
+`setPath:`/`setFillColor:`, an opacity keyframe `1,1,0` over 3 s with
+`forwards` fill, then `addSublayer:`), all in the same hidden
+window transaction as the film.
+
+- On success, `Demo.log` contains
+  `RC DUO PROBE b=shape=1 path=1 color=1 layer=0x... dot=1 size=22 pos=32,-9 duration=3`
+  and a small orange dot appears above the pet for ~1.5 s.  That confirms the
+  CAShapeLayer/CGColor/CGPath (Lottie-style) vector channel works on this
+  target — the prerequisite for moving the pet's limbs/outline into vector
+  shape layers in a later build.
+- On any missing symbol or step failure it logs
+  `RC DUO PROBE b=shape=0 step=<symbols|malloc|write|colorspace|color|path|lines|layer|opacity>`
+  and the pet itself continues untouched (the probe is non-fatal).
+- The pet still renders through the proven atlas film + transform + position
+  tracks; nothing about the film changes.
+- Version 5.6 / build 56.
+
 ## Use
 
 Build the `Demo` target unsigned, then sign it with your own tool (SideStore, Feather,

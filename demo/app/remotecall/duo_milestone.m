@@ -10045,12 +10045,14 @@ static BOOL RCDuoMugiSetLayerPoint(RCDuoMugiSetup *setup, uint64_t layer,
         RCDuoMugiError(setup), @"mugi-layer-point");
 }
 
-/* B-feasibility probe (v5.2): create a CAShapeLayer with a CGPath polygon and
- * a CGColor fill straight from RemoteCall C calls and show a small dot above
- * the pet for ~1.5 s (opacity keyframes hold 1,1,0 and forwards-fill).
- * Any failure is logged as `RC DUO PROBE b=shape=0 step=...` and the pet
- * setup continues untouched. */
-#define RCDUO_MUGI_ENABLE_B_PROBE 0
+/* B-feasibility probe (v5.2, re-enabled in v5.6): create a CAShapeLayer with
+ * a CGPath polygon and a CGColor fill straight from RemoteCall C calls and
+ * show a small dot above the pet for ~1.5 s (opacity keyframes 1,1,0 with
+ * forwards fill).  Seeing the dot proves the CAShapeLayer/CGPath/CGColor
+ * (Lottie-style) vector route is viable on this target.  Any failure is
+ * logged as `RC DUO PROBE b=shape=0 step=...` and the pet setup continues
+ * untouched. */
+#define RCDUO_MUGI_ENABLE_B_PROBE 1
 
 static void RCDuoMugiProbeShapeLayer(RCDuoMugiSetup *setup,
                                      uint64_t containerLayer,
