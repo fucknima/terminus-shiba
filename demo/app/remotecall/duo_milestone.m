@@ -9330,11 +9330,12 @@ static BOOL RCDuoSetViewStruct(
  *   - contentsRect flips through the 16x10 atlas cell table (2700 slots);
  *   - a 1351-point position path walks the dog across the whole screen;
  *   - a discrete transform.scale.x track mirrors it at every turnaround.
- * The atlas (akamugi_film.png) and 18 FX PNGs load from the app bundle;
- * three UIImageViews hold the hearts / stars / notes pulse frames, driven
- * by 1/2/3 finger tap recognizers mounted on every visible SpringBoard
- * window (up to RCDuoPetMaxHosts).  All three tracks are added in the same
- * transaction as setHidden:NO, followed by the 0.4 s
+ * The atlas (akamugi_film.png) and 3 of the 6 reaction sticker sets
+ * (akamugi_react_<preset>_<f>.png, 14 frames each, picked by a host-side
+ * LCG) load from the app bundle; three UIImageViews hold those sticker
+ * animations, driven by 1/2/3 finger tap recognizers mounted on every
+ * visible SpringBoard window (up to RCDuoPetMaxHosts).  All three tracks
+ * are added in the same transaction as setHidden:NO, followed by the 0.4 s
  * mugi-phase-3-checkin pause.
  */
 
@@ -9342,11 +9343,31 @@ enum {
     RCDuoPetTag = 0x53484942,           /* 'SHIB' */
     RCDuoPetMaxHosts = 8,
     RCDuoPetMaxRecognizers = 32,
-    RCDuoPetFxFrames = 6,
-    RCDuoPetFxCount = 3,
+    RCDuoReactPresets = 6,
+    RCDuoReactFrames = 14,
+    RCDuoReactPick = 3,
+};
+static const char *const RCDuoReactNames[RCDuoReactPresets] = {
+    "sit", "wave", "beg", "tilt", "scratch", "belly",
 };
 static const uint64_t RCDuoPetAssocKey = 0x53484942ULL;
 static const double RCDuoMugiPetSize = 64.0;   /* about one home screen icon */
+
+/* Host-side LCG + Fisher-Yates: pick RCDuoReactPick distinct presets out of
+ * RCDuoReactPresets.  pick[0..2] are the 1/2/3 finger reactions. */
+static void RCDuoPickReacts(uint32_t seed, unsigned pick[RCDuoReactPick]) {
+    unsigned order[RCDuoReactPresets];
+    for (unsigned i = 0; i < RCDuoReactPresets; ++i) order[i] = i;
+    uint32_t state = seed ? seed : 0x9e3779b9u;
+    for (unsigned i = RCDuoReactPresets; i > 1; --i) {
+        state = state * 1664525u + 1013904223u;
+        unsigned j = (unsigned)((state >> 16) % i);
+        unsigned tmp = order[i - 1];
+        order[i - 1] = order[j];
+        order[j] = tmp;
+    }
+    for (unsigned r = 0; r < RCDuoReactPick; ++r) pick[r] = order[r];
+}
 
 typedef struct {
     RCDuoPACSigner *signer;
@@ -9655,8 +9676,8 @@ static BOOL RCDuoFilmTracks(RCDuoMugiSetup *setup,
     *moveAnimationOut = 0;
     *mirrorAnimationOut = 0;
 
-    /* 133 cell NSValues: one 32-byte CGRect per atlas cell, written in one
-     * 4256-byte block, then valueWithBytes:objCType: per cell. */
+    /* AKA_CELLS_USED cell NSValues: one 32-byte CGRect per atlas cell,
+     * written in one block, then valueWithBytes:objCType: per cell. */
     {
         double cells[AKA_CELLS_USED * 4];
         for (unsigned cell = 0; cell < AKA_CELLS_USED; ++cell) {
@@ -9867,7 +9888,7 @@ static BOOL RCDuoRunOverlay(
     size_t offsetFilmSeconds, offsetHuge;
     size_t offsetContentsRect, offsetContentsScale;
     size_t offsetCalculationMode, offsetDiscrete, offsetScaleX;
-    size_t offsetFxDur0, offsetFxDur1, offsetFxDur2;
+    size_t offsetReactSeconds;
     size_t offsetOne, offsetMinusOne, offsetZero;
     char table[RCDuoOverlayTableMax] = {0};
     size_t length = 0;
@@ -9892,16 +9913,27 @@ static BOOL RCDuoRunOverlay(
     RC_PET_TEXT(offsetCheckin, "0.40");
     RC_PET_TEXT(offsetFilmSeconds, "90.0");
     RC_PET_TEXT(offsetHuge, "1000000000.0");
-    RC_PET_TEXT(offsetFxDur0, "0.90");
-    RC_PET_TEXT(offsetFxDur1, "0.84");
-    RC_PET_TEXT(offsetFxDur2, "1.02");
+    RC_PET_TEXT(offsetReactSeconds, "1.1667");
     RC_PET_TEXT(offsetOne, "1.0");
     RC_PET_TEXT(offsetMinusOne, "-1.0");
     RC_PET_TEXT(offsetZero, "0.0");
 #undef RC_PET_TEXT
 
     size_t atlasPathOffset = 0;
-    size_t fxPathOffsets[RCDuoPetFxCount][RCDuoPetFxFrames];
+    size_t reactPathOffsets[RCDuoReactPick][RCDuoReactFrames];
+    unsigned reactPick[RCDuoReactPick] = {0};
+    BOOL reactOK = YES;
+    const char *reactStep = "path";
+    /* (uint32_t)(CFAbsoluteTime * 1000) saturates to 0xFFFFFFFF on arm64,
+     * so fold the clock through 64 bits once; the film reuses seedClock and
+     * the reaction pick mixes its own constant into the same fold. */
+    uint64_t seedClock = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+    {
+        uint32_t reactSeed =
+            (uint32_t)(seedClock ^ (seedClock >> 32)) ^ 0x7f4a7c15u;
+        if (!reactSeed) reactSeed = 0x85ebca6bu;
+        RCDuoPickReacts(reactSeed, reactPick);
+    }
 #define RC_PET_PATH(variable, pathObject) do { \
     const char *_rep = [(pathObject) fileSystemRepresentation]; \
     size_t _len = strlen(_rep) + 1; \
@@ -9925,26 +9957,34 @@ static BOOL RCDuoRunOverlay(
         }
         RC_PET_PATH(atlasPathOffset, path);
     }
-    {
-        static const char *const kKind[RCDuoPetFxCount] = {
-            "hearts", "stars", "notes",
-        };
-        for (unsigned r = 0; r < RCDuoPetFxCount; ++r) {
-            for (unsigned f = 0; f < RCDuoPetFxFrames; ++f) {
-                char name[40];
-                int n = snprintf(name, sizeof(name), "akamugi_fx_%s_%u",
-                    kKind[r], f);
-                NSString *resource = (n > 0 && n < (int)sizeof(name)) ?
-                    [NSString stringWithUTF8String:name] : nil;
-                NSString *path = resource ?
-                    [bundle pathForResource:resource ofType:@"png"] : nil;
-                if (!path.length) {
-                    if (error) *error = RCError(166,
-                        @"akamugi FX asset is missing");
-                    return NO;
-                }
-                RC_PET_PATH(fxPathOffsets[r][f], path);
+    /* 3 picked presets x 14 sticker PNGs: a missing sticker only degrades
+     * the reaction overlay (the film keeps playing), so record the step and
+     * stop filling the table instead of failing the whole run. */
+    for (unsigned r = 0; reactOK && r < RCDuoReactPick; ++r) {
+        const char *preset = RCDuoReactNames[reactPick[r]];
+        for (unsigned f = 0; f < RCDuoReactFrames; ++f) {
+            char name[48];
+            int n = snprintf(name, sizeof(name), "akamugi_react_%s_%u",
+                preset, f);
+            NSString *resource = (n > 0 && n < (int)sizeof(name)) ?
+                [NSString stringWithUTF8String:name] : nil;
+            NSString *path = resource ?
+                [bundle pathForResource:resource ofType:@"png"] : nil;
+            if (!path.length) {
+                reactOK = NO;
+                reactStep = "path";
+                break;
             }
+            const char *rep = [path fileSystemRepresentation];
+            size_t len = strlen(rep) + 1;
+            if (length + len > sizeof(table)) {
+                reactOK = NO;
+                reactStep = "path";
+                break;
+            }
+            reactPathOffsets[r][f] = length;
+            memcpy(table + length, rep, len);
+            length += len;
         }
     }
 #undef RC_PET_PATH
@@ -10069,9 +10109,8 @@ static BOOL RCDuoRunOverlay(
     const double half = petSize * 0.5;
 
     /* (uint32_t)(CFAbsoluteTime * 1000) saturates to 0xFFFFFFFF on arm64, so
-     * every install used to replay one and the same film.  Fold the
-     * millisecond clock through 64 bits first. */
-    uint64_t seedClock = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
+     * every install used to replay one and the same film.  seedClock was
+     * already folded through 64 bits above. */
     uint32_t seed = (uint32_t)(seedClock ^ (seedClock >> 32)) ^ 0x9e3779b9u;
     if (!seed) seed = 0x51b4a7e3u;
 
@@ -10093,7 +10132,7 @@ static BOOL RCDuoRunOverlay(
         return NO;
     }
     RCLog(logger,
-        @"RC DUO AKAMUGI b=film cells=133 slots=2700 fps=30 flips=%d hops=%d",
+        @"RC DUO AKAMUGI b=film cells=106 slots=2700 fps=30 flips=%d hops=%d",
         filmStats.flips, filmStats.hops);
 
     arguments[0] = 0x7000;
@@ -10148,7 +10187,7 @@ static BOOL RCDuoRunOverlay(
         return NO;
     }
 
-    /* ---- the window, the film view and the three FX views ---- */
+    /* ---- the window, the film view and the three reaction views ---- */
     uint64_t app = 0, windows = 0, firstWindow = 0, scene = 0;
     if (!RCDuoMugiMsg(&setup, setup.appClass, "sharedApplication", 0, 0, 0, 0,
             0, &app) || !app ||
@@ -10226,36 +10265,35 @@ static BOOL RCDuoRunOverlay(
                 scaleNumber, keyContentsScale, 0, 0, NULL)) return NO;
     }
 
-    uint64_t fxViews[RCDuoPetFxCount] = {0};
+    uint64_t reactViews[RCDuoReactPick] = {0};
     {
-        const char *fxStep = "symbols";
-        BOOL fxOK = imageClass && imageViewClass;
-        size_t fxDurationOffsets[RCDuoPetFxCount] = {
-            offsetFxDur0, offsetFxDur1, offsetFxDur2,
-        };
+        if (reactOK && (!imageClass || !imageViewClass)) {
+            reactOK = NO;
+            reactStep = "symbols";
+        }
         void *savedErrorRef = setup.errorRef;
         setup.errorRef = NULL;
-        for (unsigned r = 0; fxOK && r < RCDuoPetFxCount; ++r) {
-            uint64_t imagePtrs[RCDuoPetFxFrames] = {0};
+        for (unsigned r = 0; reactOK && r < RCDuoReactPick; ++r) {
+            uint64_t imagePtrs[RCDuoReactFrames] = {0};
             uint64_t view = 0, imageArray = 0;
-            for (unsigned f = 0; f < RCDuoPetFxFrames && fxOK; ++f) {
+            for (unsigned f = 0; f < RCDuoReactFrames && reactOK; ++f) {
                 uint64_t pathString = 0, image = 0;
-                if (!RCDuoMugiString(&setup, fxPathOffsets[r][f],
+                if (!RCDuoMugiString(&setup, reactPathOffsets[r][f],
                         &pathString)) {
-                    fxStep = "string"; fxOK = NO; break;
+                    reactStep = "path"; reactOK = NO; break;
                 }
                 if (!RCDuoMugiMsg(&setup, imageClass,
                         "imageWithContentsOfFile:", 1, pathString, 0, 0, 0,
                         &image) || !image) {
-                    fxStep = "image"; fxOK = NO; break;
+                    reactStep = "image"; reactOK = NO; break;
                 }
                 imagePtrs[f] = image;
             }
-            if (!fxOK) break;
+            if (!reactOK) break;
             if (!RCDuoMugiArrayFromObjects(&setup, arrayBuffer, imagePtrs,
-                    RCDuoPetFxFrames, @"amakugi-fx-images", &imageArray) ||
+                    RCDuoReactFrames, @"amakugi-react-images", &imageArray) ||
                 !imageArray) {
-                fxStep = "array"; fxOK = NO; break;
+                reactStep = "array"; reactOK = NO; break;
             }
             if (!RCDuoMugiMsg(&setup, imageViewClass, "alloc", 0, 0, 0, 0, 0,
                     &view) || !view ||
@@ -10268,18 +10306,22 @@ static BOOL RCDuoRunOverlay(
                 !RCDuoMugiMsg(&setup, view, "setAnimationImages:", 1,
                     imageArray, 0, 0, 0, NULL) ||
                 !RCDuoMugiSetDouble(&setup, view, "setAnimationDuration:",
-                    fxDurationOffsets[r]) ||
+                    offsetReactSeconds) ||
                 !RCDuoMugiMsg(&setup, view, "setAnimationRepeatCount:", 1, 1,
                     0, 0, 0, NULL) ||
                 !RCDuoMugiMsg(&setup, container, "addSubview:", 1, view, 0, 0,
                     0, NULL)) {
-                fxStep = "view"; fxOK = NO; break;
+                reactStep = "view"; reactOK = NO; break;
             }
-            fxViews[r] = view;
+            reactViews[r] = view;
         }
         setup.errorRef = savedErrorRef;
-        if (fxOK) RCLog(logger, @"RC DUO FX b=shape=1 kinds=3 frames=6");
-        else RCLog(logger, @"RC DUO FX b=0 step=%s", fxStep);
+        if (reactOK)
+            RCLog(logger,
+                @"RC DUO REACT b=files=1 presets=6 pick=%d,%d,%d frames=14",
+                (int)reactPick[0], (int)reactPick[1], (int)reactPick[2]);
+        else
+            RCLog(logger, @"RC DUO REACT b=0 step=%s", reactStep);
     }
 
     if (!RCDuoMugiMsg(&setup, window, "addSubview:", 1, container, 0, 0, 0,
@@ -10296,7 +10338,7 @@ static BOOL RCDuoRunOverlay(
             setup.buffer + offsetPause, atofFn, runLoopFn, runLoopMode,
             logger, error, @"mugi-phase-2")) return NO;
 
-    if (fxViews[0] && fxViews[1] && fxViews[2]) {
+    if (reactViews[0] && reactViews[1] && reactViews[2]) {
         uint64_t startAnimatingSelector = RCDuoSelector(signer,
                                                         "startAnimating");
         if (!startAnimatingSelector || !tapClass) return NO;
@@ -10345,13 +10387,13 @@ static BOOL RCDuoRunOverlay(
         uint64_t recPtrs[RCDuoPetMaxRecognizers] = {0};
         unsigned recCount = 0;
         for (unsigned h = 0; h < hostCount; ++h) {
-            for (unsigned r = 0; r < RCDuoPetFxCount; ++r) {
+            for (unsigned r = 0; r < RCDuoReactPick; ++r) {
                 uint64_t recognizer = 0;
                 if (recCount >= RCDuoPetMaxRecognizers ||
                     !RCDuoMugiMsg(&setup, tapClass, "alloc", 0, 0, 0, 0, 0,
                         &recognizer) ||
                     !RCDuoMugiMsg(&setup, recognizer,
-                        "initWithTarget:action:", 2, fxViews[r],
+                        "initWithTarget:action:", 2, reactViews[r],
                         startAnimatingSelector, 0, 0, &recognizer) ||
                     !recognizer ||
                     !RCDuoMugiMsg(&setup, recognizer,

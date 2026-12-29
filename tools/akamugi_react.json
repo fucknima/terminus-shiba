@@ -1,0 +1,1362 @@
+{
+ "version": "7.2",
+ "size": 192,
+ "canvas_pt": 64.0,
+ "frames": 14,
+ "fps": 12,
+ "duration_s": 1.1667,
+ "card": {
+  "rect_pt": [
+   0.2,
+   0.2,
+   63.8,
+   63.8
+  ],
+  "radius_pt": 5.0,
+  "fill": "#FFF3DC",
+  "stroke": "#522610",
+  "stroke_width_pt": 1.6
+ },
+ "dog": {
+  "scale": 0.82,
+  "px": 157,
+  "centered": true
+ },
+ "pop": {
+  "in": {
+   "frames": [
+    0,
+    1
+   ],
+   "scale": [
+    0.55,
+    0.8
+   ],
+   "alpha": [
+    0.6,
+    0.9
+   ],
+   "source_frame_index": 0
+  },
+  "action": {
+   "frames": [
+    2,
+    9
+   ],
+   "scale": 1.0,
+   "alpha": 1.0,
+   "source_frame_index": "0..7"
+  },
+  "out": {
+   "frames": [
+    10,
+    11
+   ],
+   "scale": [
+    0.8,
+    0.5
+   ],
+   "alpha": [
+    0.6,
+    0.25
+   ],
+   "source_frame_index": 7
+  },
+  "blank": {
+   "frames": [
+    12,
+    13
+   ],
+   "alpha": 0.0
+  }
+ },
+ "frame_plan": [
+  {
+   "f": 0,
+   "scale": 0.55,
+   "alpha": 0.6,
+   "src": 0
+  },
+  {
+   "f": 1,
+   "scale": 0.8,
+   "alpha": 0.9,
+   "src": 0
+  },
+  {
+   "f": 2,
+   "scale": 1.0,
+   "alpha": 1.0,
+   "src": 0
+  },
+  {
+   "f": 3,
+   "scale": 1.0,
+   "alpha": 1.0,
+   "src": 1
+  },
+  {
+   "f": 4,
+   "scale": 1.0,
+   "alpha": 1.0,
+   "src": 2
+  },
+  {
+   "f": 5,
+   "scale": 1.0,
+   "alpha": 1.0,
+   "src": 3
+  },
+  {
+   "f": 6,
+   "scale": 1.0,
+   "alpha": 1.0,
+   "src": 4
+  },
+  {
+   "f": 7,
+   "scale": 1.0,
+   "alpha": 1.0,
+   "src": 5
+  },
+  {
+   "f": 8,
+   "scale": 1.0,
+   "alpha": 1.0,
+   "src": 6
+  },
+  {
+   "f": 9,
+   "scale": 1.0,
+   "alpha": 1.0,
+   "src": 7
+  },
+  {
+   "f": 10,
+   "scale": 0.8,
+   "alpha": 0.6,
+   "src": 7
+  },
+  {
+   "f": 11,
+   "scale": 0.5,
+   "alpha": 0.25,
+   "src": 7
+  },
+  {
+   "f": 12,
+   "scale": 0.0,
+   "alpha": 0.0,
+   "src": 0
+  },
+  {
+   "f": 13,
+   "scale": 0.0,
+   "alpha": 0.0,
+   "src": 0
+  }
+ ],
+ "presets": [
+  {
+   "name": "sit",
+   "clip": "sit",
+   "frames": [
+    40,
+    42,
+    44,
+    46,
+    48,
+    50,
+    52,
+    54
+   ],
+   "frame_count": 14,
+   "files": [
+    {
+     "frame": 0,
+     "name": "akamugi_react_sit_0.png",
+     "bytes": 7992,
+     "sha256": "9897484675508ba564743d637c29257eaac6399c22266e1a3c71eddd3fc748e0"
+    },
+    {
+     "frame": 1,
+     "name": "akamugi_react_sit_1.png",
+     "bytes": 14201,
+     "sha256": "b8888cd7996b9ad03861f99eb20b6b7364fc807a2d08f8e9e4f78e5026a52824"
+    },
+    {
+     "frame": 2,
+     "name": "akamugi_react_sit_2.png",
+     "bytes": 18829,
+     "sha256": "67b3ae0556e6e072f0674af16b4ec150d87ce15bed693a6e3b249b9143e4f35f"
+    },
+    {
+     "frame": 3,
+     "name": "akamugi_react_sit_3.png",
+     "bytes": 18806,
+     "sha256": "451bffbba31079d1d8e19163f0b08c19ed2cf9a593b20eedcd72f546df219c45"
+    },
+    {
+     "frame": 4,
+     "name": "akamugi_react_sit_4.png",
+     "bytes": 18853,
+     "sha256": "6431fdfa7c02f3e515e984fb111a8e8f1feb9f9e6ba329510acb4434174e803d"
+    },
+    {
+     "frame": 5,
+     "name": "akamugi_react_sit_5.png",
+     "bytes": 18882,
+     "sha256": "7864e7c70e38161a192d5ae4d254ad5dc26116ad7be0bb2226f022581855e2b6"
+    },
+    {
+     "frame": 6,
+     "name": "akamugi_react_sit_6.png",
+     "bytes": 18918,
+     "sha256": "5865f0404fe19546df037463ea0a99096ccd2c3690d1972171d02745677e1ded"
+    },
+    {
+     "frame": 7,
+     "name": "akamugi_react_sit_7.png",
+     "bytes": 18916,
+     "sha256": "b1a93fa786924a5515b18942fa1885ca177d8f30cb136b9c467b79bd3379cfa7"
+    },
+    {
+     "frame": 8,
+     "name": "akamugi_react_sit_8.png",
+     "bytes": 18974,
+     "sha256": "6705cabba8e1be1f7151fc6f450b9c49c152a5b9e89cbbdcb42da7b190123a6c"
+    },
+    {
+     "frame": 9,
+     "name": "akamugi_react_sit_9.png",
+     "bytes": 18928,
+     "sha256": "d76e644cef0c6f9de5d18ff60d87b251d8c872ba899107ac028dbdd2d7460792"
+    },
+    {
+     "frame": 10,
+     "name": "akamugi_react_sit_10.png",
+     "bytes": 13164,
+     "sha256": "7d85145f6e6d2f01fb01d851812b19842ce59004cc41c0415e7eff307a1b80b2"
+    },
+    {
+     "frame": 11,
+     "name": "akamugi_react_sit_11.png",
+     "bytes": 4374,
+     "sha256": "de44feef9268251ee2c9bf1d82d092272a4e127b6df0f06c4cc8beb04f88ec41"
+    },
+    {
+     "frame": 12,
+     "name": "akamugi_react_sit_12.png",
+     "bytes": 223,
+     "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+    },
+    {
+     "frame": 13,
+     "name": "akamugi_react_sit_13.png",
+     "bytes": 223,
+     "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+    }
+   ]
+  },
+  {
+   "name": "wave",
+   "clip": "wave",
+   "frames": [
+    36,
+    38,
+    40,
+    42,
+    44,
+    46,
+    48,
+    50
+   ],
+   "frame_count": 14,
+   "files": [
+    {
+     "frame": 0,
+     "name": "akamugi_react_wave_0.png",
+     "bytes": 8127,
+     "sha256": "28f48a7b1ea1e3ceda519d9ad07ee18bc511128227d731d71e01dcbee1942585"
+    },
+    {
+     "frame": 1,
+     "name": "akamugi_react_wave_1.png",
+     "bytes": 14426,
+     "sha256": "5f98e54568bc2169b99449ecb70e7c1c2695fa188079c257697970c7b3a5939c"
+    },
+    {
+     "frame": 2,
+     "name": "akamugi_react_wave_2.png",
+     "bytes": 19164,
+     "sha256": "7e812d8e0f6ef028f837f30ab1ea1e03c29a31318cba537400c9a09a856025b0"
+    },
+    {
+     "frame": 3,
+     "name": "akamugi_react_wave_3.png",
+     "bytes": 19089,
+     "sha256": "95b282826bd3696b790db2661646505ad0bafde2c13702a3a1e939ee5435631a"
+    },
+    {
+     "frame": 4,
+     "name": "akamugi_react_wave_4.png",
+     "bytes": 19106,
+     "sha256": "2575864aa302fbc9b33550af0c147b1ce1b121dd61eb8d4584f2d0b0cb37f652"
+    },
+    {
+     "frame": 5,
+     "name": "akamugi_react_wave_5.png",
+     "bytes": 19100,
+     "sha256": "d5223d66cd19b78dcd15e56806ebabb146e4a9542d0ad21301f2678e17e00a98"
+    },
+    {
+     "frame": 6,
+     "name": "akamugi_react_wave_6.png",
+     "bytes": 19134,
+     "sha256": "33c6c9f6af4ee9e5e19ff9a5eced8ea637bd2e657334c935f5a15bf813b88db6"
+    },
+    {
+     "frame": 7,
+     "name": "akamugi_react_wave_7.png",
+     "bytes": 19171,
+     "sha256": "f1637e6439e0699ceb7c7604e99e3e7ad89f54c78a9b1eb48759cf198d6399d6"
+    },
+    {
+     "frame": 8,
+     "name": "akamugi_react_wave_8.png",
+     "bytes": 19175,
+     "sha256": "88a9a6649d47e86737f155aec8f2c27f4add7fbbbbd844bd3698d82565204ba9"
+    },
+    {
+     "frame": 9,
+     "name": "akamugi_react_wave_9.png",
+     "bytes": 19166,
+     "sha256": "60d5d1fe6831e21cac05a3f8188fcce7087464d26f29e9e033688c4a1a34b616"
+    },
+    {
+     "frame": 10,
+     "name": "akamugi_react_wave_10.png",
+     "bytes": 13285,
+     "sha256": "862d5e7ad5dd6a9cac17661fafde852dd0f7dc529e584e73a50ad9558837af67"
+    },
+    {
+     "frame": 11,
+     "name": "akamugi_react_wave_11.png",
+     "bytes": 4387,
+     "sha256": "ddbb072b086ced1361599ad98373838af806fb5106a2595f39dd5f3e53a1f515"
+    },
+    {
+     "frame": 12,
+     "name": "akamugi_react_wave_12.png",
+     "bytes": 223,
+     "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+    },
+    {
+     "frame": 13,
+     "name": "akamugi_react_wave_13.png",
+     "bytes": 223,
+     "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+    }
+   ]
+  },
+  {
+   "name": "beg",
+   "clip": "beg",
+   "frames": [
+    38,
+    40,
+    42,
+    44,
+    46,
+    48,
+    50,
+    52
+   ],
+   "frame_count": 14,
+   "files": [
+    {
+     "frame": 0,
+     "name": "akamugi_react_beg_0.png",
+     "bytes": 8285,
+     "sha256": "11fed15cda61aceadb447cd18b10b3c314820d90b110cadeaa4f8886135937aa"
+    },
+    {
+     "frame": 1,
+     "name": "akamugi_react_beg_1.png",
+     "bytes": 14756,
+     "sha256": "387a03f05b8b84fcd960f83f8f6b27b597b8b878bce317a35ecab591db312be0"
+    },
+    {
+     "frame": 2,
+     "name": "akamugi_react_beg_2.png",
+     "bytes": 19754,
+     "sha256": "d9302d84d96d03dfd3633d4d3dd9d059a788785bfca3a1f1c02adea526e7761a"
+    },
+    {
+     "frame": 3,
+     "name": "akamugi_react_beg_3.png",
+     "bytes": 19588,
+     "sha256": "6a81fe54380a48142e726e342d693bb84fc29d8316f428753399253718370faa"
+    },
+    {
+     "frame": 4,
+     "name": "akamugi_react_beg_4.png",
+     "bytes": 19595,
+     "sha256": "8b64c74cd22c5ddc886327ed5f04b8d8c71e253d3244021f3eb5a399c75e449e"
+    },
+    {
+     "frame": 5,
+     "name": "akamugi_react_beg_5.png",
+     "bytes": 19612,
+     "sha256": "9e36cb52a1a3f58b3f7844c723664ac9ea62ad6c2a5f009ea7f381361cb3341e"
+    },
+    {
+     "frame": 6,
+     "name": "akamugi_react_beg_6.png",
+     "bytes": 19577,
+     "sha256": "f139e8693e3225353b8822684f8d2c34e6a55dd6c8daef9527fcfd926e284731"
+    },
+    {
+     "frame": 7,
+     "name": "akamugi_react_beg_7.png",
+     "bytes": 19606,
+     "sha256": "9f771193c1ca34741f5ddab7a5000dfcada1c7428be578cf9ef5906bc02e91d9"
+    },
+    {
+     "frame": 8,
+     "name": "akamugi_react_beg_8.png",
+     "bytes": 19572,
+     "sha256": "e35b0e9c68a34768eb9b3f7ba234c7173a4af54ad585f3e62ac27300a1635cf1"
+    },
+    {
+     "frame": 9,
+     "name": "akamugi_react_beg_9.png",
+     "bytes": 19555,
+     "sha256": "be8e7711c1e86b8c408c49dcb4b7994b5de69091a4a0c470b0cf61c656f92c64"
+    },
+    {
+     "frame": 10,
+     "name": "akamugi_react_beg_10.png",
+     "bytes": 13543,
+     "sha256": "19a026fb60842f1335c7f56df8431bb0824b38f997f71433d87e7d4cf50918ad"
+    },
+    {
+     "frame": 11,
+     "name": "akamugi_react_beg_11.png",
+     "bytes": 4535,
+     "sha256": "d3658e58d4d122867ff09c1eb14a88636e0ff51b07e3cac589f10cc52b32a531"
+    },
+    {
+     "frame": 12,
+     "name": "akamugi_react_beg_12.png",
+     "bytes": 223,
+     "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+    },
+    {
+     "frame": 13,
+     "name": "akamugi_react_beg_13.png",
+     "bytes": 223,
+     "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+    }
+   ]
+  },
+  {
+   "name": "tilt",
+   "clip": "tilt",
+   "frames": [
+    32,
+    34,
+    36,
+    38,
+    40,
+    42,
+    44,
+    46
+   ],
+   "frame_count": 14,
+   "files": [
+    {
+     "frame": 0,
+     "name": "akamugi_react_tilt_0.png",
+     "bytes": 8039,
+     "sha256": "7456de43fdcd0a4ef94b85f838e47c0f7702e662e8c9470cef7b98bcda30154f"
+    },
+    {
+     "frame": 1,
+     "name": "akamugi_react_tilt_1.png",
+     "bytes": 14298,
+     "sha256": "0f7814b760ad6e4aa4b3829e9bd57148ed9c3a1b3a7a5c5e3a7dd9c87b299432"
+    },
+    {
+     "frame": 2,
+     "name": "akamugi_react_tilt_2.png",
+     "bytes": 18982,
+     "sha256": "36cfcaee925463dcff2943b169e372ca664cf78924dc0608af10c88aa1782f43"
+    },
+    {
+     "frame": 3,
+     "name": "akamugi_react_tilt_3.png",
+     "bytes": 18980,
+     "sha256": "f2bf8b260f74595acd49495269ac45e8d6b85cb15306c9aa0011fa336c8a4551"
+    },
+    {
+     "frame": 4,
+     "name": "akamugi_react_tilt_4.png",
+     "bytes": 19064,
+     "sha256": "43ccb5665301e6991f6716d390cf08ec15a1b21af5b11059dff52fcdf62691f4"
+    },
+    {
+     "frame": 5,
+     "name": "akamugi_react_tilt_5.png",
+     "bytes": 19018,
+     "sha256": "c163a59e0064a24d12b8c2cb9e8c42bbf9aab49eb6d82f4d33d52a1e81208225"
+    },
+    {
+     "frame": 6,
+     "name": "akamugi_react_tilt_6.png",
+     "bytes": 19036,
+     "sha256": "43e08504feaf46dcbd53c66bb32a05735ea9d3880ef8663720686e6221d5cf9a"
+    },
+    {
+     "frame": 7,
+     "name": "akamugi_react_tilt_7.png",
+     "bytes": 19020,
+     "sha256": "793670463c911744fb3feb7b7862f03f3c25279df58ebc64b15dc1c142e1f140"
+    },
+    {
+     "frame": 8,
+     "name": "akamugi_react_tilt_8.png",
+     "bytes": 19005,
+     "sha256": "deb27335683ae157220daae569e6075bc3b42ff6cac8d5ab7ac17637a970dbb4"
+    },
+    {
+     "frame": 9,
+     "name": "akamugi_react_tilt_9.png",
+     "bytes": 19033,
+     "sha256": "240836e1ea064c13b1d42f0bb90f90d49e69fe0215a19184713cc653728b6b61"
+    },
+    {
+     "frame": 10,
+     "name": "akamugi_react_tilt_10.png",
+     "bytes": 13202,
+     "sha256": "9eb27d635f32d08e99c893ed2841d2a52ad515038b6052843f7fdf8e2d8f3366"
+    },
+    {
+     "frame": 11,
+     "name": "akamugi_react_tilt_11.png",
+     "bytes": 4399,
+     "sha256": "8bf0939fa511073222bd6001ec605466330e52dcd738e0c4ad5c4488bca03d88"
+    },
+    {
+     "frame": 12,
+     "name": "akamugi_react_tilt_12.png",
+     "bytes": 223,
+     "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+    },
+    {
+     "frame": 13,
+     "name": "akamugi_react_tilt_13.png",
+     "bytes": 223,
+     "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+    }
+   ]
+  },
+  {
+   "name": "scratch",
+   "clip": "scratch",
+   "frames": [
+    40,
+    42,
+    44,
+    46,
+    48,
+    50,
+    52,
+    54
+   ],
+   "frame_count": 14,
+   "files": [
+    {
+     "frame": 0,
+     "name": "akamugi_react_scratch_0.png",
+     "bytes": 8151,
+     "sha256": "da28e55d46e877b93dd8cd92e1c2f1c64392511c8e6db4ec32c518409f5b0162"
+    },
+    {
+     "frame": 1,
+     "name": "akamugi_react_scratch_1.png",
+     "bytes": 14465,
+     "sha256": "20a7a92dfcce5f7ba29b4046473490bfdd233e9b31d2ce6fa935891491c89e75"
+    },
+    {
+     "frame": 2,
+     "name": "akamugi_react_scratch_2.png",
+     "bytes": 19175,
+     "sha256": "390341e58408b41f44fe979b85e2f62d7a9063e207d302273237e933a0873431"
+    },
+    {
+     "frame": 3,
+     "name": "akamugi_react_scratch_3.png",
+     "bytes": 19186,
+     "sha256": "592a3a6a9a6e0dd3a783753c069083adc5a9741f4fba1b53da58b6141ad49a6a"
+    },
+    {
+     "frame": 4,
+     "name": "akamugi_react_scratch_4.png",
+     "bytes": 19175,
+     "sha256": "2e2d1a6154e1d7acb6ee48ddb4cdba1940a8a09e22fd0aa6ce50d7bf045194a3"
+    },
+    {
+     "frame": 5,
+     "name": "akamugi_react_scratch_5.png",
+     "bytes": 19227,
+     "sha256": "b42ff3b89f758900edbef8c1c1c6a611b1ecebe2aed9452087f3d5891232fb0b"
+    },
+    {
+     "frame": 6,
+     "name": "akamugi_react_scratch_6.png",
+     "bytes": 19328,
+     "sha256": "b864088aa9361211300e0acb063efe27ed900fb4e47882bb5c6ead8bf7557936"
+    },
+    {
+     "frame": 7,
+     "name": "akamugi_react_scratch_7.png",
+     "bytes": 19318,
+     "sha256": "8d434a49aa9eaca023b99c8fddae55469228d70f71438a61bb2ef057e8e6e9ed"
+    },
+    {
+     "frame": 8,
+     "name": "akamugi_react_scratch_8.png",
+     "bytes": 19309,
+     "sha256": "da0721c2f8c1bf853e2ae9e96236ff332ea259cbcf5d7b8d1629e566d73fcade"
+    },
+    {
+     "frame": 9,
+     "name": "akamugi_react_scratch_9.png",
+     "bytes": 19341,
+     "sha256": "1c1c0abd176080cf1f729c6817fa9d9879b6a1aa0b35dcfc4245591aae46b755"
+    },
+    {
+     "frame": 10,
+     "name": "akamugi_react_scratch_10.png",
+     "bytes": 13411,
+     "sha256": "2b613db1ca5af41085e10365c40a289da96860da9d9691782e5163d0e3696528"
+    },
+    {
+     "frame": 11,
+     "name": "akamugi_react_scratch_11.png",
+     "bytes": 4446,
+     "sha256": "40a7b95664c5b6df89f81f674f10d31a2e873f3f5ffc37ce7f6025c666250803"
+    },
+    {
+     "frame": 12,
+     "name": "akamugi_react_scratch_12.png",
+     "bytes": 223,
+     "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+    },
+    {
+     "frame": 13,
+     "name": "akamugi_react_scratch_13.png",
+     "bytes": 223,
+     "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+    }
+   ]
+  },
+  {
+   "name": "belly",
+   "clip": "belly",
+   "frames": [
+    48,
+    50,
+    52,
+    54,
+    56,
+    58,
+    60,
+    62
+   ],
+   "frame_count": 14,
+   "files": [
+    {
+     "frame": 0,
+     "name": "akamugi_react_belly_0.png",
+     "bytes": 9218,
+     "sha256": "5d7d9d25bf3d6e3895b8c89e5931df7e20be1c590e14b9de72e01b49c0a054c6"
+    },
+    {
+     "frame": 1,
+     "name": "akamugi_react_belly_1.png",
+     "bytes": 16756,
+     "sha256": "082235621b9a0b1e6b9bbafdf45a380ecd0ac0337a6a374e6de2f661b88364d3"
+    },
+    {
+     "frame": 2,
+     "name": "akamugi_react_belly_2.png",
+     "bytes": 22332,
+     "sha256": "b7b17618ba82f19d29997f3ec6ccb7d5f269731d82ed11d567fd8e4f43cc4c27"
+    },
+    {
+     "frame": 3,
+     "name": "akamugi_react_belly_3.png",
+     "bytes": 22420,
+     "sha256": "af90579bc9922ee52711264d2bb6ee6f3e647dea9c78f05f569f0755d07a5fc3"
+    },
+    {
+     "frame": 4,
+     "name": "akamugi_react_belly_4.png",
+     "bytes": 22503,
+     "sha256": "d00e36c1b2b3e58f5091023207cef186dc64df2393e2f7edade3bff1492be2af"
+    },
+    {
+     "frame": 5,
+     "name": "akamugi_react_belly_5.png",
+     "bytes": 22586,
+     "sha256": "602a74fad992180a81864d11581578769d55b3ab058de93c884eafc6b2ff11a0"
+    },
+    {
+     "frame": 6,
+     "name": "akamugi_react_belly_6.png",
+     "bytes": 22432,
+     "sha256": "18681aefd4b61f817efebfd9781b919befb4f352d387ae3adbbd14df6bf985b4"
+    },
+    {
+     "frame": 7,
+     "name": "akamugi_react_belly_7.png",
+     "bytes": 22593,
+     "sha256": "23ccb2c2fd4579a14088b0610305fef60b6bc35016b5c4452268edae925c4df0"
+    },
+    {
+     "frame": 8,
+     "name": "akamugi_react_belly_8.png",
+     "bytes": 22553,
+     "sha256": "280736de5f53ec6a1e1cc22d0063a1c32e35ce39bd6c16c893ac61aa8ff10d46"
+    },
+    {
+     "frame": 9,
+     "name": "akamugi_react_belly_9.png",
+     "bytes": 22442,
+     "sha256": "79abf13d8513fe886ccfb7bacdc56eed65ef0d02ef9330dda4bcffd45da0d636"
+    },
+    {
+     "frame": 10,
+     "name": "akamugi_react_belly_10.png",
+     "bytes": 15528,
+     "sha256": "ebbf1398983f95e382410e671c9677fad80a62c7bb84d9f67a635ab1f368d817"
+    },
+    {
+     "frame": 11,
+     "name": "akamugi_react_belly_11.png",
+     "bytes": 5137,
+     "sha256": "aa552d61badb085e6c28eaa9d647fdef5b157af15266799ada6224c2904d47b5"
+    },
+    {
+     "frame": 12,
+     "name": "akamugi_react_belly_12.png",
+     "bytes": 223,
+     "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+    },
+    {
+     "frame": 13,
+     "name": "akamugi_react_belly_13.png",
+     "bytes": 223,
+     "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+    }
+   ]
+  }
+ ],
+ "files": [
+  {
+   "name": "akamugi_react_sit_0.png",
+   "preset": "sit",
+   "frame": 0,
+   "bytes": 7992,
+   "sha256": "9897484675508ba564743d637c29257eaac6399c22266e1a3c71eddd3fc748e0"
+  },
+  {
+   "name": "akamugi_react_sit_1.png",
+   "preset": "sit",
+   "frame": 1,
+   "bytes": 14201,
+   "sha256": "b8888cd7996b9ad03861f99eb20b6b7364fc807a2d08f8e9e4f78e5026a52824"
+  },
+  {
+   "name": "akamugi_react_sit_2.png",
+   "preset": "sit",
+   "frame": 2,
+   "bytes": 18829,
+   "sha256": "67b3ae0556e6e072f0674af16b4ec150d87ce15bed693a6e3b249b9143e4f35f"
+  },
+  {
+   "name": "akamugi_react_sit_3.png",
+   "preset": "sit",
+   "frame": 3,
+   "bytes": 18806,
+   "sha256": "451bffbba31079d1d8e19163f0b08c19ed2cf9a593b20eedcd72f546df219c45"
+  },
+  {
+   "name": "akamugi_react_sit_4.png",
+   "preset": "sit",
+   "frame": 4,
+   "bytes": 18853,
+   "sha256": "6431fdfa7c02f3e515e984fb111a8e8f1feb9f9e6ba329510acb4434174e803d"
+  },
+  {
+   "name": "akamugi_react_sit_5.png",
+   "preset": "sit",
+   "frame": 5,
+   "bytes": 18882,
+   "sha256": "7864e7c70e38161a192d5ae4d254ad5dc26116ad7be0bb2226f022581855e2b6"
+  },
+  {
+   "name": "akamugi_react_sit_6.png",
+   "preset": "sit",
+   "frame": 6,
+   "bytes": 18918,
+   "sha256": "5865f0404fe19546df037463ea0a99096ccd2c3690d1972171d02745677e1ded"
+  },
+  {
+   "name": "akamugi_react_sit_7.png",
+   "preset": "sit",
+   "frame": 7,
+   "bytes": 18916,
+   "sha256": "b1a93fa786924a5515b18942fa1885ca177d8f30cb136b9c467b79bd3379cfa7"
+  },
+  {
+   "name": "akamugi_react_sit_8.png",
+   "preset": "sit",
+   "frame": 8,
+   "bytes": 18974,
+   "sha256": "6705cabba8e1be1f7151fc6f450b9c49c152a5b9e89cbbdcb42da7b190123a6c"
+  },
+  {
+   "name": "akamugi_react_sit_9.png",
+   "preset": "sit",
+   "frame": 9,
+   "bytes": 18928,
+   "sha256": "d76e644cef0c6f9de5d18ff60d87b251d8c872ba899107ac028dbdd2d7460792"
+  },
+  {
+   "name": "akamugi_react_sit_10.png",
+   "preset": "sit",
+   "frame": 10,
+   "bytes": 13164,
+   "sha256": "7d85145f6e6d2f01fb01d851812b19842ce59004cc41c0415e7eff307a1b80b2"
+  },
+  {
+   "name": "akamugi_react_sit_11.png",
+   "preset": "sit",
+   "frame": 11,
+   "bytes": 4374,
+   "sha256": "de44feef9268251ee2c9bf1d82d092272a4e127b6df0f06c4cc8beb04f88ec41"
+  },
+  {
+   "name": "akamugi_react_sit_12.png",
+   "preset": "sit",
+   "frame": 12,
+   "bytes": 223,
+   "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+  },
+  {
+   "name": "akamugi_react_sit_13.png",
+   "preset": "sit",
+   "frame": 13,
+   "bytes": 223,
+   "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+  },
+  {
+   "name": "akamugi_react_wave_0.png",
+   "preset": "wave",
+   "frame": 0,
+   "bytes": 8127,
+   "sha256": "28f48a7b1ea1e3ceda519d9ad07ee18bc511128227d731d71e01dcbee1942585"
+  },
+  {
+   "name": "akamugi_react_wave_1.png",
+   "preset": "wave",
+   "frame": 1,
+   "bytes": 14426,
+   "sha256": "5f98e54568bc2169b99449ecb70e7c1c2695fa188079c257697970c7b3a5939c"
+  },
+  {
+   "name": "akamugi_react_wave_2.png",
+   "preset": "wave",
+   "frame": 2,
+   "bytes": 19164,
+   "sha256": "7e812d8e0f6ef028f837f30ab1ea1e03c29a31318cba537400c9a09a856025b0"
+  },
+  {
+   "name": "akamugi_react_wave_3.png",
+   "preset": "wave",
+   "frame": 3,
+   "bytes": 19089,
+   "sha256": "95b282826bd3696b790db2661646505ad0bafde2c13702a3a1e939ee5435631a"
+  },
+  {
+   "name": "akamugi_react_wave_4.png",
+   "preset": "wave",
+   "frame": 4,
+   "bytes": 19106,
+   "sha256": "2575864aa302fbc9b33550af0c147b1ce1b121dd61eb8d4584f2d0b0cb37f652"
+  },
+  {
+   "name": "akamugi_react_wave_5.png",
+   "preset": "wave",
+   "frame": 5,
+   "bytes": 19100,
+   "sha256": "d5223d66cd19b78dcd15e56806ebabb146e4a9542d0ad21301f2678e17e00a98"
+  },
+  {
+   "name": "akamugi_react_wave_6.png",
+   "preset": "wave",
+   "frame": 6,
+   "bytes": 19134,
+   "sha256": "33c6c9f6af4ee9e5e19ff9a5eced8ea637bd2e657334c935f5a15bf813b88db6"
+  },
+  {
+   "name": "akamugi_react_wave_7.png",
+   "preset": "wave",
+   "frame": 7,
+   "bytes": 19171,
+   "sha256": "f1637e6439e0699ceb7c7604e99e3e7ad89f54c78a9b1eb48759cf198d6399d6"
+  },
+  {
+   "name": "akamugi_react_wave_8.png",
+   "preset": "wave",
+   "frame": 8,
+   "bytes": 19175,
+   "sha256": "88a9a6649d47e86737f155aec8f2c27f4add7fbbbbd844bd3698d82565204ba9"
+  },
+  {
+   "name": "akamugi_react_wave_9.png",
+   "preset": "wave",
+   "frame": 9,
+   "bytes": 19166,
+   "sha256": "60d5d1fe6831e21cac05a3f8188fcce7087464d26f29e9e033688c4a1a34b616"
+  },
+  {
+   "name": "akamugi_react_wave_10.png",
+   "preset": "wave",
+   "frame": 10,
+   "bytes": 13285,
+   "sha256": "862d5e7ad5dd6a9cac17661fafde852dd0f7dc529e584e73a50ad9558837af67"
+  },
+  {
+   "name": "akamugi_react_wave_11.png",
+   "preset": "wave",
+   "frame": 11,
+   "bytes": 4387,
+   "sha256": "ddbb072b086ced1361599ad98373838af806fb5106a2595f39dd5f3e53a1f515"
+  },
+  {
+   "name": "akamugi_react_wave_12.png",
+   "preset": "wave",
+   "frame": 12,
+   "bytes": 223,
+   "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+  },
+  {
+   "name": "akamugi_react_wave_13.png",
+   "preset": "wave",
+   "frame": 13,
+   "bytes": 223,
+   "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+  },
+  {
+   "name": "akamugi_react_beg_0.png",
+   "preset": "beg",
+   "frame": 0,
+   "bytes": 8285,
+   "sha256": "11fed15cda61aceadb447cd18b10b3c314820d90b110cadeaa4f8886135937aa"
+  },
+  {
+   "name": "akamugi_react_beg_1.png",
+   "preset": "beg",
+   "frame": 1,
+   "bytes": 14756,
+   "sha256": "387a03f05b8b84fcd960f83f8f6b27b597b8b878bce317a35ecab591db312be0"
+  },
+  {
+   "name": "akamugi_react_beg_2.png",
+   "preset": "beg",
+   "frame": 2,
+   "bytes": 19754,
+   "sha256": "d9302d84d96d03dfd3633d4d3dd9d059a788785bfca3a1f1c02adea526e7761a"
+  },
+  {
+   "name": "akamugi_react_beg_3.png",
+   "preset": "beg",
+   "frame": 3,
+   "bytes": 19588,
+   "sha256": "6a81fe54380a48142e726e342d693bb84fc29d8316f428753399253718370faa"
+  },
+  {
+   "name": "akamugi_react_beg_4.png",
+   "preset": "beg",
+   "frame": 4,
+   "bytes": 19595,
+   "sha256": "8b64c74cd22c5ddc886327ed5f04b8d8c71e253d3244021f3eb5a399c75e449e"
+  },
+  {
+   "name": "akamugi_react_beg_5.png",
+   "preset": "beg",
+   "frame": 5,
+   "bytes": 19612,
+   "sha256": "9e36cb52a1a3f58b3f7844c723664ac9ea62ad6c2a5f009ea7f381361cb3341e"
+  },
+  {
+   "name": "akamugi_react_beg_6.png",
+   "preset": "beg",
+   "frame": 6,
+   "bytes": 19577,
+   "sha256": "f139e8693e3225353b8822684f8d2c34e6a55dd6c8daef9527fcfd926e284731"
+  },
+  {
+   "name": "akamugi_react_beg_7.png",
+   "preset": "beg",
+   "frame": 7,
+   "bytes": 19606,
+   "sha256": "9f771193c1ca34741f5ddab7a5000dfcada1c7428be578cf9ef5906bc02e91d9"
+  },
+  {
+   "name": "akamugi_react_beg_8.png",
+   "preset": "beg",
+   "frame": 8,
+   "bytes": 19572,
+   "sha256": "e35b0e9c68a34768eb9b3f7ba234c7173a4af54ad585f3e62ac27300a1635cf1"
+  },
+  {
+   "name": "akamugi_react_beg_9.png",
+   "preset": "beg",
+   "frame": 9,
+   "bytes": 19555,
+   "sha256": "be8e7711c1e86b8c408c49dcb4b7994b5de69091a4a0c470b0cf61c656f92c64"
+  },
+  {
+   "name": "akamugi_react_beg_10.png",
+   "preset": "beg",
+   "frame": 10,
+   "bytes": 13543,
+   "sha256": "19a026fb60842f1335c7f56df8431bb0824b38f997f71433d87e7d4cf50918ad"
+  },
+  {
+   "name": "akamugi_react_beg_11.png",
+   "preset": "beg",
+   "frame": 11,
+   "bytes": 4535,
+   "sha256": "d3658e58d4d122867ff09c1eb14a88636e0ff51b07e3cac589f10cc52b32a531"
+  },
+  {
+   "name": "akamugi_react_beg_12.png",
+   "preset": "beg",
+   "frame": 12,
+   "bytes": 223,
+   "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+  },
+  {
+   "name": "akamugi_react_beg_13.png",
+   "preset": "beg",
+   "frame": 13,
+   "bytes": 223,
+   "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+  },
+  {
+   "name": "akamugi_react_tilt_0.png",
+   "preset": "tilt",
+   "frame": 0,
+   "bytes": 8039,
+   "sha256": "7456de43fdcd0a4ef94b85f838e47c0f7702e662e8c9470cef7b98bcda30154f"
+  },
+  {
+   "name": "akamugi_react_tilt_1.png",
+   "preset": "tilt",
+   "frame": 1,
+   "bytes": 14298,
+   "sha256": "0f7814b760ad6e4aa4b3829e9bd57148ed9c3a1b3a7a5c5e3a7dd9c87b299432"
+  },
+  {
+   "name": "akamugi_react_tilt_2.png",
+   "preset": "tilt",
+   "frame": 2,
+   "bytes": 18982,
+   "sha256": "36cfcaee925463dcff2943b169e372ca664cf78924dc0608af10c88aa1782f43"
+  },
+  {
+   "name": "akamugi_react_tilt_3.png",
+   "preset": "tilt",
+   "frame": 3,
+   "bytes": 18980,
+   "sha256": "f2bf8b260f74595acd49495269ac45e8d6b85cb15306c9aa0011fa336c8a4551"
+  },
+  {
+   "name": "akamugi_react_tilt_4.png",
+   "preset": "tilt",
+   "frame": 4,
+   "bytes": 19064,
+   "sha256": "43ccb5665301e6991f6716d390cf08ec15a1b21af5b11059dff52fcdf62691f4"
+  },
+  {
+   "name": "akamugi_react_tilt_5.png",
+   "preset": "tilt",
+   "frame": 5,
+   "bytes": 19018,
+   "sha256": "c163a59e0064a24d12b8c2cb9e8c42bbf9aab49eb6d82f4d33d52a1e81208225"
+  },
+  {
+   "name": "akamugi_react_tilt_6.png",
+   "preset": "tilt",
+   "frame": 6,
+   "bytes": 19036,
+   "sha256": "43e08504feaf46dcbd53c66bb32a05735ea9d3880ef8663720686e6221d5cf9a"
+  },
+  {
+   "name": "akamugi_react_tilt_7.png",
+   "preset": "tilt",
+   "frame": 7,
+   "bytes": 19020,
+   "sha256": "793670463c911744fb3feb7b7862f03f3c25279df58ebc64b15dc1c142e1f140"
+  },
+  {
+   "name": "akamugi_react_tilt_8.png",
+   "preset": "tilt",
+   "frame": 8,
+   "bytes": 19005,
+   "sha256": "deb27335683ae157220daae569e6075bc3b42ff6cac8d5ab7ac17637a970dbb4"
+  },
+  {
+   "name": "akamugi_react_tilt_9.png",
+   "preset": "tilt",
+   "frame": 9,
+   "bytes": 19033,
+   "sha256": "240836e1ea064c13b1d42f0bb90f90d49e69fe0215a19184713cc653728b6b61"
+  },
+  {
+   "name": "akamugi_react_tilt_10.png",
+   "preset": "tilt",
+   "frame": 10,
+   "bytes": 13202,
+   "sha256": "9eb27d635f32d08e99c893ed2841d2a52ad515038b6052843f7fdf8e2d8f3366"
+  },
+  {
+   "name": "akamugi_react_tilt_11.png",
+   "preset": "tilt",
+   "frame": 11,
+   "bytes": 4399,
+   "sha256": "8bf0939fa511073222bd6001ec605466330e52dcd738e0c4ad5c4488bca03d88"
+  },
+  {
+   "name": "akamugi_react_tilt_12.png",
+   "preset": "tilt",
+   "frame": 12,
+   "bytes": 223,
+   "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+  },
+  {
+   "name": "akamugi_react_tilt_13.png",
+   "preset": "tilt",
+   "frame": 13,
+   "bytes": 223,
+   "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+  },
+  {
+   "name": "akamugi_react_scratch_0.png",
+   "preset": "scratch",
+   "frame": 0,
+   "bytes": 8151,
+   "sha256": "da28e55d46e877b93dd8cd92e1c2f1c64392511c8e6db4ec32c518409f5b0162"
+  },
+  {
+   "name": "akamugi_react_scratch_1.png",
+   "preset": "scratch",
+   "frame": 1,
+   "bytes": 14465,
+   "sha256": "20a7a92dfcce5f7ba29b4046473490bfdd233e9b31d2ce6fa935891491c89e75"
+  },
+  {
+   "name": "akamugi_react_scratch_2.png",
+   "preset": "scratch",
+   "frame": 2,
+   "bytes": 19175,
+   "sha256": "390341e58408b41f44fe979b85e2f62d7a9063e207d302273237e933a0873431"
+  },
+  {
+   "name": "akamugi_react_scratch_3.png",
+   "preset": "scratch",
+   "frame": 3,
+   "bytes": 19186,
+   "sha256": "592a3a6a9a6e0dd3a783753c069083adc5a9741f4fba1b53da58b6141ad49a6a"
+  },
+  {
+   "name": "akamugi_react_scratch_4.png",
+   "preset": "scratch",
+   "frame": 4,
+   "bytes": 19175,
+   "sha256": "2e2d1a6154e1d7acb6ee48ddb4cdba1940a8a09e22fd0aa6ce50d7bf045194a3"
+  },
+  {
+   "name": "akamugi_react_scratch_5.png",
+   "preset": "scratch",
+   "frame": 5,
+   "bytes": 19227,
+   "sha256": "b42ff3b89f758900edbef8c1c1c6a611b1ecebe2aed9452087f3d5891232fb0b"
+  },
+  {
+   "name": "akamugi_react_scratch_6.png",
+   "preset": "scratch",
+   "frame": 6,
+   "bytes": 19328,
+   "sha256": "b864088aa9361211300e0acb063efe27ed900fb4e47882bb5c6ead8bf7557936"
+  },
+  {
+   "name": "akamugi_react_scratch_7.png",
+   "preset": "scratch",
+   "frame": 7,
+   "bytes": 19318,
+   "sha256": "8d434a49aa9eaca023b99c8fddae55469228d70f71438a61bb2ef057e8e6e9ed"
+  },
+  {
+   "name": "akamugi_react_scratch_8.png",
+   "preset": "scratch",
+   "frame": 8,
+   "bytes": 19309,
+   "sha256": "da0721c2f8c1bf853e2ae9e96236ff332ea259cbcf5d7b8d1629e566d73fcade"
+  },
+  {
+   "name": "akamugi_react_scratch_9.png",
+   "preset": "scratch",
+   "frame": 9,
+   "bytes": 19341,
+   "sha256": "1c1c0abd176080cf1f729c6817fa9d9879b6a1aa0b35dcfc4245591aae46b755"
+  },
+  {
+   "name": "akamugi_react_scratch_10.png",
+   "preset": "scratch",
+   "frame": 10,
+   "bytes": 13411,
+   "sha256": "2b613db1ca5af41085e10365c40a289da96860da9d9691782e5163d0e3696528"
+  },
+  {
+   "name": "akamugi_react_scratch_11.png",
+   "preset": "scratch",
+   "frame": 11,
+   "bytes": 4446,
+   "sha256": "40a7b95664c5b6df89f81f674f10d31a2e873f3f5ffc37ce7f6025c666250803"
+  },
+  {
+   "name": "akamugi_react_scratch_12.png",
+   "preset": "scratch",
+   "frame": 12,
+   "bytes": 223,
+   "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+  },
+  {
+   "name": "akamugi_react_scratch_13.png",
+   "preset": "scratch",
+   "frame": 13,
+   "bytes": 223,
+   "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+  },
+  {
+   "name": "akamugi_react_belly_0.png",
+   "preset": "belly",
+   "frame": 0,
+   "bytes": 9218,
+   "sha256": "5d7d9d25bf3d6e3895b8c89e5931df7e20be1c590e14b9de72e01b49c0a054c6"
+  },
+  {
+   "name": "akamugi_react_belly_1.png",
+   "preset": "belly",
+   "frame": 1,
+   "bytes": 16756,
+   "sha256": "082235621b9a0b1e6b9bbafdf45a380ecd0ac0337a6a374e6de2f661b88364d3"
+  },
+  {
+   "name": "akamugi_react_belly_2.png",
+   "preset": "belly",
+   "frame": 2,
+   "bytes": 22332,
+   "sha256": "b7b17618ba82f19d29997f3ec6ccb7d5f269731d82ed11d567fd8e4f43cc4c27"
+  },
+  {
+   "name": "akamugi_react_belly_3.png",
+   "preset": "belly",
+   "frame": 3,
+   "bytes": 22420,
+   "sha256": "af90579bc9922ee52711264d2bb6ee6f3e647dea9c78f05f569f0755d07a5fc3"
+  },
+  {
+   "name": "akamugi_react_belly_4.png",
+   "preset": "belly",
+   "frame": 4,
+   "bytes": 22503,
+   "sha256": "d00e36c1b2b3e58f5091023207cef186dc64df2393e2f7edade3bff1492be2af"
+  },
+  {
+   "name": "akamugi_react_belly_5.png",
+   "preset": "belly",
+   "frame": 5,
+   "bytes": 22586,
+   "sha256": "602a74fad992180a81864d11581578769d55b3ab058de93c884eafc6b2ff11a0"
+  },
+  {
+   "name": "akamugi_react_belly_6.png",
+   "preset": "belly",
+   "frame": 6,
+   "bytes": 22432,
+   "sha256": "18681aefd4b61f817efebfd9781b919befb4f352d387ae3adbbd14df6bf985b4"
+  },
+  {
+   "name": "akamugi_react_belly_7.png",
+   "preset": "belly",
+   "frame": 7,
+   "bytes": 22593,
+   "sha256": "23ccb2c2fd4579a14088b0610305fef60b6bc35016b5c4452268edae925c4df0"
+  },
+  {
+   "name": "akamugi_react_belly_8.png",
+   "preset": "belly",
+   "frame": 8,
+   "bytes": 22553,
+   "sha256": "280736de5f53ec6a1e1cc22d0063a1c32e35ce39bd6c16c893ac61aa8ff10d46"
+  },
+  {
+   "name": "akamugi_react_belly_9.png",
+   "preset": "belly",
+   "frame": 9,
+   "bytes": 22442,
+   "sha256": "79abf13d8513fe886ccfb7bacdc56eed65ef0d02ef9330dda4bcffd45da0d636"
+  },
+  {
+   "name": "akamugi_react_belly_10.png",
+   "preset": "belly",
+   "frame": 10,
+   "bytes": 15528,
+   "sha256": "ebbf1398983f95e382410e671c9677fad80a62c7bb84d9f67a635ab1f368d817"
+  },
+  {
+   "name": "akamugi_react_belly_11.png",
+   "preset": "belly",
+   "frame": 11,
+   "bytes": 5137,
+   "sha256": "aa552d61badb085e6c28eaa9d647fdef5b157af15266799ada6224c2904d47b5"
+  },
+  {
+   "name": "akamugi_react_belly_12.png",
+   "preset": "belly",
+   "frame": 12,
+   "bytes": 223,
+   "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+  },
+  {
+   "name": "akamugi_react_belly_13.png",
+   "preset": "belly",
+   "frame": 13,
+   "bytes": 223,
+   "sha256": "3f428f0c48205e41707fe65ad63f707c1e371313c689fd02d96a5401135d5564"
+  }
+ ],
+ "count": {
+  "presets": 6,
+  "frames_per_preset": 14,
+  "png_total": 84
+ }
+}

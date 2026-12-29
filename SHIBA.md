@@ -670,3 +670,64 @@ touches.
   expected setup ≈10.5–11 s. If a device run lands above 12 s, drop to
   60 s again (−180 calls) or cap hosts at 6 (−42 calls).
 - Version 7.1 / build 71.
+
+## v7.2: rebuilt walk / trot / run gaits + reaction-sticker taps (random preset per install)
+
+Device feedback on v7.1: the slow walk and the run looked awkward; taps should
+change the dog's action, not only show hearts — several preset actions, chosen
+at random, with proper transitions.
+
+- **Gait rebuild in the art source** (`art/Mugi/` is now in the repo from PR #1
+  head; `node art/Mugi/export.mjs` regenerates `MugiVectorData.h`);
+  `tools/akamugi_gait_check.mjs` guards the result.  The old `legs()` IK ran
+  out of reach (near-side hips sit 75 of 79 units above the sole, so ±17–20
+  unit steps clamped and the dog shuffled); the walk used a diagonal footfall
+  order; the run used the rigid `dash` leap drawing.  Now:
+  - `walk` 16 f (0.533 s), reach 24 → 12 pt stride, **lateral-sequence** 4-beat
+    footfalls (hind 0, fore .25, hindFar .5, foreFar .75), stance .62, lift 12,
+    body drop 9 + bob 1.6 (2/cycle) + pitch ±1.2°;
+  - `trot` 12 f (0.4 s), reach 28 → 14 pt, diagonal pairs (hind 0, hindFar .5,
+    fore .5, foreFar 0), stance .46, lift 16, drop 10, bob 3.0, pitch ±2°;
+  - `run` 12 f (0.4 s), reach 32 → 16 pt, **rotary gallop** on the standing rig
+    (hind 0, hindFar .12, foreFar .42, fore .56), stance .30 (≈14 % flight),
+    lift 22, drop 14, bob 4.2 (1/cycle), pitch ±3.5°, tail lifted, tongue out.
+  Speeds 22.5 / 35 / 40 pt/s.  Every frame/leg: IK distance ≤ 77.86 units
+  (limit 78.7, no clamp), stance foot x-speed error 0.00000, cycle closes.
+  `films.dash` and the `dash` rig branch are gone (`dash.mjs` keeps `eager`/
+  `plume`); `MGVComicFrames` 1183 → 1143; clip enum and names unchanged.
+- **Atlas**: 16×10, 106 used cells (walk 0–15, trot 16–27, run 28–39, jump
+  40–51, sit 52–59, stand 60–63, sniff 64–71, scratch 72–75, lounge 76–83,
+  drowsy 84–87, sleep 88–91, snack 92–97, bow 98–101, yawn 102–105; 54 spare);
+  1,802,810 B, sha256 `55353309…5797f92`; ink bbox (3.33, 1.67)→(62.67, 59.67).
+  `tools/akamugi_render.py` no longer renders the old FX frames.
+- **Sim** (`akamugi_film.h`): new cell bases + `AKA_CELLS_USED 106`; gait
+  cycles 16/12/12 slots with strides 12/14/16 pt; distance thresholds
+  < 150 walk / 150–320 trot / > 320 run; cadence ramp stays in 1.0–1.35 (never
+  faster than nominal).  90 s / 2700 slots, one action per stop, stand
+  bridges, mid-leg hops, seam and coverage assertions unchanged.  Check:
+  527 seeds × 3 sizes fail = 0; gait-lock samples 27,417 (walk 1,573 / trot
+  9,955 / run 15,889); max non-jump step 1.333 pt.
+- **Reaction stickers replace hearts / stars / notes**: 6 presets in fixed
+  order `sit, wave, beg, tilt, scratch, belly`; each is 14 frames (192 px,
+  12 fps = 1.1667 s): pop-in 2 → 8 action frames → pop-out 2 → 2 transparent
+  frames.  Every frame is an opaque cream card (#FFF3DC, 1.6 pt #522610 rim,
+  r = 5 pt) covering the whole ink box with the action drawing at 0.82 scale,
+  so it hides the film dog underneath.  `tools/akamugi_react.py` renders all
+  84 PNGs (`akamugi_react_<name>_<f>.png`) from the PR data (idempotent,
+  `--check`); `tools/akamugi_react.json` records frames/sha.  At install the
+  host folds the clock seed into an LCG + Fisher–Yates, picks 3 distinct
+  presets and assigns them to 1 / 2 / 3 fingers (`RC DUO REACT b=files=1
+  presets=6 pick=a,b,c frames=14`).  The 3 UIImageViews sit in the container
+  (they ride with the dog and mirror with it); the multi-host tap recognizers
+  call `startAnimating` exactly as before.  The old 18 FX PNGs, their paths
+  and the `RC DUO FX` log line are gone; film log is now `cells=106 slots=2700
+  fps=30`; PASS prints `cells=106`.
+- **Build**: pbxproj drops the 18 FX entries and adds 84 `akamugi_react_*`
+  (85 PNG resources including the atlas); audit + both workflows assert
+  `cells=106`, `RC DUO REACT b=files=1 presets=6`, 84 react PNGs, 0 FX PNGs,
+  7.2 / 72; `content_view` fallback 7.2/72 and feature copy updated.
+  Budget estimate ≈ 1,250–1,290 RemoteCall dispatches.
+- Note: one-shot install has no runtime callback, so the preset is random per
+  install (and per finger), not per tap; the sticker auto-clears after its
+  reel (trailing transparent frames) and the film continues underneath.
+- Version 7.2 / build 72.

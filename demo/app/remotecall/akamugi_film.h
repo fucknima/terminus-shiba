@@ -13,23 +13,23 @@
 #define AKA_FILM_SLOTS 2700         /* 90 s */
 #define AKA_FILM_DURATION 90.0
 
-/* cell 基址（= tools/akamugi_cells.json） */
+/* cell 基址（= tools/akamugi_cells.json，v7.2 布局：106 格） */
 enum {
-    AKA_CELL_WALK = 0,    AKA_WALK_CELLS = 27,
-    AKA_CELL_TROT = 27,   AKA_TROT_CELLS = 18,
-    AKA_CELL_RUN = 45,    AKA_RUN_CELLS = 22,
-    AKA_CELL_JUMP = 67,   AKA_JUMP_CELLS = 12,
-    AKA_CELL_SIT = 79,    AKA_SIT_CELLS = 8,
-    AKA_CELL_STAND = 87,  AKA_STAND_CELLS = 4,
-    AKA_CELL_SNIFF = 91,  AKA_SNIFF_CELLS = 8,
-    AKA_CELL_SCRATCH = 99,AKA_SCRATCH_CELLS = 4,
-    AKA_CELL_LOUNGE = 103,AKA_LOUNGE_CELLS = 8,
-    AKA_CELL_DROWSY = 111,AKA_DROWSY_CELLS = 4,
-    AKA_CELL_SLEEP = 115, AKA_SLEEP_CELLS = 4,
-    AKA_CELL_SNACK = 119, AKA_SNACK_CELLS = 6,
-    AKA_CELL_BOW = 125,   AKA_BOW_CELLS = 4,
-    AKA_CELL_YAWN = 129,  AKA_YAWN_CELLS = 4,
-    AKA_CELLS_USED = 133
+    AKA_CELL_WALK = 0,    AKA_WALK_CELLS = 16,
+    AKA_CELL_TROT = 16,   AKA_TROT_CELLS = 12,
+    AKA_CELL_RUN = 28,    AKA_RUN_CELLS = 12,
+    AKA_CELL_JUMP = 40,   AKA_JUMP_CELLS = 12,
+    AKA_CELL_SIT = 52,    AKA_SIT_CELLS = 8,
+    AKA_CELL_STAND = 60,  AKA_STAND_CELLS = 4,
+    AKA_CELL_SNIFF = 64,  AKA_SNIFF_CELLS = 8,
+    AKA_CELL_SCRATCH = 72,AKA_SCRATCH_CELLS = 4,
+    AKA_CELL_LOUNGE = 76, AKA_LOUNGE_CELLS = 8,
+    AKA_CELL_DROWSY = 84, AKA_DROWSY_CELLS = 4,
+    AKA_CELL_SLEEP = 88,  AKA_SLEEP_CELLS = 4,
+    AKA_CELL_SNACK = 92,  AKA_SNACK_CELLS = 6,
+    AKA_CELL_BOW = 98,    AKA_BOW_CELLS = 4,
+    AKA_CELL_YAWN = 102,  AKA_YAWN_CELLS = 4,
+    AKA_CELLS_USED = 106
 };
 
 typedef struct {
@@ -140,10 +140,12 @@ typedef struct {
     double stride;
 } AkaGaitDef;
 
+/* v7.2：cycle = 各步态格数（hold 1），stride 12/14/16 pt
+ * 名义速度 = stride * 30 / cycle = 22.5 / 35 / 40 pt/s */
 static const AkaGaitDef aka_gait_def[3] = {
-    { AKA_CELL_WALK, AKA_WALK_CELLS, 27, 8.5  },
-    { AKA_CELL_TROT, AKA_TROT_CELLS, 18, 10.0 },
-    { AKA_CELL_RUN,  AKA_RUN_CELLS,  22, 24.0 }
+    { AKA_CELL_WALK, AKA_WALK_CELLS, 16, 12.0 },
+    { AKA_CELL_TROT, AKA_TROT_CELLS, 12, 14.0 },
+    { AKA_CELL_RUN,  AKA_RUN_CELLS,  12, 16.0 }
 };
 
 enum {
@@ -161,8 +163,8 @@ static const int aka_blk_dur[AKA_BLK_COUNT] = { 75, 60, 42, 90, 72, 36, 171 };
 static const int aka_blk_weight[AKA_BLK_COUNT] = { 6, 10, 9, 5, 4, 8, 3 };
 
 static int aka_gait_for_len(double len) {
-    if (len < 90.0) return 0;
-    if (len <= 260.0) return 1;
+    if (len < 150.0) return 0;
+    if (len <= 320.0) return 1;
     return 2;
 }
 

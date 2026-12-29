@@ -59,11 +59,11 @@ struct ContentView: View {
 
     private static let features: [Feature] = [
         Feature(icon: "figure.walk",
-                text: "摇尾巴、眨眼、抖耳朵，随机散步发呆"),
+                text: "慢走、小跑、奔跑，时不时坐下嗅一嗅"),
         Feature(icon: "sparkles",
-                text: "图标大小，60 秒随机巡遍整块屏幕"),
+                text: "图标大小，90 秒随机巡遍整块屏幕"),
         Feature(icon: "hand.tap.fill",
-                text: "轻点屏幕：单指爱心 / 双指星光 / 三指音符"),
+                text: "轻点狗子：随机弹出一枚动作贴纸（三指各一套）"),
         Feature(icon: "iphone.slash",
                 text: "住进 SpringBoard，关掉 App 也不停"),
     ]
@@ -72,10 +72,10 @@ struct ContentView: View {
 
     private static let appVersion: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
-            as? String ?? "7.1"
+            as? String ?? "7.2"
     private static let buildNumber: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")
-            as? String ?? "71"
+            as? String ?? "72"
 
     @AppStorage("mugi.pet.running") private var petRunning = false
     @AppStorage("mugi.pet.boot") private var petBoot: Double = 0

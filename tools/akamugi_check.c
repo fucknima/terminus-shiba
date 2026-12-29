@@ -1,4 +1,4 @@
-/* akamugi_check.c — assertions for the Akamugi v7.1 90 s film (header-only sim)
+/* akamugi_check.c — assertions for the Akamugi v7.2 90 s film (header-only sim)
  * build: clang -O2 -I demo/app/remotecall tools/akamugi_check.c -lm
  *        gcc   -O2 -I demo/app/remotecall tools/akamugi_check.c -lm
  */
@@ -25,8 +25,9 @@ static const int g_cells[G_COUNT] = {
     AKA_LOUNGE_CELLS, AKA_DROWSY_CELLS, AKA_SLEEP_CELLS, AKA_SNACK_CELLS,
     AKA_BOW_CELLS, AKA_YAWN_CELLS
 };
-static const double g_stride[3] = { 8.5, 10.0, 24.0 };
-static const int g_cycle[3] = { 27, 18, 22 };
+/* v7.2 gaits: stride 12/14/16 pt over 16/12/12 frame cycles (hold 1) */
+static const double g_stride[3] = { 12.0, 14.0, 16.0 };
+static const int g_cycle[3] = { 16, 12, 12 };
 
 static int group_of(int cell) {
     int g;
@@ -66,6 +67,7 @@ typedef struct {
     double coverX, coverY;
     int zones;
     int gaitSamples[3];
+    int gaitSlots[3];
     int gaitBad;
     int kindMask;
     char seq[96];
@@ -162,6 +164,7 @@ static void check_film(uint32_t seed, int w, int h,
     int flips = 0, hopsFound = 0;
     double maxStep = 0.0, maxJumpStep = 0.0;
     int gaitSamples[3] = {0, 0, 0};
+    int gaitSlots[3] = {0, 0, 0};
     int gaitBad = 0;
     BlockRec recs[10];
     int nrec = 0;
@@ -179,8 +182,11 @@ static void check_film(uint32_t seed, int w, int h,
         int cell = (int)slots[i].cell;
         int gr = group_of(cell);
         double x = (double)slots[i].x, y = (double)slots[i].y;
+        if (cell < 0 || cell >= 106)
+            err_msg(&errors, verbose, seed, w, h, "cell >= 106", i, (double)cell);
         if (gr < 0)
             err_msg(&errors, verbose, seed, w, h, "cell out of used range", i, (double)cell);
+        if (gr >= G_WALK && gr <= G_RUN) gaitSlots[gr]++;
         if (!(x == x) || !(y == y) || fabs(x) > 1e7 || fabs(y) > 1e7)
             err_msg(&errors, verbose, seed, w, h, "non-finite position", i, NAN);
         if (x < 36.0 - 1e-3 || x > W - 36.0 + 1e-3)
@@ -518,7 +524,7 @@ static void check_film(uint32_t seed, int w, int h,
                                 err_msg(&errors, verbose, seed, w, h, "mixed gait in leg", k, (double)gg);
                         }
                         if (gspan >= 0) {
-                            int eg = (d < 90.0) ? G_WALK : ((d <= 260.0) ? G_TROT : G_RUN);
+                            int eg = (d < 150.0) ? G_WALK : ((d <= 320.0) ? G_TROT : G_RUN);
                             if (gspan != eg)
                                 err_msg(&errors, verbose, seed, w, h, "gait mismatch with distance", i, (double)gspan);
                         }
@@ -618,6 +624,9 @@ static void check_film(uint32_t seed, int w, int h,
     info->gaitSamples[0] = gaitSamples[0];
     info->gaitSamples[1] = gaitSamples[1];
     info->gaitSamples[2] = gaitSamples[2];
+    info->gaitSlots[0] = gaitSlots[0];
+    info->gaitSlots[1] = gaitSlots[1];
+    info->gaitSlots[2] = gaitSlots[2];
     info->gaitBad = gaitBad;
     info->errors = errors;
 }
@@ -636,6 +645,7 @@ int main(void) {
     int errors = 0;
     int si, s;
     long gaitTotal[3] = { 0, 0, 0 };
+    long gaitSlotTotal[3] = { 0, 0, 0 };
     double globalMaxStep = 0.0, globalMaxJump = 0.0;
 
     if (!slots) { printf("out of memory\n"); return 1; }
@@ -659,6 +669,58 @@ int main(void) {
 
     printf("AKA_FILM_SLOTS=%d duration=%.1f s\n", AKA_FILM_SLOTS, AKA_FILM_DURATION);
 
+    /* v7.2 layout + gait constants (must match tools/akamugi_cells.json) */
+    {
+        static const int want_base[G_COUNT] = {
+            0, 16, 28, 40, 52, 60, 64, 72, 76, 84, 88, 92, 98, 102
+        };
+        static const int want_cells[G_COUNT] = {
+            16, 12, 12, 12, 8, 4, 8, 4, 8, 4, 4, 6, 4, 4
+        };
+        static const double want_ratio[3] = { 0.75, 14.0 / 12.0, 16.0 / 12.0 };
+        static const double want_speed[3] = { 22.5, 35.0, 40.0 };
+        int k, bad = 0;
+        if (AKA_CELLS_USED != 106) { printf("FAIL: AKA_CELLS_USED=%d != 106\n", AKA_CELLS_USED); errors++; bad = 1; }
+        for (k = 0; k < G_COUNT; k++) {
+            if (g_base[k] != want_base[k] || g_cells[k] != want_cells[k]) {
+                printf("FAIL: group %d base/cells %d/%d != %d/%d\n",
+                       k, g_base[k], g_cells[k], want_base[k], want_cells[k]);
+                errors++; bad = 1;
+            }
+        }
+        for (k = 0; k < 3; k++) {
+            double ratio = g_stride[k] / (double)g_cycle[k];
+            double speed = g_stride[k] * 30.0 / (double)g_cycle[k];
+            if (g_cycle[k] != g_cells[k]) {
+                printf("FAIL: gait %d cycle %d != cells %d (hold 1)\n", k, g_cycle[k], g_cells[k]);
+                errors++; bad = 1;
+            }
+            if (fabs(ratio - want_ratio[k]) > 1e-4) {
+                printf("FAIL: gait %d stride/cycle %.4f != %.4f\n", k, ratio, want_ratio[k]);
+                errors++; bad = 1;
+            }
+            if (fabs(speed - want_speed[k]) > 1e-4) {
+                printf("FAIL: gait %d nominal speed %.3f != %.3f\n", k, speed, want_speed[k]);
+                errors++; bad = 1;
+            }
+        }
+        printf("layout cells=%d walk=%d/%d trot=%d/%d run=%d/%d jump=%d/%d sit=%d/%d stand=%d/%d "
+               "sniff=%d/%d scratch=%d/%d lounge=%d/%d drowsy=%d/%d sleep=%d/%d snack=%d/%d "
+               "bow=%d/%d yawn=%d/%d%s\n",
+               AKA_CELLS_USED,
+               AKA_CELL_WALK, AKA_WALK_CELLS, AKA_CELL_TROT, AKA_TROT_CELLS,
+               AKA_CELL_RUN, AKA_RUN_CELLS, AKA_CELL_JUMP, AKA_JUMP_CELLS,
+               AKA_CELL_SIT, AKA_SIT_CELLS, AKA_CELL_STAND, AKA_STAND_CELLS,
+               AKA_CELL_SNIFF, AKA_SNIFF_CELLS, AKA_CELL_SCRATCH, AKA_SCRATCH_CELLS,
+               AKA_CELL_LOUNGE, AKA_LOUNGE_CELLS, AKA_CELL_DROWSY, AKA_DROWSY_CELLS,
+               AKA_CELL_SLEEP, AKA_SLEEP_CELLS, AKA_CELL_SNACK, AKA_SNACK_CELLS,
+               AKA_CELL_BOW, AKA_BOW_CELLS, AKA_CELL_YAWN, AKA_YAWN_CELLS,
+               bad ? " (BAD)" : "");
+        printf("gait lock expected: walk=12/16=%.4f trot=14/12=%.4f run=16/12=%.4f "
+               "speed=22.5/35/40 pt/s thresholds walk<150 trot<=320 run>320\n",
+               g_stride[0] / g_cycle[0], g_stride[1] / g_cycle[1], g_stride[2] / g_cycle[2]);
+    }
+
     for (si = 0; si < 3; si++) {
         int w = sizes[si][0], h = sizes[si][1];
         printf("=== size %s ===\n", szname[si]);
@@ -675,14 +737,17 @@ int main(void) {
             check_film(seeds[s], w, h, slots, &st, &info, 1);
             errors += info.errors;
             for (int k = 0; k < 3; k++) gaitTotal[k] += info.gaitSamples[k];
+            for (int k = 0; k < 3; k++) gaitSlotTotal[k] += info.gaitSlots[k];
             if (info.maxStep > globalMaxStep) globalMaxStep = info.maxStep;
             if (info.maxJumpStep > globalMaxJump) globalMaxJump = info.maxJumpStep;
             printf("seed=%-10u %s ok flips=%d hops=%d legs=%d blocks=%d[%s] "
-                   "maxStep=%.3f maxJump=%.3f coverX=%.3f coverY=%.3f zones=%d gait=%d/%d/%d\n",
+                   "maxStep=%.3f maxJump=%.3f coverX=%.3f coverY=%.3f zones=%d "
+                   "gaitSamples=%d/%d/%d gaitSlots=%d/%d/%d\n",
                    seeds[s], szname[si], info.flips, info.hops, info.legs,
                    info.blocks, info.seq, info.maxStep, info.maxJumpStep,
                    info.coverX, info.coverY, info.zones,
-                   info.gaitSamples[0], info.gaitSamples[1], info.gaitSamples[2]);
+                   info.gaitSamples[0], info.gaitSamples[1], info.gaitSamples[2],
+                   info.gaitSlots[0], info.gaitSlots[1], info.gaitSlots[2]);
         }
     }
 
@@ -693,7 +758,13 @@ int main(void) {
                gaitTotal[0], gaitTotal[1], gaitTotal[2], total);
         if (total < 200) { printf("FAIL: gait lock samples < 200\n"); errors++; }
         if (gaitTotal[0] <= 0) { printf("FAIL: walk gait sample missing in matrix\n"); errors++; }
+        if (gaitTotal[1] <= 0) { printf("FAIL: trot gait sample missing in matrix\n"); errors++; }
         if (gaitTotal[2] <= 0) { printf("FAIL: run gait sample missing in matrix\n"); errors++; }
+        printf("gait slots (6 seeds x 3 sizes union): walk=%ld trot=%ld run=%ld\n",
+               gaitSlotTotal[0], gaitSlotTotal[1], gaitSlotTotal[2]);
+        if (gaitSlotTotal[0] < 30) { printf("FAIL: walk gait slots < 30 in matrix\n"); errors++; }
+        if (gaitSlotTotal[1] <= 0) { printf("FAIL: trot gait slots missing in matrix\n"); errors++; }
+        if (gaitSlotTotal[2] <= 0) { printf("FAIL: run gait slots missing in matrix\n"); errors++; }
     }
 
     /* 527 seeds x 3 sizes scan */

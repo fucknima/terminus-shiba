@@ -49,15 +49,16 @@ jobs:
           test -d "${APP}"
           test -f "${APP}/kernelcache.iphone19,2-24A446"
           test -f "${APP}/akamugi_film.png"
-          n=$(ls "${APP}"/akamugi_fx_*.png | wc -l | tr -d ' ')
-          test "$n" -eq 18 || { echo "expected 18 akamugi_fx PNGs, found $n"; exit 1; }
-          grep -aq "RC DUO AKAMUGI b=film cells=133 slots=2700 fps=30" "${APP}/Demo"
+          n=$(ls "${APP}"/akamugi_react_*.png | wc -l | tr -d ' ')
+          test "$n" -eq 84 || { echo "expected 84 akamugi_react PNGs, found $n"; exit 1; }
+          test -z "$(ls "${APP}"/akamugi_fx_*.png 2>/dev/null)" || { echo "stale akamugi_fx PNGs found in bundle"; exit 1; }
+          grep -aq "RC DUO AKAMUGI b=film cells=106 slots=2700 fps=30" "${APP}/Demo"
           grep -aq "overlay=PASS mode=akamugi-film" "${APP}/Demo"
           grep -aq "akamugi=1 fx=1" "${APP}/Demo"
-          grep -aq "RC DUO FX b=shape=1 kinds=3 frames=6" "${APP}/Demo"
+          grep -aq "RC DUO REACT b=files=1 presets=6" "${APP}/Demo"
           grep -aq "RC DUO TAP hosts=" "${APP}/Demo"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/Info.plist" | grep -qx "7.1"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/Info.plist" | grep -qx "71"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/Info.plist" | grep -qx "7.2"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/Info.plist" | grep -qx "72"
           rm -rf "$RUNNER_TEMP/pkg"
           mkdir -p "$RUNNER_TEMP/pkg/Payload"
           cp -R "${APP}" "$RUNNER_TEMP/pkg/Payload/"

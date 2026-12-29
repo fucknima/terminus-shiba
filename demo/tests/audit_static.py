@@ -75,15 +75,15 @@ def main() -> None:
         "AkamugiFilmBuild(",
         "overlay=PASS mode=akamugi-film",
         "film=1 akamugi=1 fx=1",
-        "RC DUO AKAMUGI b=film cells=133 slots=2700 fps=30",
-        "RC DUO FX b=shape=1 kinds=3 frames=6",
+        "RC DUO AKAMUGI b=film cells=106 slots=2700 fps=30",
+        "RC DUO REACT b=files=1 presets=6",
         "RC DUO TAP hosts=",
+        "akamugi_react_",
         "imageWithContentsOfFile",
         "setAnimationImages:",
         "arrayWithObjects:count:",
         "CGPathAddLines",
         "akamugi_film",
-        "akamugi_fx_",
         "transform.scale.x",
         "contentsRect",
         '#include "akamugi_film.h"',
@@ -115,34 +115,43 @@ def main() -> None:
         "MGVBrush",
         "RCDuoAkamugi",
         "slots=1800",
+        "cells=133",
+        "RC DUO FX",
+        "akamugi_fx_",
     ):
         assert forbidden not in duo, f"forbidden in duo_milestone.m: {forbidden}"
     for value in ("0xfffffe000b7c8840", "0xfffffe000b87f948"):
         assert value in offsets
 
-    # v7: atlas + 18 FX PNGs replace the old vector/portrait path.
-    expected_fx = [
-        f"akamugi_fx_{kind}_{i}.png"
-        for kind in ("hearts", "stars", "notes")
-        for i in range(6)
+    # v7.2: atlas + 84 reaction sticker PNGs replace the v7.0 18 FX PNGs.
+    expected_react = [
+        f"akamugi_react_{name}_{f}.png"
+        for name in ("sit", "wave", "beg", "tilt", "scratch", "belly")
+        for f in range(14)
     ]
-    expected_pngs = ["akamugi_film.png"] + expected_fx
+    expected_pngs = ["akamugi_film.png"] + expected_react
+    assert len(expected_react) == 84
+    assert len(expected_pngs) == 85
     for name in expected_pngs:
         assert project.count(f"/* {name} in Resources */") == 2, f"missing resource {name}"
         assert project.count(f"/* {name} */") == 3, f"missing file reference {name}"
+    assert "akamugi_fx_" not in project, "stale akamugi_fx_ entries in project.pbxproj"
 
     film_png = APP / "akamugi_film.png"
     assert film_png.is_file(), "missing akamugi_film.png"
     assert png_size(film_png) == (3072, 1920), "akamugi_film.png must be 3072x1920"
 
+    react_pngs = sorted(APP.glob("akamugi_react_*.png"))
+    assert len(react_pngs) == 84, f"expected 84 akamugi_react PNGs, got {len(react_pngs)}"
+    assert sorted(p.name for p in react_pngs) == sorted(expected_react)
+    for react in react_pngs:
+        assert png_size(react) == (192, 192), f"{react.name} must be 192x192"
+
     fx_pngs = sorted(APP.glob("akamugi_fx_*.png"))
-    assert len(fx_pngs) == 18, f"expected 18 akamugi_fx PNGs, got {len(fx_pngs)}"
-    assert sorted(p.name for p in fx_pngs) == sorted(expected_fx)
-    for fx in fx_pngs:
-        assert png_size(fx) == (64, 64), f"{fx.name} must be 64x64"
+    assert not fx_pngs, f"stale akamugi_fx PNGs in app: {[p.name for p in fx_pngs]}"
 
     all_pngs = sorted(APP.glob("*.png"))
-    assert len(all_pngs) == 19, f"expected 19 PNGs in app, got {len(all_pngs)}"
+    assert len(all_pngs) == 85, f"expected 85 PNGs in app, got {len(all_pngs)}"
     assert sorted(p.name for p in all_pngs) == sorted(expected_pngs)
     assert all(p.name.startswith("akamugi_") for p in all_pngs)
 
@@ -156,13 +165,16 @@ def main() -> None:
     assert cells["cols"] == 16
     assert cells["rows"] == 10
     assert cells["cell_px"] == 192
-    assert cells["used_cells"] == 133
+    assert cells["used_cells"] == 106
     assert cells["atlas"] == "akamugi_film.png"
+    assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.1;" in project
-    assert "CURRENT_PROJECT_VERSION = 71;" in project
-    assert project.count("MARKETING_VERSION = 7.1;") == 2
-    assert project.count("CURRENT_PROJECT_VERSION = 71;") == 2
+    assert "MARKETING_VERSION = 7.2;" in project
+    assert "CURRENT_PROJECT_VERSION = 72;" in project
+    assert project.count("MARKETING_VERSION = 7.2;") == 2
+    assert project.count("CURRENT_PROJECT_VERSION = 72;") == 2
+    assert "MARKETING_VERSION = 7.1;" not in project
+    assert "CURRENT_PROJECT_VERSION = 71;" not in project
     assert "MARKETING_VERSION = 7.0;" not in project
     assert "CURRENT_PROJECT_VERSION = 70;" not in project
     assert "MARKETING_VERSION = 6.1;" not in project
@@ -170,9 +182,11 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.1"' in view
+    assert '"7.2"' in view
+    assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"71"' in view
+    assert '"72"' in view
+    assert '"71"' not in view
     assert '"70"' not in view
     assert '"6.1"' not in view
     assert "载入赤麦图集与物理影片" in view

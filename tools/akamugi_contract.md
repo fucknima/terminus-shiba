@@ -209,3 +209,48 @@ v7.1 改：整屏 2D 巡游 / 一个落点一个动作 / 站立桥过渡 / 行�
 - 版本：pbxproj `MARKETING_VERSION = 7.1;`（×2）、`CURRENT_PROJECT_VERSION = 71;`（×2）；content_view fallback `"7.1"`/`"71"`。
 - `audit_static.py`：必需串 `RC DUO AKAMUGI b=film cells=133 slots=2700 fps=30`；版本断言 7.1/71；其余 v7.0 断言保留（cells json used_cells=133 等）。
 - 两份 workflow：grep 串 slots=1800→slots=2700；PlistBuddy 7.0/70→7.1/71。
+
+---
+
+# v7.2 修订（lead 定稿，2026-12-30）
+
+真机反馈：慢走/跑姿别扭（近侧腿 IK 顶死、走是斜对步序、小碎步、跑步是僵直 dash 画）；点击只出爱心，想「摸一下随机出动作」，要多个预设动作、过渡要好。
+v7.2 = 重做 walk/trot/run 步态（art/Mugi 源进仓，改运动学后重新 export）+ 点击换成「反应贴纸」（6 个预设动作，装一次随机抽 3 个，1/2/3 指各一个；贴纸自带 pop-in/out 过渡与不透明底盖住原狗）。
+
+## 1. 步态（A1 负责 `art/Mugi/**` + export + atlas）
+
+- `art/Mugi/{export.mjs,src/*.mjs,Tests/*,README.md}` 来自 PR 头部（已放在/prhead 缓存），提交进仓库；`.gitignore` 加 `art/Mugi/Lottie/`、`art/Mugi/Preview.svg`。
+- `films` 改动（motion.mjs）：
+  - `stand` 组：`walk:[16,.2]`、`trot:[12,.42]`、`run:[12,.35]`；`dash` 组移除；`run` 仍叫 `run`（nativeOrder 不变、枚举顺序不变）。
+  - `run` 改用 stand 骨架 + 四足奔跑（不再用 dash.mjs 的僵直跳姿；dash.mjs 可留作未用代码，别 import 崩）。
+- `legs()` / stand 分支重构（数字是硬约束，其它可调但须过检查）：
+  - 步幅：walk reach 24（stride 12 pt）、trot 28（14 pt）、run 32（16 pt）——单位 256 空间，stride=reach/2 pt。**reach 不许改**（模拟器按 12/14/16 pt 写死）。
+  - 落足次序（offset）：walk 侧对步序 {hind 0, fore .25, hindFar .5, foreFar .75}；trot 对角 {hind 0, hindFar .5, fore .5, foreFar 0}；run 旋转驰步 {hind 0, hindFar .12, foreFar .42, fore .56}（stance ~.30 留滞空）。
+  - stance：walk .62、trot .46、run .30；lift：walk 12、trot 16、run 22（单位）。
+  - **下蹲量 drop**（body/legs 一起下移，给 IK 让行程）：walk 9、trot 10、run 14（单位）；body bob 幅度上限 walk 2.0、trot 3.2、run 4.5；bob 相位按步态配（walk/trot 2 次/周期，run 1 次/周期）。近侧腿（hind/fore）rest 已经差 75，下蹲后 IK 距离要留余量：**任何帧任何腿 `hypot(foot-hip) ≤ 78.7`（原始队 78.95 会顶死）**。
+  - body 姿态：back/chest 小角度 pitch（walk ±1.2°、trot ±2°、run ±3.5°，随步态相位），head 跟随微点，tail 随步态摆（run 抬高飘后），耳朵/舌头 pant 按步态（walk .45、trot .85、run 1）。脚掌 roll 保持 stance 内贴地（已有 counter-rotate）。
+  - 加 `tools/akamugi_gait_check.mjs`（node）：对 walk/trot/run 全帧全腿断言 IK 距离 ≤78.7、stance 期足底 x 每帧等速（±0.02 单位）、周期首尾闭合；失败非 0 退出。
+- `node art/Mugi/export.mjs` 重新生成 `demo/app/MugiVector/MugiVectorData.h`（+ MugiVector.h 若变）；确认 clip frames = walk 16 / trot 12 / run 12，其余 clip frames 不变。
+- `tools/akamugi_cells.json` 已由 lead 改成 v7.2 布局（**只读**）：used_cells=106，walk 0(16)、trot 16(12)、run 28(12)、jump 40(12)、sit 52(8)、stand 60(4)、sniff 64(8)、scratch 72(4)、lounge 76(8)、drowsy 84(4)、sleep 88(4)、snack 92(6)、bow 98(4)、yawn 102(4)；`fx` 段已删。
+- `tools/akamugi_render.py` 调整（A1）：去掉 fx 渲染相关（cells.json 已无 fx）；删掉 `demo/app/akamugi_fx_*.png`（18 张）；atlas 重新渲染 16×10 里前 106 格 + 54 透明备用格；报告 `tools/akamugi_atlas_report.json` 同步（bbox 等）；`--check` 要过。渲染后出 walk/trot/run 联络图 + 逐帧小 GIF（/root/work/akamugi_a/ 下）给 lead 看。
+
+## 2. 反应贴纸（A2 做图，C 装配，D 换资源）
+
+- 6 个预设（定名定序）：`sit`(坐) `wave`(招手) `beg`(拜拜) `tilt`(歪头) `scratch`(挠) `belly`(翻肚)。clip 名同名。
+- 每个预设 **14 张独立 PNG**：`demo/app/akamugi_react_<name>_<f>.png`（f=0..13；192×192 px RGBA）——共 6×14=84 个文件（不做 sheet：target 里无法传 CGRect 裁剪）。
+  - 每帧 = 不透明圆角卡片（覆盖 x,y∈[0.2,63.8]pt、圆角 5pt、奶白填充 #FFF3DC、外框 #522610 1.6pt）+ 狗动作画面（按 0.82 缩放居中，PR 渲染同源），四角不留透明缝（底下的影片狗会被整块盖住）。
+  - 帧序列（12 fps，14 帧 = 1.1667 s）：pop-in f0–1（整卡 0.55→0.80 缩放、alpha .6→.9）→ 动作 f2–9（8 帧，从 clip 取自然段，保持自然速度）→ pop-out f10–11（缩回 0.8→0.5、alpha 渐隐）→ 全透明 f12–13（收尾，防止 UIImageView 停在最后一帧）。
+  - `tools/akamugi_react.py`：读 `tools/akamugi_react.json`（A2 生成：presets[{name,clip,frames[8],...}]）+ 复用 `tools/akamugi_frames.c` dumper（`<clip> <frame>` 行 → JSONL shapes）+ 复用 `tools/akamugi_render.py` 的 `shapes_to_svg`/`render_svg_png` → 输出 84 张 PNG；可重跑幂等；生成 `tools/akamugi_react.json` 记录每 preset 的 frames、sha256、psd。
+  - 注意：贴纸卡片必须完全不透明覆盖（外框外不要留透明边），狗本体在卡片内按 0.82 居中——保证 64pt 容器里贴纸盖住底下的影片狗（墨迹 bbox 4.33..62.33 × 1.67..59.67）。
+- C 装配（duo_milestone.m）：
+  - 删掉旧 FX 逻辑（`akamugi_fx_%s_%u` 18 路径、FX 视图循环、`RC DUO FX b=shape=1 kinds=3 frames=6`）。
+  - 选 3 个预设：host 端用时钟折叠出的自有 RNG（LCG；种子可由 CFAbsoluteTime 微秒/seedClock 再混常量）Fisher-Yates 从 6 个里抽 3 个互不相同 → pick[0..2] 对应 1/2/3 指。
+  - 路径表：只放被选 3 个预设的 3×14=42 条 `akamugi_react_<name>_<f>`（+ atlas 1 条）→ 在 app 进程里对每条调 `pathForResource:ofType:@"png"]` 写进 table（总长 ~4.7 KB < 0x2000）。
+  - 每个被选 preset：14 次 `imageWithContentsOfFile:`（路径字符串 + image = 2 次调用/张）→ 指针数组经 `RCDuoMugiArrayFromObjects` 成 NSArray（`arrayWithObjects:count:`）→ UIImageView（frame 64×64、contentMode 1、setAnimationImages:、setAnimationDuration: "1.1667"、setAnimationRepeatCount: 1、addSubview container）。
+  - 视图变量 fxViews→reactViews 即可；recognizer 逻辑（多宿主、3 指、target=reactViews[r]、action=startAnimating）不动。
+  - 日志：成功 `RC DUO REACT b=files=1 presets=6 pick=%d,%d,%d frames=14`；失败 `RC DUO REACT b=0 step=<symbols|path|image|array|view>`（不 return NO，可降级）；TAP 行不变。film 日志字面量 `cells=133`→`cells=106`；PASS 行随 AKA_CELLS_USED。
+  - 预算：+~50 次调用 vs v7.1（42 张×2 + 额外 view/array），总 ~1250–1290；若真机 setup >12 s，退路：hosts 8→6 或影片回 60 s。
+- D：pbxproj 删 18 个 fx PNG 引用、加 84 张 `akamugi_react_<name>_<f>.png`（脚本生成条目）；audit/workflows：film 日志 `cells=106`、`RC DUO REACT b=files=1 presets=6`、禁止 `akamugi_fx_`、`cells=133`、`RC DUO FX`；资源断言：`demo/app/*.png` = atlas(3072×1920) + 84 张 react(192×192) = 85 张；版本 7.2 / 72；content_view fallback 7.2/72。
+
+## 3. 模拟器（B）
+- `AKA_FILM_SLOTS` 仍 2700；cell 基址/`AKA_CELLS_USED` 改 106（见 cells.json）；步态：walk 16 槽/stride 12、trot 12/14、run 12/16；速度 22.5/35/40 pt/s；距离阈值改 <150 walk / 150–320 trot / >320 run；frac 仍 [1.0,1.35]（不过 1.0 上限：不超 nominal）；其余（90 s、单位置单动作、stand 桥、行进跳、收尾接缝、5–8 legs、覆盖断言）照 v7.1 不变。check.c 里 gait lock 期望 stride/frames 改 12/16、14/12、16/12；阈值断言同步；527 扫描 fail=0。

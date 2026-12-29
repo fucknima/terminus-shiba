@@ -7,3 +7,5 @@ __pycache__/
 *.py[cod]
 tools/**/build/
 tools/model_building/inspect_desc_extended
+art/Mugi/Lottie/
+art/Mugi/Preview.svg

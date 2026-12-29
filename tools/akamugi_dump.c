@@ -1,4 +1,4 @@
-/* akamugi_dump: print the 2700-slot Akamugi v7.1 film as JSON (or --summary).
+/* akamugi_dump: print the 2700-slot Akamugi v7.2 film as JSON (or --summary).
  * usage: ./akamugi_dump <seed> <width> <height> [--summary]
  */
 #include <stdio.h>
