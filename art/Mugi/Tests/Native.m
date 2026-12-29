@@ -22,7 +22,7 @@ static int inspect(CALayer *root, int *animated) {
     return count;
 }
 
-static void drawAndCheck(CALayer *host) {
+static void drawAndCheck(CALayer *host, MGVClip clip) {
     const size_t n=256;
     CGColorSpaceRef cs=CGColorSpaceCreateDeviceRGB();
     CGContextRef ctx=CGBitmapContextCreate(NULL,n,n,8,n*4,cs,
@@ -31,13 +31,15 @@ static void drawAndCheck(CALayer *host) {
     assert(ctx);
     CGContextScaleCTM(ctx,n/host.bounds.size.width,n/host.bounds.size.height);
     [host renderInContext:ctx];
-    unsigned char *pixels=CGBitmapContextGetData(ctx);
+    const unsigned char *pixels=(const unsigned char *)CGBitmapContextGetData(ctx);
+    assert(pixels);
     unsigned count=0,colored=0;
     for(size_t i=0;i<n*n;i++){
-        unsigned char *p=pixels+i*4;
+        const unsigned char *p=pixels+i*4;
         if(p[3]>80)count++;
         if(p[3]>200 && (p[0]>p[1]+32 || p[1]>p[0]+32))colored++;
     }
+    fprintf(stderr,"%s coverage=%u color=%u\n",MGVClips[clip].name,count,colored);
     assert(count>1000 && count<n*n*9/10 && colored>100);
     CGContextRelease(ctx);
 }
@@ -71,7 +73,7 @@ int main(void) {
                 assert(inspect(host,&animated)>0 && animated==0);
                 assert(host.sublayers.count==2 && host.sublayers.lastObject==marker);
                 assert(host.position.x==123 && host.position.y==48);
-                drawAndCheck(host);
+                drawAndCheck(host,clip);
             }
         }
         assert(!MGVPlay(host,MGVClipCount,NO,MGVLoop));
