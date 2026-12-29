@@ -192,6 +192,16 @@ Device feedback on v5.0 (`Documents/Demo.log`, `Documents/worker.log`, 24A446):
   release tag and moves +0.1 per build (5.2 / build 52 here, shown as `v5.2` in the
   app).
 
+## v5.3: fix the v5.2 atlas heap overflow (SpringBoard crash)
+
+v5.2 device log: setup died at `mugi-phase-atlas-run-loop` with
+`code1=0x3fc5555555555555` (= double 1/6) and SpringBoard crashed.  Cause: the
+48 atlas cell CGRects were built as 4 doubles each (32 bytes, 1536 bytes total)
+but the target buffer was malloc'd 0x400 and the NSValue loop stepped 16 bytes —
+a 512-byte heap overrun plus garbage cell rects.  v5.3 allocates 0x800 and
+steps 32 bytes; nothing else in the film/body/probe setup changed.
+`MARKETING_VERSION` 5.3 / build 53.
+
 ## Use
 
 Build the `Demo` target unsigned, then sign it with your own tool (SideStore, Feather,

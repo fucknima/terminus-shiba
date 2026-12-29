@@ -94,8 +94,8 @@ def main() -> None:
     # only film texture loaded by the overlay (contentsRect keyframes).
     assert (APP / "mugi_film_atlas.png").is_file()
     assert "mugi_film_atlas.png" in project
-    assert "MARKETING_VERSION = 5.2;" in project
-    assert "CURRENT_PROJECT_VERSION = 52;" in project
+    assert "MARKETING_VERSION = 5.3;" in project
+    assert "CURRENT_PROJECT_VERSION = 53;" in project
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
 

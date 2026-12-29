@@ -10363,8 +10363,11 @@ static BOOL RCDuoRunOverlay(
     RCDuoMugiFilm film;
     RCDuoMugiBuildFilm(seed, startX, startY, minX, maxX, minY, maxY, &film);
 
-    /* 48 shared cell NSValues: one CGRect per atlas cell */
-    arguments[0] = 0x400;
+    /* 48 shared cell NSValues: one CGRect per atlas cell.
+     * RCDuoRect / CGRect is 4 doubles = 32 bytes -> 48 * 32 = 1536 bytes
+     * (0x600); allocate 0x800.  (v5.2 allocated 0x400 and stepped 16 bytes,
+     * overrunning the target heap and crashing SpringBoard mid-setup.) */
+    arguments[0] = 0x800;
     if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, mallocFn, arguments, 1,
             NULL, 0, &result, logger, error,
@@ -10391,7 +10394,7 @@ static BOOL RCDuoRunOverlay(
     }
     uint64_t cellValues[RCDuoAtlasCellCount] = {0};
     for (unsigned cell = 0; cell < RCDuoAtlasCellCount; ++cell) {
-        if (!RCDuoMugiMakeStructValue(&setup, cellsBuffer + cell * 16,
+        if (!RCDuoMugiMakeStructValue(&setup, cellsBuffer + cell * 32,
                 offsetCGRect, &cellValues[cell])) return NO;
         if (cell == 23 && !RCDuoRemotePhasePauseString(signer,
                 targetThread, targetOriginalOptions, exceptionPort, pending,
