@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Akamugi v7 film preview</title>
+<title>Akamugi v7.1 film preview</title>
 <style>
   :root {
     color-scheme: dark;
@@ -64,7 +64,7 @@
 </head>
 <body>
 <header>
-  <h1>Akamugi v7 · 60 s film</h1>
+  <h1>Akamugi v7.1 · 90 s film</h1>
   <div class="info" id="info">loading akamugi_slots.json …</div>
 </header>
 <div class="stage" id="stage">
@@ -72,14 +72,14 @@
 </div>
 <div class="controls">
   <button id="playBtn" type="button">暂停</button>
-  <input id="progress" type="range" min="0" max="1799" step="1" value="0" aria-label="进度条">
+  <input id="progress" type="range" min="0" max="2699" step="1" value="0" aria-label="进度条">
   <div class="speed" role="group" aria-label="速度">
     <button type="button" data-speed="0.25">0.25×</button>
     <button type="button" data-speed="1" aria-pressed="true">1×</button>
     <button type="button" data-speed="4">4×</button>
   </div>
   <label class="check"><input id="gridChk" type="checkbox"> 网格</label>
-  <div class="slotread" id="slotread">slot 0000 / 1799 · 0.00 s</div>
+  <div class="slotread" id="slotread">slot 0000 / 2699 · 0.00 s</div>
 </div>
 <div class="error" id="error" hidden><div class="box" id="errorBox"></div></div>
 <script>
@@ -87,7 +87,7 @@
   "use strict";
 
   const FPS = 30;
-  const SLOT_COUNT = 1800;
+  let SLOT_COUNT = 0;        // taken from akamugi_slots.json length
   const SLOT_SEC = 1 / FPS;
   const SPRITE = 64;
   const ATLAS_COLS = 16;
@@ -109,7 +109,7 @@
   let atlas = null;      // loaded Image
   let playing = true;
   let speed = 1;
-  let time = 0;          // seconds, 0..60
+  let time = 0;          // seconds, 0..SLOT_COUNT/FPS
   let lastTs = null;
   let scrubbing = false;
   let ready = false;
@@ -198,7 +198,7 @@
     ctx.fill();
 
     slotread.textContent =
-      "slot " + String(slot).padStart(4, "0") + " / 1799 · " +
+      "slot " + String(slot).padStart(4, "0") + " / " + (SLOT_COUNT - 1) + " · " +
       (slot / FPS).toFixed(2) + " s · cell " + cell + " · flip " + flip +
       " · (" + x.toFixed(1) + ", " + y.toFixed(1) + ")";
     if (!scrubbing) progress.value = String(slot);
@@ -212,7 +212,7 @@
     if (dt > 0.25) dt = 0.25;
     if (ready && playing) {
       time += dt * speed;
-      const dur = 60;
+      const dur = SLOT_COUNT / FPS;
       if (time >= dur) time = time % dur;
       if (time < 0) time = 0;
     }
@@ -279,9 +279,11 @@
       const res = await fetch("akamugi_slots.json", { cache: "no-store" });
       if (!res.ok) throw new Error("fetch akamugi_slots.json -> HTTP " + res.status);
       data = await res.json();
-      if (!data || !Array.isArray(data.slots) || data.slots.length !== SLOT_COUNT) {
-        throw new Error("akamugi_slots.json 格式错误：需要 1800 个 slots");
+      if (!data || !Array.isArray(data.slots) || data.slots.length < 1) {
+        throw new Error("akamugi_slots.json 格式错误：slots 为空");
       }
+      SLOT_COUNT = data.slots.length;
+      progress.max = String(SLOT_COUNT - 1);
       if (!(data.width > 0) || !(data.height > 0)) {
         throw new Error("akamugi_slots.json 缺 width/height");
       }
@@ -290,6 +292,7 @@
       atlas = await loadImage("../demo/app/akamugi_film.png");
       info.textContent =
         "seed " + data.seed + " · " + data.width + "×" + data.height +
+        " · " + SLOT_COUNT + " slots · " + (SLOT_COUNT / FPS).toFixed(1) + " s" +
         " · flips " + (data.stats ? data.stats.flips : "?") +
         " · hops " + (data.stats ? data.stats.hops : "?") +
         " · legs " + (data.stats ? data.stats.legs : "?");

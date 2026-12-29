@@ -75,7 +75,7 @@ def main() -> None:
         "AkamugiFilmBuild(",
         "overlay=PASS mode=akamugi-film",
         "film=1 akamugi=1 fx=1",
-        "RC DUO AKAMUGI b=film cells=133 slots=1800 fps=30",
+        "RC DUO AKAMUGI b=film cells=133 slots=2700 fps=30",
         "RC DUO FX b=shape=1 kinds=3 frames=6",
         "RC DUO TAP hosts=",
         "imageWithContentsOfFile",
@@ -114,6 +114,7 @@ def main() -> None:
         "MGVNode",
         "MGVBrush",
         "RCDuoAkamugi",
+        "slots=1800",
     ):
         assert forbidden not in duo, f"forbidden in duo_milestone.m: {forbidden}"
     for value in ("0xfffffe000b7c8840", "0xfffffe000b87f948"):
@@ -149,6 +150,7 @@ def main() -> None:
     assert film_header_path.is_file(), "missing remotecall/akamugi_film.h"
     film_header = read(film_header_path)
     assert "AkamugiFilmBuild" in film_header
+    assert "AKA_FILM_SLOTS 2700" in film_header
 
     cells = json.loads(read(CELLS))
     assert cells["cols"] == 16
@@ -157,16 +159,21 @@ def main() -> None:
     assert cells["used_cells"] == 133
     assert cells["atlas"] == "akamugi_film.png"
 
-    assert "MARKETING_VERSION = 7.0;" in project
-    assert "CURRENT_PROJECT_VERSION = 70;" in project
-    assert project.count("MARKETING_VERSION = 7.0;") == 2
-    assert project.count("CURRENT_PROJECT_VERSION = 70;") == 2
+    assert "MARKETING_VERSION = 7.1;" in project
+    assert "CURRENT_PROJECT_VERSION = 71;" in project
+    assert project.count("MARKETING_VERSION = 7.1;") == 2
+    assert project.count("CURRENT_PROJECT_VERSION = 71;") == 2
+    assert "MARKETING_VERSION = 7.0;" not in project
+    assert "CURRENT_PROJECT_VERSION = 70;" not in project
     assert "MARKETING_VERSION = 6.1;" not in project
     assert "CURRENT_PROJECT_VERSION = 61;" not in project
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.0"' in view
+    assert '"7.1"' in view
+    assert '"7.0"' not in view
+    assert '"71"' in view
+    assert '"70"' not in view
     assert '"6.1"' not in view
     assert "载入赤麦图集与物理影片" in view
     assert "载入阿卡姆吉矢量与身体动画" not in view

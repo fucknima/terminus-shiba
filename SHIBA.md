@@ -618,3 +618,55 @@ With the probe validated and the stop session moved to the held-port path
   both workflows run `tools/akamugi_check.c`; the m15 workflow also runs a
   non-blocking macOS CA replay check (`tools/akamugi_ca_check.m`).  Version
   7.0 / build 70.
+
+## v7.1: whole-screen roam, one action per stop, stand bridges, mid-leg hops, multi-host taps
+
+Device log from v7.0 (`overlay=PASS … slots=1800 … setup_ms=8133`, `RC DUO TAP
+hosts=1 recognizers=3`) showed a healthy install but four behaviour faults:
+the roam targets stayed inside `y∈[0.30H,0.70H]` with a `|dy| ≤ 0.5|dx|` slope
+rule and a 4-segment zigzag router (measured y span 56–133 pt = 7–16 % of the
+840 pt walkable height); the 18 s six-panel chain put five clips (sit → snack
+→ drowsy → sleep → yawn → stand) on one spot and roam stops stacked jump +
+activity + stand (up to 7 clips at one coordinate); every clip cut was a hard
+cut; and the single-keyWindow recognizer host never received SpringBoard's
+touches.
+
+- **Whole-screen 2D roam** (`akamugi_film.h`): targets are drawn from the full
+  `[36, W−36] × [36, H−36]` inset screen (3×4 shuffled zone bag), 80–480 pt
+  away, no slope rule, no zigzag — the dog walks a straight line to the target
+  (heading by the sign of dx; near-vertical legs keep the heading). Home is
+  only the opening/closing anchor. Film length 60 s → **90 s (2700 slots)**.
+  Coverage assertions: x span ≥ 80 % and y span ≥ 70 % of the walkable area,
+  ≥4 of the six 3×2 zones visited (527-seed scan: min 0.851 / 0.777, zones ≥4).
+- **One action per stop**: the fixed six-panel replay is gone. The 90 s film
+  is: 0–89 lounge at home → stand bridge 4 → 5–8 straight roam legs; each stop
+  = one activity block from {sit 75, sniff 60, scratch 42, lounge 90, snack 72,
+  bow 36, sleep = drowsy 45 + sleep 90 + yawn 36}, flanked by ≥3 stand slots
+  (the stand now advances through its 4 frames with a global bridge phase),
+  a 6-slot stand beat for turns, no adjacent repeats, same-activity cooldown
+  ≥ 750 slots, sleep/snack at most once, stops ≥ 60 pt apart → return home →
+  flip back to 0 → lounge tail phase-aligned so slot 2699 == slot 0.
+- **Mid-leg hops**: the 36-slot jump now sits inside a leg (leg ≥ 90 slots,
+  hop start y ≥ 92): x/y keep advancing at the leg's gait speed while slots
+  9..29 add `lift = 0.5·900·t·(0.7−t)`; 1–2 hops per film (527-seed scan:
+  179–188 one-hop, 339–355 two-hop). No jump at rest stops any more.
+- **Transitions**: every non-walk switch goes through the stand bridge
+  (4 slots at stops, 6 at turns, opening walk→stand→legs, closing
+  legs→stand→lounge). Checked in `tools/akamugi_check.c` (block flanking stand
+  slots ≥3, flip only on stand or the first slot of a leg, block distance
+  60 pt, cooldown, coverage, gait lock 33,416 samples, 527 seeds × 3 sizes
+  fail=0, max non-jump step 1.091 pt, max jump-air step 11.1 pt).
+- **Multi-host taps** (`duo_milestone.m`): the v5.7 host walk is back —
+  every non-hidden, non-pet SpringBoard window (≤8 hosts deduped, counts
+  scanned up to 64) gets the three 1/2/3-finger recognizers targeting the FX
+  views (≤24 recognizers in one UIApplication-associated array). Log
+  `RC DUO TAP hosts=… recognizers=…`; 收走 removes them all via the existing
+  hide path (`gestures_removed` = 3 × hosts). The 0.90/0.84/1.02 s FX
+  UIImageViews are unchanged.
+- **Budget**: `arrayBuffer` 0x5000 → **0x7000** (2700 pointers = 21,600 B;
+  1351 path points = 21,616 B); film duration text 90.0; film log
+  `RC DUO AKAMUGI b=film cells=133 slots=2700 fps=30 flips=%d hops=%d`.
+  Estimated ≈1,200 RemoteCall dispatches (v7.0 measured 8.13 s at ≈860);
+  expected setup ≈10.5–11 s. If a device run lands above 12 s, drop to
+  60 s again (−180 calls) or cap hosts at 6 (−42 calls).
+- Version 7.1 / build 71.

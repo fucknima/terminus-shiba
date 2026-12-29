@@ -163,3 +163,49 @@ int AkamugiFilmBuild(uint32_t seed, float width, float height,
 - B：`TMPDIR=/root/work/akamugi_b gcc -O2 -I demo/app/remotecall tools/akamugi_check.c -o /root/work/amakugi_check && /root/work/amakugi_check`（自己建目录）。
 - C：本地没法编 iOS —— 用 stub 语法检查（把改过的块提出来 + `#include` 桩，或至少 `clang -fsyntax-only` 能过的部分）；lead 集成时也会用 `/root/work/stub.h` 那套再查。
 - D：`python3 demo/tests/audit_static.py` 通过（在 A/B/C 落地之后；如果 A 的 PNG 还没生成就先跑其它断言）。
+
+---
+
+# v7.1 修订（lead 定稿，2026-12-29 晚）
+
+真机反馈：只在中带一小块走（y 跨度 7–16%）、同一落点连切最多 7 个动作、硬切无过渡、点击无互动（TAP hosts=1）。
+v7.1 改：整屏 2D 巡游 / 一个落点一个动作 / 站立桥过渡 / 行进中跳 / 90 s 影片 / 多宿主手势。图集与 cells 表不变。
+
+## 常量
+- `AKA_FILM_SLOTS = 2700`（90 s × 30 fps），`AKA_FILM_DURATION = 90.0`；其他 cell 常量不变（0..132）。
+- 影片时长文本表 `offsetFilmSeconds` = `"90.0"`；`arrayBuffer` malloc `0x7000`；`mirrorValues/KeyTimes` 栈数组按 AKA_FILM_SLOTS+2。
+- 日志：`RC DUO AKAMUGI b=film cells=133 slots=2700 fps=30 flips=%d hops=%d`（字面量）；PASS 行仍用 AKA_FILM_SLOTS 打印（=2700）；TAP 行 `RC DUO TAP hosts=%u recognizers=%u`（多宿主后 hosts≤8、recognizers=3×hosts）。
+
+## 影片结构（B 实现；槽号写死）
+| 槽 | 内容 |
+| --- | --- |
+| 0–89 | 开场 lounge @ home，flip 0，cell = LOUNGE + ((i/4)%8) |
+| 90–93 | stand 桥 4 槽 |
+| 94–… | 5–8 段巡游（legs）：[若换向：stand 6 槽] → 直线 leg（可中段插 1 次 jump 36 槽）→ stand 4 槽 → 单个动作 → stand 4 槽 → 下一段 |
+| …–~2680 | 收尾：stand 4 → 直线回 home（到达时若 flip≠0 用最后 4 槽 stand 把 flip 归 0）→ stand 4 → lounge 循环（相位对齐：槽 2699 == 槽 0 cell 103、flip 0、home 坐标） |
+- home：种子在 x∈[0.20W,0.80W]、y∈[0.30H,0.75H] 选（clamp 后保证在界内）。dir 等初始朝向由第一段目标决定。
+- **整屏 2D 巡游**：目标在 `[36, W−36] × [36, H−36]` 均匀抽样（3×4 区洗牌袋防扎堆），距离 80–480 pt，**无斜率限制、无 zigzag**：直线走，朝向按 dx 符号翻（|dx| 很小的竖直段保持当前朝向）。home 只是片头片尾锚点。不设 0.30H–0.70H 的 y 带，不设 0.5|dx| 坡度。
+- 步态按距离：<90 walk（8.5 pt/27 槽）、90–260 trot（10 pt/18 槽）、>260 run（24 pt/22 槽）；加速/减速斜坡照旧（frac 1.35↔1.0，12 槽；停步在步周期边界）。
+- **一个落点一个动作**：动作块 ∈ {sit 75、sniff 60、scratch 42、lounge 90、snack 72、bow 36、sleep 组合=drowsy 45 + sleep 90 + yawn 36}。落点只做 1 块；块前 ≥3 槽 stand、块后 ≥3 槽 stand（含换向的 6 槽 stand）；相邻两块动作不同；同一动作块不出现两次（sleep/snack 各 ≤1 次；其余冷却 ≥ 750 槽）；任意两块之间的停点距离 ≥ 60 pt。
+- **行进中跳**：jump 36 槽（12 格 × 3 槽）插在 leg 中段（该 leg 时长 ≥ 90 槽、y 基准 ≥ 92）；jump 期间 x/y 沿 leg 方向按当前步速继续平移（不换向、不加/减速），滞空槽 9..29 叠 `lift = 0.5·900·t·(0.7−t)`（t=(k−9)/30，y=baseY−lift）；落地帧后继续剩余 leg 的同一步态。90 s 内 1–2 次。jump 不出现在停点/动作前后。
+- **过渡**：所有状态切换都经过 stand 桥（4 槽；换向 6 槽；桥的 cell = STAND + ((g+k)/4)%4，g 为全局桥相位计数器）；片头 lounge→stand→走、片尾走→stand→lounge；sleep 块内部 drowsy→sleep→yawn 连续（允许，视为一块）。
+- stats：`flips` = 槽 1..2699 的 flip 变化次数；`hops` = jump 段数；`legs` = 巡游 leg 数（不含返程）。
+- 非 jump 槽单槽位移 ≤ 1.5 pt；jump 槽 ≤ 12 pt；边界 `[36,W−36]×[36,H−36]` 所有槽（含滞空）成立；W<160 或 H<160 或 slots==NULL 返回 0；任意合法种子必须闭合（含确定性兜底，兜底也要满足本表）。
+
+## check 断言（B 更新 `tools/akamugi_check.c`）
+- 6 种子 × 3 尺寸（402×874、390×844、430×932）：返回 1；2700 槽；cell<133；界内；槽 0–89 lounge（槽 0–3 = cell 103）；接缝 slot2699 == slot0（cell 103、flip 0、|Δpos|<1e-3）；hops∈[1,2]；legs∈[5,8]；flips≥2；动作块 ≥5 且块前后 stand 槽 ≥3；相邻块动作不同；块间停点距离 ≥60 pt；同动作冷却 ≥750 槽；sleep/snack ≤1；无 jump 外位移 >1.5 pt；jump 段 ≤12 pt；flip 只在 stand 或 leg 首槽翻转。
+- 步态锁定抽查 ≥200 样本；run/walk 位移等式（按 stride 公式）。
+- 整屏覆盖：全槽 x 跨度 ≥ 0.8×(W−72)，y 跨度 ≥ 0.7×(H−72)；3 列×2 行六分区至少踩 4 个（按槽中心）。
+- 527 种子 × 3 尺寸扫描 fail=0（含 0、0x9e3779b9、0x51b4a7e3、0xdeadbeef、0x12345678、0xcafebabe、0xffffffff）。
+
+## C（`duo_milestone.m`）v7.1 改动
+1. 手势多宿主（恢复 v5.7 做法，参考 `git show 6f429b1:demo/app/remotecall/duo_milestone.m` 的 RC_PET_ADD_HOST 段）：`app.windows` 计数（cap 64）遍历，排除 pet window、隐藏窗、重复；hosts ≤ `RCDuoPetMaxHosts`(8)；每宿主挂 3 个 recognizer（1/2/3 指，target=fxViews[r]，action=startAnimating，cancels/delays 关）；总共 ≤24 个 recognizer 进同一个 `arrayWithObjects:count:` 数组（`RCDuoPetMaxRecognizers`=32）并存 UIApplication 关联；日志 `RC DUO TAP hosts=%u recognizers=%u`；`gestures_removed=` 由 hide 现有逻辑数出（应为 3×hosts）。
+2. `arrayBuffer` malloc `0x5000` → `0x7000`。
+3. 文本表 `offsetFilmSeconds` `"60.0"` → `"90.0"`；`RC DUO AKAMUGI b=film cells=133 slots=2700 fps=30 flips=%d hops=%d`。
+4. 其他常量全部走 `AKA_FILM_SLOTS`/`AKA_CELLS_USED`，无需再硬编码；PASS 行不变（仍打印 slots=%u → 2700）。
+5. 改完 `#include "akamugi_film.h"` 不变；block 抽块 clang 语法检查要过；残留旧串（`slots=1800`）清零。
+
+## D（工程/CI）v7.1 改动
+- 版本：pbxproj `MARKETING_VERSION = 7.1;`（×2）、`CURRENT_PROJECT_VERSION = 71;`（×2）；content_view fallback `"7.1"`/`"71"`。
+- `audit_static.py`：必需串 `RC DUO AKAMUGI b=film cells=133 slots=2700 fps=30`；版本断言 7.1/71；其余 v7.0 断言保留（cells json used_cells=133 等）。
+- 两份 workflow：grep 串 slots=1800→slots=2700；PlistBuddy 7.0/70→7.1/71。

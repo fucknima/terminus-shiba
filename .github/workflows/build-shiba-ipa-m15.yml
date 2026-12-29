@@ -51,13 +51,13 @@ jobs:
           test -f "${APP}/akamugi_film.png"
           n=$(ls "${APP}"/akamugi_fx_*.png | wc -l | tr -d ' ')
           test "$n" -eq 18 || { echo "expected 18 akamugi_fx PNGs, found $n"; exit 1; }
-          grep -aq "RC DUO AKAMUGI b=film cells=133 slots=1800 fps=30" "${APP}/Demo"
+          grep -aq "RC DUO AKAMUGI b=film cells=133 slots=2700 fps=30" "${APP}/Demo"
           grep -aq "overlay=PASS mode=akamugi-film" "${APP}/Demo"
           grep -aq "akamugi=1 fx=1" "${APP}/Demo"
           grep -aq "RC DUO FX b=shape=1 kinds=3 frames=6" "${APP}/Demo"
           grep -aq "RC DUO TAP hosts=" "${APP}/Demo"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/Info.plist" | grep -qx "7.0"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/Info.plist" | grep -qx "70"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/Info.plist" | grep -qx "7.1"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/Info.plist" | grep -qx "71"
           rm -rf "$RUNNER_TEMP/pkg"
           mkdir -p "$RUNNER_TEMP/pkg/Payload"
           cp -R "${APP}" "$RUNNER_TEMP/pkg/Payload/"

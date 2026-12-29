@@ -9326,14 +9326,15 @@ static BOOL RCDuoSetViewStruct(
  *
  * One transparent 64 pt UIWindow (about one home screen icon) in
  * SpringBoard's main window scene holds a 64 pt container view whose layer
- * plays a 60 s / 30 fps film baked on the host by akamugi_film.h:
- *   - contentsRect flips through the 16x10 atlas cell table (1800 slots);
- *   - a 901-point position path walks the dog across the whole screen;
+ * plays a 90 s / 30 fps film baked on the host by akamugi_film.h:
+ *   - contentsRect flips through the 16x10 atlas cell table (2700 slots);
+ *   - a 1351-point position path walks the dog across the whole screen;
  *   - a discrete transform.scale.x track mirrors it at every turnaround.
  * The atlas (akamugi_film.png) and 18 FX PNGs load from the app bundle;
  * three UIImageViews hold the hearts / stars / notes pulse frames, driven
- * by 1/2/3 finger tap recognizers on the key window.  All three tracks are
- * added in the same transaction as setHidden:NO, followed by the 0.4 s
+ * by 1/2/3 finger tap recognizers mounted on every visible SpringBoard
+ * window (up to RCDuoPetMaxHosts).  All three tracks are added in the same
+ * transaction as setHidden:NO, followed by the 0.4 s
  * mugi-phase-3-checkin pause.
  */
 
@@ -9626,9 +9627,10 @@ static BOOL RCDuoFilmKeyTimeNumber(RCDuoMugiSetup *setup, double value,
     return YES;
 }
 
-/* Build the three baked tracks for the 1800-slot Akamugi film:
- *   contentsRect (discrete cell flips), position (901-point CGPath) and
- *   transform.scale.x (discrete mirror, keyTimes at every flip).
+/* Build the three baked tracks for the AKA_FILM_SLOTS-slot (2700, 90 s)
+ * Akamugi film: contentsRect (discrete cell flips), position
+ * (AKA_FILM_SLOTS/2+1-point CGPath) and transform.scale.x (discrete
+ * mirror, keyTimes at every flip).
  * The caller owns slots; this helper only reads it. */
 static BOOL RCDuoFilmTracks(RCDuoMugiSetup *setup,
                                 const AkaFilmSlot *slots,
@@ -9678,8 +9680,8 @@ static BOOL RCDuoFilmTracks(RCDuoMugiSetup *setup,
                 &cellValues[cell])) return NO;
     }
 
-    /* contentsRect track: 1800 shared cell pointers, a 14400-byte write and
-     * one +[NSArray arrayWithObjects:count:]. */
+    /* contentsRect track: AKA_FILM_SLOTS shared cell pointers, a
+     * 21600-byte write and one +[NSArray arrayWithObjects:count:]. */
     uint64_t filmArray = 0;
     {
         uint64_t filmPtrs[AKA_FILM_SLOTS];
@@ -9713,8 +9715,9 @@ static BOOL RCDuoFilmTracks(RCDuoMugiSetup *setup,
             setup->logger, RCDuoMugiError(setup),
             @"mugi-phase-film")) return NO;
 
-    /* position track: slots[2k] for k=0..899, closing with slots[0] again
-     * (901 CGPoint = 14416 bytes) into one CGPathAddLines call. */
+    /* position track: slots[2k] for k=0..AKA_FILM_SLOTS/2, closing with
+     * slots[0] again (1351 CGPoint = 21616 bytes) into one CGPathAddLines
+     * call. */
     {
         double points[(AKA_FILM_SLOTS / 2 + 1) * 2];
         for (unsigned index = 0; index <= AKA_FILM_SLOTS / 2; ++index) {
@@ -9887,7 +9890,7 @@ static BOOL RCDuoRunOverlay(
     RC_PET_TEXT(offsetScaleX, "transform.scale.x");
     RC_PET_TEXT(offsetPause, "0.25");
     RC_PET_TEXT(offsetCheckin, "0.40");
-    RC_PET_TEXT(offsetFilmSeconds, "60.0");
+    RC_PET_TEXT(offsetFilmSeconds, "90.0");
     RC_PET_TEXT(offsetHuge, "1000000000.0");
     RC_PET_TEXT(offsetFxDur0, "0.90");
     RC_PET_TEXT(offsetFxDur1, "0.84");
@@ -10090,10 +10093,10 @@ static BOOL RCDuoRunOverlay(
         return NO;
     }
     RCLog(logger,
-        @"RC DUO AKAMUGI b=film cells=133 slots=1800 fps=30 flips=%d hops=%d",
+        @"RC DUO AKAMUGI b=film cells=133 slots=2700 fps=30 flips=%d hops=%d",
         filmStats.flips, filmStats.hops);
 
-    arguments[0] = 0x5000;
+    arguments[0] = 0x7000;
     if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, mallocFn, arguments, 1,
             NULL, 0, &result, logger, error,
@@ -10297,17 +10300,52 @@ static BOOL RCDuoRunOverlay(
         uint64_t startAnimatingSelector = RCDuoSelector(signer,
                                                         "startAnimating");
         if (!startAnimatingSelector || !tapClass) return NO;
+        /* Every visible SpringBoard window is a tap host: UIApplication's
+         * windows list also holds the keyboard/status-bar/tooltip windows, and
+         * on this target the key window alone did not receive the taps. */
+        uint64_t hosts[RCDuoPetMaxHosts] = {0};
+        unsigned hostCount = 0;
+#define RC_PET_ADD_HOST(candidate) do { \
+    uint64_t _candidate = (candidate); \
+    if (_candidate && _candidate != window && \
+            hostCount < RCDuoPetMaxHosts) { \
+        BOOL _duplicate = NO; \
+        for (unsigned _j = 0; _j < hostCount; ++_j) { \
+            if (hosts[_j] == _candidate) _duplicate = YES; \
+        } \
+        if (!_duplicate) hosts[hostCount++] = _candidate; \
+    } \
+} while (0)
         uint64_t keyWindow = 0;
         (void)RCDuoMugiMsg(&setup, app, "keyWindow", 0, 0, 0, 0, 0,
             &keyWindow);
-        uint64_t host = 0;
-        if (keyWindow && keyWindow != window) host = keyWindow;
-        else if (firstWindow && firstWindow != window) host = firstWindow;
-        unsigned hostCount = host ? 1u : 0u;
-        if (host) {
-            uint64_t recPtrs[RCDuoPetMaxRecognizers] = {0};
-            unsigned recCount = 0;
-            for (unsigned r = 0; r < 3; ++r) {
+        RC_PET_ADD_HOST(keyWindow);
+        RC_PET_ADD_HOST(firstWindow);
+        {
+            uint64_t hostWinCount = 0;
+            if (RCDuoMugiMsg(&setup, windows, "count", 0, 0, 0, 0, 0,
+                    &hostWinCount) && hostWinCount > 0) {
+                if (hostWinCount > 64) hostWinCount = 64;
+                for (uint64_t wi = 0;
+                        wi < hostWinCount && hostCount < RCDuoPetMaxHosts;
+                        ++wi) {
+                    uint64_t candidate = 0, tag = 0, hidden = 0;
+                    if (!RCDuoMugiMsg(&setup, windows, "objectAtIndex:", 1,
+                            wi, 0, 0, 0, &candidate) || !candidate ||
+                        candidate == window) continue;
+                    if (RCDuoMugiMsg(&setup, candidate, "tag", 0, 0, 0, 0, 0,
+                            &tag) && (NSInteger)tag == RCDuoPetTag) continue;
+                    if (RCDuoMugiMsg(&setup, candidate, "isHidden", 0, 0, 0, 0,
+                            0, &hidden) && (hidden & 0xff) != 0) continue;
+                    RC_PET_ADD_HOST(candidate);
+                }
+            }
+        }
+#undef RC_PET_ADD_HOST
+        uint64_t recPtrs[RCDuoPetMaxRecognizers] = {0};
+        unsigned recCount = 0;
+        for (unsigned h = 0; h < hostCount; ++h) {
+            for (unsigned r = 0; r < RCDuoPetFxCount; ++r) {
                 uint64_t recognizer = 0;
                 if (recCount >= RCDuoPetMaxRecognizers ||
                     !RCDuoMugiMsg(&setup, tapClass, "alloc", 0, 0, 0, 0, 0,
@@ -10325,10 +10363,12 @@ static BOOL RCDuoRunOverlay(
                         "setDelaysTouchesBegan:", 1, 0, 0, 0, 0, NULL) ||
                     !RCDuoMugiMsg(&setup, recognizer,
                         "setDelaysTouchesEnded:", 1, 0, 0, 0, 0, NULL) ||
-                    !RCDuoMugiMsg(&setup, host, "addGestureRecognizer:", 1,
-                        recognizer, 0, 0, 0, NULL)) return NO;
+                    !RCDuoMugiMsg(&setup, hosts[h], "addGestureRecognizer:",
+                        1, recognizer, 0, 0, 0, NULL)) return NO;
                 recPtrs[recCount++] = recognizer;
             }
+        }
+        if (hostCount > 0 && recCount > 0) {
             uint64_t recognizersArray = 0;
             if (!RCDuoMugiArrayFromObjects(&setup, arrayBuffer, recPtrs,
                     recCount, @"amakugi-recognizers", &recognizersArray) ||

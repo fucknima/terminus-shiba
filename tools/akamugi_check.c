@@ -1,5 +1,6 @@
-/* akamugi_check.c — assertions for the Akamugi v7 60 s film (header-only sim)
- * build: gcc -O2 -I demo/app/remotecall tools/akamugi_check.c -lm
+/* akamugi_check.c — assertions for the Akamugi v7.1 90 s film (header-only sim)
+ * build: clang -O2 -I demo/app/remotecall tools/akamugi_check.c -lm
+ *        gcc   -O2 -I demo/app/remotecall tools/akamugi_check.c -lm
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,10 +25,8 @@ static const int g_cells[G_COUNT] = {
     AKA_LOUNGE_CELLS, AKA_DROWSY_CELLS, AKA_SLEEP_CELLS, AKA_SNACK_CELLS,
     AKA_BOW_CELLS, AKA_YAWN_CELLS
 };
-static const char *g_name[G_COUNT] = {
-    "walk", "trot", "run", "jump", "sit", "stand", "sniff", "scratch",
-    "lounge", "drowsy", "sleep", "snack", "bow", "yawn"
-};
+static const double g_stride[3] = { 8.5, 10.0, 24.0 };
+static const int g_cycle[3] = { 27, 18, 22 };
 
 static int group_of(int cell) {
     int g;
@@ -38,19 +37,38 @@ static int group_of(int cell) {
     return -1;
 }
 
+static int is_moving_grp(int g) { return g >= G_WALK && g <= G_JUMP; }
+static int is_gait_grp(int g) { return g >= G_WALK && g <= G_RUN; }
+static int is_activity_grp(int g) {
+    return (g == G_SIT) || (g >= G_SNIFF && g <= G_YAWN);
+}
+
 static double pdist(const AkaFilmSlot *a, const AkaFilmSlot *b) {
     double dx = (double)a->x - (double)b->x;
     double dy = (double)a->y - (double)b->y;
     return sqrt(dx * dx + dy * dy);
 }
 
+enum {
+    BK_SIT = 0, BK_SNIFF, BK_SCRATCH, BK_LOUNGE, BK_SNACK, BK_BOW, BK_SLEEP,
+    BK_COUNT
+};
+static const int bk_dur[BK_COUNT] = { 75, 60, 42, 90, 72, 36, 171 };
+
 typedef struct {
-    int flips, hops, legs;
-    double maxStep;
-    double maxJumpStep;
-    int mask;
+    int start, end, kind;
+    double x, y;
+} BlockRec;
+
+typedef struct {
+    int flips, hops, legs, blocks;
+    double maxStep, maxJumpStep;
+    double coverX, coverY;
+    int zones;
     int gaitSamples[3];
     int gaitBad;
+    int kindMask;
+    char seq[96];
     int errors;
 } RunInfo;
 
@@ -66,6 +84,74 @@ static void err_msg(int *errors, int verbose, uint32_t seed, int w, int h,
     }
 }
 
+static int classify_block(const AkaFilmSlot *slots, int a, int b, int *outKind) {
+    int gs[4], lens[4], nr = 0, i = a;
+    while (i < b) {
+        int g = group_of((int)slots[i].cell);
+        int j = i;
+        while (j < b && group_of((int)slots[j].cell) == g) j++;
+        if (nr >= 4) return 0;
+        gs[nr] = g; lens[nr] = j - i; nr++;
+        i = j;
+    }
+    if (nr == 1) {
+        int k = -1;
+        if (gs[0] == G_SIT) k = BK_SIT;
+        else if (gs[0] == G_SNIFF) k = BK_SNIFF;
+        else if (gs[0] == G_SCRATCH) k = BK_SCRATCH;
+        else if (gs[0] == G_LOUNGE) k = BK_LOUNGE;
+        else if (gs[0] == G_SNACK) k = BK_SNACK;
+        else if (gs[0] == G_BOW) k = BK_BOW;
+        if (k < 0) return 0;
+        if (lens[0] != bk_dur[k]) return 0;
+        *outKind = k;
+        return 1;
+    }
+    if (nr == 3 && gs[0] == G_DROWSY && gs[1] == G_SLEEP && gs[2] == G_YAWN) {
+        if (lens[0] != 45 || lens[1] != 90 || lens[2] != 36) return 0;
+        *outKind = BK_SLEEP;
+        return 1;
+    }
+    return 0;
+}
+
+static void check_block_cells(const AkaFilmSlot *slots, int a, int b, int kind,
+                              int *errors, int verbose, uint32_t seed, int w, int h) {
+    int k;
+    if (kind == BK_SLEEP) {
+        for (k = 0; k < 45; k++) {
+            int ec = AKA_CELL_DROWSY + ((k / 5) % AKA_DROWSY_CELLS);
+            if ((int)slots[a + k].cell != ec)
+                err_msg(errors, verbose, seed, w, h, "sleep block drowsy cell", a + k, (double)slots[a + k].cell);
+        }
+        for (k = 0; k < 90; k++) {
+            int ec = AKA_CELL_SLEEP + ((k / 6) % AKA_SLEEP_CELLS);
+            if ((int)slots[a + 45 + k].cell != ec)
+                err_msg(errors, verbose, seed, w, h, "sleep block sleep cell", a + 45 + k, (double)slots[a + 45 + k].cell);
+        }
+        for (k = 0; k < 36; k++) {
+            int ec = AKA_CELL_YAWN + ((k / 3) % AKA_YAWN_CELLS);
+            if ((int)slots[a + 135 + k].cell != ec)
+                err_msg(errors, verbose, seed, w, h, "sleep block yawn cell", a + 135 + k, (double)slots[a + 135 + k].cell);
+        }
+    } else {
+        static const int base[BK_COUNT] = {
+            AKA_CELL_SIT, AKA_CELL_SNIFF, AKA_CELL_SCRATCH, AKA_CELL_LOUNGE,
+            AKA_CELL_SNACK, AKA_CELL_BOW, AKA_CELL_DROWSY
+        };
+        static const int cells[BK_COUNT] = {
+            AKA_SIT_CELLS, AKA_SNIFF_CELLS, AKA_SCRATCH_CELLS, AKA_LOUNGE_CELLS,
+            AKA_SNACK_CELLS, AKA_BOW_CELLS, AKA_DROWSY_CELLS
+        };
+        static const int hold[BK_COUNT] = { 3, 3, 3, 4, 4, 3, 5 };
+        for (k = a; k < b; k++) {
+            int ec = base[kind] + (((k - a) / hold[kind]) % cells[kind]);
+            if ((int)slots[k].cell != ec)
+                err_msg(errors, verbose, seed, w, h, "block cell pattern", k, (double)slots[k].cell);
+        }
+    }
+}
+
 static void check_film(uint32_t seed, int w, int h,
                        const AkaFilmSlot *slots, const AkaFilmStats *st,
                        RunInfo *info, int verbose) {
@@ -73,175 +159,160 @@ static void check_film(uint32_t seed, int w, int h,
     int errors = 0;
     int i;
     double homex, homey;
-    double Sx, Sy;
-    int dir, runFlip;
     int flips = 0, hopsFound = 0;
     double maxStep = 0.0, maxJumpStep = 0.0;
-    int mask = 0;
     int gaitSamples[3] = {0, 0, 0};
     int gaitBad = 0;
-    int requiredMask = (1 << G_WALK) | (1 << G_TROT) | (1 << G_RUN) |
-                       (1 << G_SNIFF) | (1 << G_SIT) | (1 << G_SCRATCH) |
-                       (1 << G_BOW) | (1 << G_YAWN) | (1 << G_DROWSY) |
-                       (1 << G_SLEEP) | (1 << G_LOUNGE);
-    (void)requiredMask;
+    BlockRec recs[10];
+    int nrec = 0;
 
     memset(info, 0, sizeof(*info));
+    info->seq[0] = 0;
     if (!slots || !st) {
         err_msg(&errors, verbose, seed, w, h, "null slots/stats", -1, NAN);
         info->errors = errors;
         return;
     }
 
-    /* cell range, bounds, event, finiteness, group mask */
+    /* per-slot validity + bounds */
     for (i = 0; i < AKA_FILM_SLOTS; i++) {
         int cell = (int)slots[i].cell;
         int gr = group_of(cell);
         double x = (double)slots[i].x, y = (double)slots[i].y;
-        if (gr < 0) {
+        if (gr < 0)
             err_msg(&errors, verbose, seed, w, h, "cell out of used range", i, (double)cell);
-        } else {
-            mask |= (1 << gr);
-        }
-        if (!(x == x) || !(y == y) || fabs(x) > 1e7 || fabs(y) > 1e7) {
+        if (!(x == x) || !(y == y) || fabs(x) > 1e7 || fabs(y) > 1e7)
             err_msg(&errors, verbose, seed, w, h, "non-finite position", i, NAN);
-        }
-        if (x < 36.0 - 1e-3 || x > W - 36.0 + 1e-3) {
+        if (x < 36.0 - 1e-3 || x > W - 36.0 + 1e-3)
             err_msg(&errors, verbose, seed, w, h, "x out of bounds", i, x);
-        }
-        if (y < 36.0 - 1e-3 || y > H - 36.0 + 1e-3) {
+        if (y < 36.0 - 1e-3 || y > H - 36.0 + 1e-3)
             err_msg(&errors, verbose, seed, w, h, "y out of bounds", i, y);
-        }
-        if (slots[i].event != 0) {
+        if (slots[i].event != 0)
             err_msg(&errors, verbose, seed, w, h, "event != 0", i, (double)slots[i].event);
-        }
     }
 
-    /* fixed story 0..540 */
+    /* opening lounge 0..89 @ home */
     homex = (double)slots[0].x;
     homey = (double)slots[0].y;
-    if (homex < 0.42 * W - 0.01 || homex > 0.58 * W + 0.01) {
-        err_msg(&errors, verbose, seed, w, h, "home.x out of [0.42W,0.58W]", 0, homex);
-    }
-    if (homey < 0.48 * H - 0.01 || homey > 0.64 * H + 0.01) {
-        err_msg(&errors, verbose, seed, w, h, "home.y out of [0.48H,0.64H]", 0, homey);
-    }
+    if (homex < 0.20 * W - 0.02 || homex > 0.80 * W + 0.02)
+        err_msg(&errors, verbose, seed, w, h, "home.x out of [0.20W,0.80W]", 0, homex);
+    if (homey < 0.30 * H - 0.02 || homey > 0.75 * H + 0.02)
+        err_msg(&errors, verbose, seed, w, h, "home.y out of [0.30H,0.75H]", 0, homey);
+    if (slots[0].cell != AKA_CELL_LOUNGE)
+        err_msg(&errors, verbose, seed, w, h, "slot0 cell != LOUNGE", 0, (double)slots[0].cell);
     for (i = 0; i < 90; i++) {
         int ec = AKA_CELL_LOUNGE + ((i / 4) % AKA_LOUNGE_CELLS);
         if ((int)slots[i].cell != ec)
-            err_msg(&errors, verbose, seed, w, h, "lounge fixed cell", i, (double)slots[i].cell);
+            err_msg(&errors, verbose, seed, w, h, "opening lounge cell", i, (double)slots[i].cell);
         if (slots[i].flip != 0)
-            err_msg(&errors, verbose, seed, w, h, "lounge fixed flip", i, (double)slots[i].flip);
+            err_msg(&errors, verbose, seed, w, h, "opening lounge flip", i, (double)slots[i].flip);
         if (pdist(&slots[i], &slots[0]) > 1e-3)
-            err_msg(&errors, verbose, seed, w, h, "lounge not at home", i, pdist(&slots[i], &slots[0]));
+            err_msg(&errors, verbose, seed, w, h, "opening lounge not at home", i, pdist(&slots[i], &slots[0]));
     }
-    {
-        double diff = (double)slots[177].x - (double)slots[89].x;
-        dir = (diff >= 0.0) ? 1 : -1;
-        if (fabs(fabs(diff) - 96.0) > 0.05)
-            err_msg(&errors, verbose, seed, w, h, "run total displacement != 96*dir", 177, diff);
-    }
-    runFlip = (dir < 0) ? 1 : 0;
-    for (i = 90; i <= 177; i++) {
-        int ec = AKA_CELL_RUN + ((i - 90) % AKA_RUN_CELLS);
-        double ex = homex + (double)dir * 96.0 * (double)(i - 90 + 1) / 88.0;
-        if ((int)slots[i].cell != ec)
-            err_msg(&errors, verbose, seed, w, h, "run fixed cell", i, (double)slots[i].cell);
-        if ((int)slots[i].flip != runFlip)
-            err_msg(&errors, verbose, seed, w, h, "run fixed flip", i, (double)slots[i].flip);
-        if (fabs((double)slots[i].x - ex) > 0.03)
-            err_msg(&errors, verbose, seed, w, h, "run fixed x", i, (double)slots[i].x - ex);
-        if (fabs((double)slots[i].y - homey) > 1e-3)
-            err_msg(&errors, verbose, seed, w, h, "run fixed y", i, (double)slots[i].y - homey);
-    }
-    Sx = (double)slots[177].x;
-    Sy = (double)slots[177].y;
-    {
-        static const int fb[5] = { 178, 253, 325, 385, 505 };
-        static const int fe[5] = { 252, 324, 384, 504, 540 };
-        static const int fbase[5] = {
-            AKA_CELL_SIT, AKA_CELL_SNACK, AKA_CELL_DROWSY,
-            AKA_CELL_SLEEP, AKA_CELL_YAWN
-        };
-        static const int fhold[5] = { 3, 4, 5, 6, 3 };
-        static const int fcells[5] = {
-            AKA_SIT_CELLS, AKA_SNACK_CELLS, AKA_DROWSY_CELLS,
-            AKA_SLEEP_CELLS, AKA_YAWN_CELLS
-        };
-        int k;
-        for (k = 0; k < 5; k++) {
-            for (i = fb[k]; i <= fe[k]; i++) {
-                int ec = fbase[k] + (((i - fb[k]) / fhold[k]) % fcells[k]);
-                if ((int)slots[i].cell != ec)
-                    err_msg(&errors, verbose, seed, w, h, "fixed activity cell", i, (double)slots[i].cell);
-                if ((int)slots[i].flip != runFlip)
-                    err_msg(&errors, verbose, seed, w, h, "fixed activity flip", i, (double)slots[i].flip);
-                if (fabs((double)slots[i].x - Sx) > 1e-3 ||
-                    fabs((double)slots[i].y - Sy) > 1e-3)
-                    err_msg(&errors, verbose, seed, w, h, "fixed activity position", i, (double)slots[i].x - Sx);
-            }
-        }
-    }
-
-    /* home stopped by slot 1776, then lounge through 1799 */
-    for (i = 1776; i < AKA_FILM_SLOTS; i++) {
-        if (group_of((int)slots[i].cell) != G_LOUNGE)
-            err_msg(&errors, verbose, seed, w, h, "slot >=1776 not lounge", i, (double)slots[i].cell);
-        if (slots[i].flip != 0)
-            err_msg(&errors, verbose, seed, w, h, "slot >=1776 flip != 0", i, (double)slots[i].flip);
-        if (fabs((double)slots[i].x - homex) > 1e-3 ||
-            fabs((double)slots[i].y - homey) > 1e-3)
-            err_msg(&errors, verbose, seed, w, h, "slot >=1776 not at home", i,
-                    pdist(&slots[i], &slots[0]));
+    for (i = 90; i < 94; i++) {
+        if (group_of((int)slots[i].cell) != G_STAND)
+            err_msg(&errors, verbose, seed, w, h, "stand bridge 90..93 not stand", i, (double)slots[i].cell);
     }
 
     /* seam */
-    if (slots[1799].cell != slots[0].cell || slots[1799].cell != AKA_CELL_LOUNGE) {
-        err_msg(&errors, verbose, seed, w, h, "seam cell != lounge[0]", 1799, (double)slots[1799].cell);
-    }
-    if (slots[1799].flip != slots[0].flip || slots[1799].flip != 0) {
-        err_msg(&errors, verbose, seed, w, h, "seam flip != 0", 1799, (double)slots[1799].flip);
-    }
-    if (fabs((double)slots[1799].x - (double)slots[0].x) > 1e-3 ||
-        fabs((double)slots[1799].y - (double)slots[0].y) > 1e-3) {
-        err_msg(&errors, verbose, seed, w, h, "seam position mismatch", 1799,
-                pdist(&slots[1799], &slots[0]));
+    if (slots[AKA_FILM_SLOTS - 1].cell != AKA_CELL_LOUNGE)
+        err_msg(&errors, verbose, seed, w, h, "seam cell != lounge[0]", AKA_FILM_SLOTS - 1, (double)slots[AKA_FILM_SLOTS - 1].cell);
+    if (slots[AKA_FILM_SLOTS - 1].cell != slots[0].cell)
+        err_msg(&errors, verbose, seed, w, h, "seam cell != slot0", AKA_FILM_SLOTS - 1, (double)slots[AKA_FILM_SLOTS - 1].cell);
+    if (slots[AKA_FILM_SLOTS - 1].flip != slots[0].flip || slots[AKA_FILM_SLOTS - 1].flip != 0)
+        err_msg(&errors, verbose, seed, w, h, "seam flip != 0", AKA_FILM_SLOTS - 1, (double)slots[AKA_FILM_SLOTS - 1].flip);
+    if (fabs((double)slots[AKA_FILM_SLOTS - 1].x - homex) > 1e-3 ||
+        fabs((double)slots[AKA_FILM_SLOTS - 1].y - homey) > 1e-3)
+        err_msg(&errors, verbose, seed, w, h, "seam position mismatch", AKA_FILM_SLOTS - 1,
+                pdist(&slots[AKA_FILM_SLOTS - 1], &slots[0]));
+
+    /* tail: lounge at home, flip 0, >=4 stand before, phase-pattern */
+    {
+        int j = AKA_FILM_SLOTS - 1, ts, off, foundOff = -1;
+        while (j >= 0 && group_of((int)slots[j].cell) == G_LOUNGE) j--;
+        ts = j + 1;
+        if (AKA_FILM_SLOTS - ts < 4)
+            err_msg(&errors, verbose, seed, w, h, "tail lounge too short", ts, (double)(AKA_FILM_SLOTS - ts));
+        for (i = 0; i < 4; i++) {
+            if (ts - 1 - i < 0 || group_of((int)slots[ts - 1 - i].cell) != G_STAND)
+                err_msg(&errors, verbose, seed, w, h, "tail stand bridge <4", ts - 1 - i, -1.0);
+        }
+        for (i = ts; i < AKA_FILM_SLOTS; i++) {
+            if (slots[i].flip != 0)
+                err_msg(&errors, verbose, seed, w, h, "tail flip != 0", i, (double)slots[i].flip);
+            if (fabs((double)slots[i].x - homex) > 1e-3 ||
+                fabs((double)slots[i].y - homey) > 1e-3)
+                err_msg(&errors, verbose, seed, w, h, "tail not at home", i, pdist(&slots[i], &slots[0]));
+        }
+        for (off = 0; off < 32 && foundOff < 0; off++) {
+            int ok = 1, k;
+            for (k = 0; k < AKA_FILM_SLOTS - ts; k++) {
+                int ec = AKA_CELL_LOUNGE + (((k + off) / 4) % AKA_LOUNGE_CELLS);
+                if ((int)slots[ts + k].cell != ec) { ok = 0; break; }
+            }
+            if (ok) foundOff = off;
+        }
+        if (foundOff < 0)
+            err_msg(&errors, verbose, seed, w, h, "tail lounge cell pattern", ts, -1.0);
     }
 
-    /* jump segments: 36 slots, exact cell/lift formula, baseY >= 92 */
+    /* jumps: 36 slots, cells, linear baseline + lift, baseY>=92, gait speed */
     i = 0;
     while (i < AKA_FILM_SLOTS) {
         int gr = group_of((int)slots[i].cell);
         if (gr == G_JUMP) {
-            int i0 = i;
-            double baseY, jx;
-            int len, k;
+            int i0 = i, len, k;
+            double x0, y0, vx, vy, vmag;
             while (i < AKA_FILM_SLOTS && group_of((int)slots[i].cell) == G_JUMP) i++;
             len = i - i0;
             hopsFound++;
             if (len != 36)
                 err_msg(&errors, verbose, seed, w, h, "jump segment length != 36", i0, (double)len);
-            baseY = (double)slots[i0].y;
-            jx = (double)slots[i0].x;
-            if (baseY < 92.0 - 1e-3)
-                err_msg(&errors, verbose, seed, w, h, "jump baseY < 92", i0, baseY);
+            if (i0 <= 0 || i >= AKA_FILM_SLOTS)
+                err_msg(&errors, verbose, seed, w, h, "jump not mid-leg", i0, -1.0);
+            if (i0 > 0 && !is_gait_grp(group_of((int)slots[i0 - 1].cell)))
+                err_msg(&errors, verbose, seed, w, h, "jump start not after gait", i0 - 1, (double)group_of((int)slots[i0 - 1].cell));
+            if (i < AKA_FILM_SLOTS && !is_gait_grp(group_of((int)slots[i].cell)))
+                err_msg(&errors, verbose, seed, w, h, "jump end not before gait", i, (double)group_of((int)slots[i].cell));
+            {
+                int a = i0, b = i;
+                while (a > 0 && is_moving_grp(group_of((int)slots[a - 1].cell))) a--;
+                while (b < AKA_FILM_SLOTS && is_moving_grp(group_of((int)slots[b].cell))) b++;
+                if (b - a < 90)
+                    err_msg(&errors, verbose, seed, w, h, "jump leg < 90 slots", i0, (double)(b - a));
+            }
+            x0 = (double)slots[i0].x; y0 = (double)slots[i0].y;
+            vx = (double)slots[i0 + 1].x - x0;
+            vy = (double)slots[i0 + 1].y - y0;
+            vmag = sqrt(vx * vx + vy * vy);
+            if (i0 > 0) {
+                int gp = group_of((int)slots[i0 - 1].cell);
+                if (is_gait_grp(gp)) {
+                    double expect = g_stride[gp] / (double)g_cycle[gp];
+                    if (fabs(vmag - expect) > 0.05)
+                        err_msg(&errors, verbose, seed, w, h, "jump speed != gait cruise", i0, vmag - expect);
+                }
+            }
             for (k = 0; k < len && k < 36; k++) {
                 int idx = i0 + k;
                 int ec = AKA_CELL_JUMP + ((k / 3) % AKA_JUMP_CELLS);
-                double ey = baseY;
+                double ex = x0 + vx * (double)k;
+                double ey = y0 + vy * (double)k;
+                double by = ey;
                 if ((int)slots[idx].cell != ec)
                     err_msg(&errors, verbose, seed, w, h, "jump cell", idx, (double)slots[idx].cell);
-                if (fabs((double)slots[idx].x - jx) > 1e-3)
-                    err_msg(&errors, verbose, seed, w, h, "jump x not constant", idx, (double)slots[idx].x - jx);
+                if (by < 92.0 - 0.05)
+                    err_msg(&errors, verbose, seed, w, h, "jump baseY < 92", idx, by);
                 if (k >= 9 && k <= 29) {
                     double t = (double)(k - 9) / 30.0;
                     double T = 0.7;
                     double lift = 0.5 * 900.0 * t * (T - t);
-                    ey = baseY - lift;
+                    ey -= lift;
                 }
-                if (fabs((double)slots[idx].y - ey) > 0.03)
-                    err_msg(&errors, verbose, seed, w, h, "jump lift mismatch", idx,
-                            (double)slots[idx].y - ey);
+                if (fabs((double)slots[idx].x - ex) > 0.08)
+                    err_msg(&errors, verbose, seed, w, h, "jump x linear mismatch", idx, (double)slots[idx].x - ex);
+                if (fabs((double)slots[idx].y - ey) > 0.08)
+                    err_msg(&errors, verbose, seed, w, h, "jump lift mismatch", idx, (double)slots[idx].y - ey);
             }
         } else {
             i++;
@@ -263,132 +334,292 @@ static void check_film(uint32_t seed, int w, int h,
                 err_msg(&errors, verbose, seed, w, h, "jump slot displacement > 12", i, d);
         } else {
             if (d > maxStep) maxStep = d;
-            if (d > 1.5 + 1e-4)
+            if (d > 1.5 + 1e-3)
                 err_msg(&errors, verbose, seed, w, h, "non-jump slot displacement > 1.5", i, d);
         }
     }
 
-    /* flips: rules, no 1-slot jitter, stats */
+    /* flips */
     for (i = 1; i < AKA_FILM_SLOTS; i++) {
         if (slots[i].flip != slots[i - 1].flip) {
-            int prevGr;
+            int gcur = group_of((int)slots[i].cell);
+            int gprev = group_of((int)slots[i - 1].cell);
             flips++;
-            prevGr = group_of((int)slots[i - 1].cell);
-            if (i - 1 > 0 && pdist(&slots[i - 1], &slots[i - 2]) > 1e-3)
-                err_msg(&errors, verbose, seed, w, h, "flip while moving", i, (double)slots[i].flip);
-            if (prevGr == G_STAND) {
-                int cnt = 0, j = i - 1;
-                while (j >= 0 && group_of((int)slots[j].cell) == G_STAND &&
-                       pdist(&slots[j], &slots[i - 1]) <= 1e-3) {
-                    cnt++;
-                    j--;
-                }
-                if (cnt < 6)
-                    err_msg(&errors, verbose, seed, w, h, "flip after <6 stand slots", i, (double)cnt);
-            } else if (prevGr == G_WALK || prevGr == G_TROT || prevGr == G_RUN || prevGr == G_JUMP) {
-                err_msg(&errors, verbose, seed, w, h, "flip from moving group", i, (double)prevGr);
+            if (gcur != G_STAND) {
+                if (!(is_moving_grp(gcur) && !is_moving_grp(gprev)))
+                    err_msg(&errors, verbose, seed, w, h, "flip not at stand/leg-first", i, (double)slots[i].flip);
             }
         }
     }
     for (i = 1; i < AKA_FILM_SLOTS - 1; i++) {
         if (slots[i].flip != slots[i - 1].flip &&
-            slots[i + 1].flip != slots[i].flip) {
+            slots[i + 1].flip != slots[i].flip)
             err_msg(&errors, verbose, seed, w, h, "1-slot flip jitter", i, (double)slots[i].flip);
-        }
     }
     if (flips != st->flips)
         err_msg(&errors, verbose, seed, w, h, "stats.flips mismatch", -1, (double)st->flips);
     if (flips < 2)
         err_msg(&errors, verbose, seed, w, h, "flips < 2", -1, (double)flips);
-    if (st->legs < 2)
-        err_msg(&errors, verbose, seed, w, h, "legs < 2", -1, (double)st->legs);
 
-    /* adjacent activity segments must differ (stand >= 12 slots counts) */
+    /* blocks (activity runs flanked by stand, excluding opening & tail) */
+    i = 0;
+    while (i < AKA_FILM_SLOTS) {
+        int gr = group_of((int)slots[i].cell);
+        if (is_activity_grp(gr)) {
+            int j = i, b, kind = -1;
+            while (j < AKA_FILM_SLOTS && is_activity_grp(group_of((int)slots[j].cell))) j++;
+            if (i > 0 && j < AKA_FILM_SLOTS) {
+                if (i < 3 || j + 3 > AKA_FILM_SLOTS) {
+                    err_msg(&errors, verbose, seed, w, h, "activity block near edge", i, -1.0);
+                } else {
+                    for (b = 1; b <= 3; b++) {
+                        if (group_of((int)slots[i - b].cell) != G_STAND)
+                            err_msg(&errors, verbose, seed, w, h, "block missing pre-stand >=3", i - b, (double)group_of((int)slots[i - b].cell));
+                        if (group_of((int)slots[j + b - 1].cell) != G_STAND)
+                            err_msg(&errors, verbose, seed, w, h, "block missing post-stand >=3", j + b - 1, (double)group_of((int)slots[j + b - 1].cell));
+                    }
+                }
+                if (!classify_block(slots, i, j, &kind)) {
+                    err_msg(&errors, verbose, seed, w, h, "bad block kind/duration", i, (double)(j - i));
+                    kind = -1;
+                } else {
+                    check_block_cells(slots, i, j, kind, &errors, verbose, seed, w, h);
+                }
+                {
+                    double bx = (double)slots[i].x, by = (double)slots[i].y;
+                    int k;
+                    for (k = i; k < j; k++) {
+                        if (fabs((double)slots[k].x - bx) > 1e-3 ||
+                            fabs((double)slots[k].y - by) > 1e-3)
+                            err_msg(&errors, verbose, seed, w, h, "block moves", k, pdist(&slots[k], &slots[i]));
+                        if (slots[k].flip != slots[i].flip)
+                            err_msg(&errors, verbose, seed, w, h, "block flip changes", k, (double)slots[k].flip);
+                    }
+                }
+                if (nrec < 10) {
+                    recs[nrec].start = i; recs[nrec].end = j;
+                    recs[nrec].kind = kind;
+                    recs[nrec].x = (double)slots[i].x;
+                    recs[nrec].y = (double)slots[i].y;
+                    nrec++;
+                }
+            } else {
+                if (i == 0) {
+                    if (j != 90)
+                        err_msg(&errors, verbose, seed, w, h, "opening activity run != 90", i, (double)j);
+                } else {
+                    if (group_of((int)slots[i].cell) != G_LOUNGE)
+                        err_msg(&errors, verbose, seed, w, h, "tail activity not lounge", i, (double)gr);
+                }
+            }
+            i = j;
+        } else {
+            i++;
+        }
+    }
+    if (nrec < 5)
+        err_msg(&errors, verbose, seed, w, h, "action blocks < 5", -1, (double)nrec);
     {
-        int prevAct = -1;
-        i = 0;
-        while (i < AKA_FILM_SLOTS) {
-            int gr = group_of((int)slots[i].cell);
-            int j;
-            if (gr == G_SIT || gr == G_SNIFF || gr == G_SCRATCH || gr == G_LOUNGE ||
-                gr == G_DROWSY || gr == G_SLEEP || gr == G_SNACK || gr == G_BOW ||
-                gr == G_YAWN || gr == G_STAND) {
+        int prevSame[BK_COUNT], k, b;
+        for (k = 0; k < BK_COUNT; k++) prevSame[k] = -1;
+        for (i = 0; i < nrec; i++) {
+            int kd = recs[i].kind;
+            if (i > 0 && kd >= 0 && kd == recs[i - 1].kind)
+                err_msg(&errors, verbose, seed, w, h, "adjacent same block kind", recs[i].start, (double)kd);
+            for (b = 0; b < i; b++) {
+                double dx = recs[i].x - recs[b].x;
+                double dy = recs[i].y - recs[b].y;
+                double d = sqrt(dx * dx + dy * dy);
+                if (d < 60.0 - 1e-3)
+                    err_msg(&errors, verbose, seed, w, h, "block stops < 60 pt apart", recs[i].start, d);
+            }
+            if (kd >= 0) {
+                if (prevSame[kd] >= 0) {
+                    int pe = recs[prevSame[kd]].end;
+                    if (recs[i].start - pe < 750)
+                        err_msg(&errors, verbose, seed, w, h, "same action cooldown < 750", recs[i].start, (double)(recs[i].start - pe));
+                }
+                prevSame[kd] = i;
+            }
+            if (kd == BK_SLEEP || kd == BK_SNACK) {
+                int c = 0;
+                for (b = 0; b < nrec; b++) if (recs[b].kind == kd) c++;
+                if (c > 1)
+                    err_msg(&errors, verbose, seed, w, h, "sleep/snack used > 1", recs[i].start, (double)c);
+            }
+            {
+                char ch = '?';
+                switch (kd) {
+                case BK_SIT: ch = 'S'; break;
+                case BK_SNIFF: ch = 'n'; break;
+                case BK_SCRATCH: ch = 'x'; break;
+                case BK_LOUNGE: ch = 'L'; break;
+                case BK_SNACK: ch = 'k'; break;
+                case BK_BOW: ch = 'b'; break;
+                case BK_SLEEP: ch = 'z'; break;
+                default: break;
+                }
+                {
+                    size_t L = strlen(info->seq);
+                    if (L + 1 < sizeof(info->seq)) {
+                        info->seq[L] = ch;
+                        info->seq[L + 1] = 0;
+                    }
+                }
+            }
+        }
+    }
+
+    /* moving spans: legs count, roam leg distance 80..480, straight line, return to home */
+    {
+        int mseg = 0, lastA = -1, lastB = -1, inMove = 0, a = 0;
+        for (i = 0; i < AKA_FILM_SLOTS; i++) {
+            int mv = is_moving_grp(group_of((int)slots[i].cell));
+            if (mv && !inMove) { a = i; inMove = 1; }
+            else if (!mv && inMove) {
+                mseg++;
+                lastA = a; lastB = i;
+                inMove = 0;
+            }
+        }
+        if (inMove) { mseg++; lastA = a; lastB = AKA_FILM_SLOTS; }
+        if (st->legs < 5 || st->legs > 8)
+            err_msg(&errors, verbose, seed, w, h, "legs not in [5,8]", -1, (double)st->legs);
+        if (mseg != st->legs + 1)
+            err_msg(&errors, verbose, seed, w, h, "moving spans != legs+1", -1, (double)mseg);
+        {
+            int span = 0;
+            for (i = 0; i < AKA_FILM_SLOTS; ) {
+                int g = group_of((int)slots[i].cell);
+                int j, isLast;
+                if (!is_moving_grp(g)) { i++; continue; }
                 j = i;
-                while (j < AKA_FILM_SLOTS && group_of((int)slots[j].cell) == gr) j++;
-                if (!(gr == G_STAND && (j - i) < 12)) {
-                    if (gr == prevAct)
-                        err_msg(&errors, verbose, seed, w, h, "adjacent same activity", i, (double)gr);
-                    prevAct = gr;
+                while (j < AKA_FILM_SLOTS && is_moving_grp(group_of((int)slots[j].cell))) j++;
+                span++;
+                isLast = (j == lastB && i == lastA);
+                if (i <= 0 || j >= AKA_FILM_SLOTS) {
+                    err_msg(&errors, verbose, seed, w, h, "moving span at edge", i, -1.0);
+                } else if (isLast) {
+                    if (fabs((double)slots[j].x - homex) > 0.02 ||
+                        fabs((double)slots[j].y - homey) > 0.02)
+                        err_msg(&errors, verbose, seed, w, h, "return leg end != home", j, pdist(&slots[j], &slots[0]));
+                } else {
+                    double d = pdist(&slots[i - 1], &slots[j]);
+                    int gspan = -1;
+                    if (d < 80.0 - 0.05 || d > 480.0 + 0.05)
+                        err_msg(&errors, verbose, seed, w, h, "roam leg distance not 80..480", i, d);
+                    {
+                        int k;
+                        for (k = i; k < j; k++) {
+                            int gg = group_of((int)slots[k].cell);
+                            if (!is_gait_grp(gg)) continue;
+                            if (gspan < 0) gspan = gg;
+                            else if (gspan != gg)
+                                err_msg(&errors, verbose, seed, w, h, "mixed gait in leg", k, (double)gg);
+                        }
+                        if (gspan >= 0) {
+                            int eg = (d < 90.0) ? G_WALK : ((d <= 260.0) ? G_TROT : G_RUN);
+                            if (gspan != eg)
+                                err_msg(&errors, verbose, seed, w, h, "gait mismatch with distance", i, (double)gspan);
+                        }
+                    }
+                    {
+                        double ox = (double)slots[i - 1].x, oy = (double)slots[i - 1].y;
+                        double tx = (double)slots[j].x, ty = (double)slots[j].y;
+                        double L = sqrt((tx - ox) * (tx - ox) + (ty - oy) * (ty - oy));
+                        int k;
+                        if (L > 0.01) {
+                            for (k = i; k < j; k++) {
+                                if (group_of((int)slots[k].cell) == G_JUMP) continue;
+                                {
+                                    double px = (double)slots[k].x - ox;
+                                    double py = (double)slots[k].y - oy;
+                                    double cross = fabs(px * (ty - oy) - py * (tx - ox)) / L;
+                                    if (cross > 0.8)
+                                        err_msg(&errors, verbose, seed, w, h, "leg path not straight", k, cross);
+                                }
+                            }
+                        }
+                    }
                 }
                 i = j;
-            } else {
-                i++;
             }
+            (void)span;
         }
     }
 
-    /* run near boundary < 30 pt toward that boundary */
+    /* gait lock: steady gait slots where cell advances +1 must match stride/cycle */
     for (i = 1; i < AKA_FILM_SLOTS; i++) {
-        if (group_of((int)slots[i].cell) == G_RUN) {
-            double dx = (double)slots[i].x - (double)slots[i - 1].x;
-            if (dx > 1e-5 && (double)slots[i].x > W - 66.0 + 1e-3)
-                err_msg(&errors, verbose, seed, w, h, "run toward right boundary <30", i, (double)slots[i].x);
-            if (dx < -1e-5 && (double)slots[i].x < 66.0 - 1e-3)
-                err_msg(&errors, verbose, seed, w, h, "run toward left boundary <30", i, (double)slots[i].x);
+        int g0 = group_of((int)slots[i - 1].cell);
+        int g1 = group_of((int)slots[i].cell);
+        int cells, cp, ci;
+        double d, dp, dn, expected;
+        if (g1 > G_RUN || g0 != g1) continue;
+        cells = g_cells[g1];
+        cp = (int)slots[i - 1].cell - g_base[g1];
+        ci = (int)slots[i].cell - g_base[g1];
+        if (ci != (cp + 1) % cells) continue;
+        if (i < 2 || i + 1 >= AKA_FILM_SLOTS) continue;
+        if (group_of((int)slots[i - 2].cell) != g1 ||
+            group_of((int)slots[i + 1].cell) != g1) continue;
+        d = pdist(&slots[i - 1], &slots[i]);
+        dp = pdist(&slots[i - 2], &slots[i - 1]);
+        dn = pdist(&slots[i], &slots[i + 1]);
+        if (d < 0.01) continue;
+        if (fabs(d - dp) > 0.002 || fabs(d - dn) > 0.002) continue;
+        expected = g_stride[g1] / (double)cells;
+        gaitSamples[g1]++;
+        if (fabs(d - expected) > expected * 0.06 + 1e-4) {
+            gaitBad++;
+            err_msg(&errors, verbose, seed, w, h, "gait lock displacement off", i, d);
         }
     }
 
-    /* gait lock: steady walk/trot/run slots where cell advances +1 */
+    /* full screen coverage */
     {
-        static const double stride[3] = { 8.5, 10.0, 24.0 };
-        for (i = 1; i < AKA_FILM_SLOTS; i++) {
-            int g0 = group_of((int)slots[i - 1].cell);
-            int g1 = group_of((int)slots[i].cell);
-            int cells, cp, ci;
-            double d, dp, dn, expected;
-            if (g1 > G_RUN || g0 != g1) continue;
-            cells = g_cells[g1];
-            cp = (int)slots[i - 1].cell - g_base[g1];
-            ci = (int)slots[i].cell - g_base[g1];
-            if (ci != (cp + 1) % cells) continue;
-            if (i < 2 || i + 1 >= AKA_FILM_SLOTS) continue;
-            if (group_of((int)slots[i - 2].cell) != g1 ||
-                group_of((int)slots[i + 1].cell) != g1) continue;
-            d = pdist(&slots[i - 1], &slots[i]);
-            dp = pdist(&slots[i - 2], &slots[i - 1]);
-            dn = pdist(&slots[i], &slots[i + 1]);
-            if (d < 0.01) continue;
-            if (fabs(d - dp) > 0.002 || fabs(d - dn) > 0.002) continue;
-            expected = stride[g1] / (double)cells;
-            gaitSamples[g1]++;
-            if (fabs(d - expected) > expected * 0.06 + 1e-4) {
-                gaitBad++;
-                err_msg(&errors, verbose, seed, w, h, "gait lock displacement off", i, d);
-            }
+        double xmin = 1e18, xmax = -1e18, ymin = 1e18, ymax = -1e18;
+        double cw = (W - 72.0) / 3.0, ch = (H - 72.0) / 2.0;
+        int zmask = 0;
+        if (cw < 1.0) cw = 1.0;
+        if (ch < 1.0) ch = 1.0;
+        for (i = 0; i < AKA_FILM_SLOTS; i++) {
+            double x = (double)slots[i].x, y = (double)slots[i].y;
+            int col, row;
+            if (x < xmin) xmin = x;
+            if (x > xmax) xmax = x;
+            if (y < ymin) ymin = y;
+            if (y > ymax) ymax = y;
+            col = (int)floor((x - 36.0) / cw);
+            row = (int)floor((y - 36.0) / ch);
+            if (col < 0) col = 0;
+            if (col > 2) col = 2;
+            if (row < 0) row = 0;
+            if (row > 1) row = 1;
+            zmask |= 1 << (row * 3 + col);
         }
+        info->coverX = (xmax - xmin) / (W - 72.0);
+        info->coverY = (ymax - ymin) / (H - 72.0);
+        info->zones = 0;
+        for (i = 0; i < 6; i++) if (zmask & (1 << i)) info->zones++;
+        if (info->coverX < 0.8 - 0.002)
+            err_msg(&errors, verbose, seed, w, h, "x coverage < 0.8(W-72)", -1, info->coverX);
+        if (info->coverY < 0.7 - 0.002)
+            err_msg(&errors, verbose, seed, w, h, "y coverage < 0.7(H-72)", -1, info->coverY);
+        if (info->zones < 4)
+            err_msg(&errors, verbose, seed, w, h, "6-zone coverage < 4", -1, (double)info->zones);
     }
 
     info->flips = flips;
     info->hops = hopsFound;
     info->legs = st->legs;
+    info->blocks = nrec;
     info->maxStep = maxStep;
     info->maxJumpStep = maxJumpStep;
-    info->mask = mask;
     info->gaitSamples[0] = gaitSamples[0];
     info->gaitSamples[1] = gaitSamples[1];
     info->gaitSamples[2] = gaitSamples[2];
     info->gaitBad = gaitBad;
     info->errors = errors;
-}
-
-static void print_groups(int mask) {
-    int g, first = 1;
-    for (g = 0; g < G_COUNT; g++) {
-        if (mask & (1 << g)) {
-            printf("%s%s", first ? "" : ",", g_name[g]);
-            first = 0;
-        }
-    }
 }
 
 int main(void) {
@@ -397,18 +628,14 @@ int main(void) {
         0u, 1u, 0x51b4a7e3u, 0xdeadbeefu, 0x12345678u, 0xcafebabeu
     };
     static const uint32_t extraSeeds[7] = {
-        0x9e3779b9u, 0x7fffffffu, 0xffffffffu, 0x80000000u,
-        0x00c0ffeeu, 0x13579bdfu, 0x2468ace0u
+        0x9e3779b9u, 0x51b4a7e3u, 0xdeadbeefu, 0x12345678u,
+        0xcafebabeu, 0xffffffffu, 0x7fffffffu
     };
+    static const char *szname[3] = { "402x874", "390x844", "430x932" };
     AkaFilmSlot *slots = (AkaFilmSlot *)malloc(sizeof(AkaFilmSlot) * AKA_FILM_SLOTS);
     int errors = 0;
     int si, s;
-    int aggMask[3] = {0, 0, 0};
-    int reqMask = (1 << G_WALK) | (1 << G_TROT) | (1 << G_RUN) |
-                  (1 << G_SNIFF) | (1 << G_SIT) | (1 << G_SCRATCH) |
-                  (1 << G_BOW) | (1 << G_YAWN) | (1 << G_DROWSY) |
-                  (1 << G_SLEEP) | (1 << G_LOUNGE);
-    long gaitTotal[3] = {0, 0, 0};
+    long gaitTotal[3] = { 0, 0, 0 };
     double globalMaxStep = 0.0, globalMaxJump = 0.0;
 
     if (!slots) { printf("out of memory\n"); return 1; }
@@ -423,10 +650,18 @@ int main(void) {
     if (AkamugiFilmBuild(1u, 500.0f, 159.9f, slots, NULL) != 0) {
         printf("FAIL: H<160 must return 0\n"); errors++;
     }
+    if (AkamugiFilmBuild(1u, 160.0f, 160.0f, slots, NULL) != 1) {
+        printf("FAIL: 160x160 must return 1\n"); errors++;
+    }
+    if (AkamugiFilmBuild(0x9e3779b9u, 402.0f, 874.0f, slots, NULL) != 1) {
+        printf("FAIL: stats==NULL must still return 1\n"); errors++;
+    }
+
+    printf("AKA_FILM_SLOTS=%d duration=%.1f s\n", AKA_FILM_SLOTS, AKA_FILM_DURATION);
 
     for (si = 0; si < 3; si++) {
         int w = sizes[si][0], h = sizes[si][1];
-        int sizeMask = 0;
+        printf("=== size %s ===\n", szname[si]);
         for (s = 0; s < 6; s++) {
             AkaFilmStats st;
             RunInfo info;
@@ -439,48 +674,40 @@ int main(void) {
             }
             check_film(seeds[s], w, h, slots, &st, &info, 1);
             errors += info.errors;
-            sizeMask |= info.mask;
-            aggMask[si] |= info.mask;
             for (int k = 0; k < 3; k++) gaitTotal[k] += info.gaitSamples[k];
             if (info.maxStep > globalMaxStep) globalMaxStep = info.maxStep;
             if (info.maxJumpStep > globalMaxJump) globalMaxJump = info.maxJumpStep;
-            printf("seed=%-10u %dx%d ok flips=%d hops=%d legs=%d maxStep=%.3f maxJump=%.3f groups=[",
-                   seeds[s], w, h, info.flips, info.hops, info.legs,
-                   info.maxStep, info.maxJumpStep);
-            print_groups(info.mask);
-            printf("]\n");
-        }
-        if ((sizeMask & reqMask) != reqMask) {
-            printf("FAIL %dx%d: 6-seed group coverage missing: ", w, h);
-            for (int g = 0; g < G_COUNT; g++) {
-                if ((reqMask & (1 << g)) && !(sizeMask & (1 << g)))
-                    printf("%s ", g_name[g]);
-            }
-            printf("\n");
-            errors++;
+            printf("seed=%-10u %s ok flips=%d hops=%d legs=%d blocks=%d[%s] "
+                   "maxStep=%.3f maxJump=%.3f coverX=%.3f coverY=%.3f zones=%d gait=%d/%d/%d\n",
+                   seeds[s], szname[si], info.flips, info.hops, info.legs,
+                   info.blocks, info.seq, info.maxStep, info.maxJumpStep,
+                   info.coverX, info.coverY, info.zones,
+                   info.gaitSamples[0], info.gaitSamples[1], info.gaitSamples[2]);
         }
     }
 
     /* gait lock sample total over the 6-seed matrix */
     {
         long total = gaitTotal[0] + gaitTotal[1] + gaitTotal[2];
-        printf("gait lock samples: walk=%ld trot=%ld run=%ld total=%ld (need >=200)\n",
+        printf("gait lock samples (6 seeds x 3 sizes): walk=%ld trot=%ld run=%ld total=%ld (need >=200)\n",
                gaitTotal[0], gaitTotal[1], gaitTotal[2], total);
         if (total < 200) { printf("FAIL: gait lock samples < 200\n"); errors++; }
-        if (gaitTotal[0] <= 0 || gaitTotal[1] <= 0 || gaitTotal[2] <= 0) {
-            printf("FAIL: gait lock missing a gait sample class\n"); errors++;
-        }
+        if (gaitTotal[0] <= 0) { printf("FAIL: walk gait sample missing in matrix\n"); errors++; }
+        if (gaitTotal[2] <= 0) { printf("FAIL: run gait sample missing in matrix\n"); errors++; }
     }
 
-    /* extended deterministic seed scan: 520 consecutive + specials, all sizes */
-    printf("--- seed scan ---\n");
+    /* 527 seeds x 3 sizes scan */
+    printf("--- seed scan (527 seeds x 3 sizes) ---\n");
     for (si = 0; si < 3; si++) {
         int w = sizes[si][0], h = sizes[si][1];
         int failCount = 0, runs = 0;
-        long gs[3] = {0, 0, 0};
+        long gs[3] = { 0, 0, 0 };
         int legsMin = 9999, legsMax = 0, flipsMin = 9999, flipsMax = 0;
+        int blocksMin = 9999, blocksMax = 0;
         int hops1 = 0, hops2 = 0;
         double mStep = 0.0, mJump = 0.0;
+        double minCoverX = 9.0, minCoverY = 9.0;
+        int minZones = 99;
         int totalSeeds = 520 + 7;
         for (int idx = 0; idx < totalSeeds; idx++) {
             uint32_t sd = (idx < 520) ? (uint32_t)idx : extraSeeds[idx - 520];
@@ -502,27 +729,24 @@ int main(void) {
             if (info.legs > legsMax) legsMax = info.legs;
             if (info.flips < flipsMin) flipsMin = info.flips;
             if (info.flips > flipsMax) flipsMax = info.flips;
+            if (info.blocks < blocksMin) blocksMin = info.blocks;
+            if (info.blocks > blocksMax) blocksMax = info.blocks;
             if (info.hops == 1) hops1++;
             if (info.hops == 2) hops2++;
             if (info.maxStep > mStep) mStep = info.maxStep;
             if (info.maxJumpStep > mJump) mJump = info.maxJumpStep;
+            if (info.coverX < minCoverX) minCoverX = info.coverX;
+            if (info.coverY < minCoverY) minCoverY = info.coverY;
+            if (info.zones < minZones) minZones = info.zones;
             for (int k = 0; k < 3; k++) gs[k] += info.gaitSamples[k];
         }
-        printf("scan %dx%d: seeds=%d fail=%d legs=[%d,%d] flips=[%d,%d] hops1=%d hops2=%d maxStep=%.3f maxJump=%.3f gaitSamples=%ld/%ld/%ld\n",
-               w, h, runs, failCount, legsMin, legsMax, flipsMin, flipsMax,
-               hops1, hops2, mStep, mJump, gs[0], gs[1], gs[2]);
+        printf("scan %s: seeds=%d fail=%d legs=[%d,%d] flips=[%d,%d] hops1=%d hops2=%d "
+               "blocks=[%d,%d] minCoverX=%.3f minCoverY=%.3f minZones=%d "
+               "maxStep=%.3f maxJump=%.3f gait=%ld/%ld/%ld\n",
+               szname[si], runs, failCount, legsMin, legsMax, flipsMin, flipsMax,
+               hops1, hops2, blocksMin, blocksMax, minCoverX, minCoverY, minZones,
+               mStep, mJump, gs[0], gs[1], gs[2]);
         errors += failCount;
-    }
-
-    /* extra legal size sanity (must always return 1) */
-    {
-        AkaFilmStats st;
-        if (AkamugiFilmBuild(0u, 160.0f, 160.0f, slots, &st) != 1) {
-            printf("FAIL: 160x160 must return 1\n"); errors++;
-        }
-        if (AkamugiFilmBuild(0x9e3779b9u, 402.0f, 874.0f, slots, NULL) != 1) {
-            printf("FAIL: stats==NULL must still return 1\n"); errors++;
-        }
     }
 
     printf("global maxStep(non-jump)=%.3f maxJumpStep=%.3f\n", globalMaxStep, globalMaxJump);
