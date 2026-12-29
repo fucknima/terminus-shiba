@@ -89,18 +89,22 @@ export function lounge(){
 }
 // Flatten adjacent same-colour details into compound paths on the low-cost rig.
 export function portrait(){
+  const toes=' M 207 796 Q 208 782 218 773 M 218 801 Q 217 789 226 780 M 237 803 Q 240 787 246 780';
+  const tips=' M 311 796 Q 312 780 364 760 L 402 742 Q 460 764 510 744 L 395 780 Q 356 810 348 809 L 354 794 L 343 810 L 328 807 L 338 786 L 323 805 L 317 802 L 328 780 L 314 799 Z';
+  // Reverse-wound eye highlights keep the blink in a single shape.
+  const glints=' M 347 524 C 347 529 354 529 354 524 C 354 520 347 520 347 524 Z M 429 525 C 429 530 436 530 436 525 C 436 521 429 521 429 525 Z';
   return board(423,595,.49,
     shadow(429,781,205,38),
     J('tail',520,432,O(cream,loop)),
     J('body',516,678,O(gold,rump)),
-    J('pawFar',322,663,O(cream,left)),
     J('pawNear',503,625,O(gold,right)),
-    J('cream',400,712,P(cream,bib+' M 311 796 Q 312 780 364 760 L 402 742 Q 460 764 510 744 L 395 780 Q 335 833 311 796 Z',cream,1)),
+    J('pawFar',322,663,O(cream,left+toes,3.6)),
+    J('cream',400,712,P(cream,bib+tips+' M 604 565 Q 618 528 615 512 Q 642 530 625 559 L 607 571 Z')),
     J('earNear',328,466,O('DEA060',earA)),
     J('earFar',482,462,O('DEA060',earB)),
     J('head',398,608,O(gold,face)),
     J('cheeks',398,608,P(cream,mask+' '+marks+' M 330 630 Q 395 690 448 646 L 407 684 L 366 679 Z M 319 413 Q 313 437 318 469 L 346 455 Z M 489 408 L 467 455 L 497 469 Z')),
-    J('eyes',392,528,P(dark,eyeA+' '+eyeB)),
-    J('mouth',377,614,L(dark,3.9,grin+' M 361 556 Q 335 590 346 608')),
-    J('nose',377,590,P('402B20','M 357 586 C 357 568 396 568 397 587 C 396 611 360 617 357 586 Z')));
+    J('eyes',392,528,P(dark,eyeA+' '+eyeB+glints)),
+    J('nose',377,590,P('402B20','M 357 586 C 357 568 396 568 397 587 C 396 611 360 617 357 586 Z')),
+    J('mouth',377,614,L(dark,3.4,grin+' M 361 556 Q 335 590 346 608')));
 }

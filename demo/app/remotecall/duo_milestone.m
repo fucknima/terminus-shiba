@@ -2,6 +2,7 @@
 
 #import "offsets_24a94425.h"
 #import "krw_private.h"
+#import "../MugiVector/MugiVector.h"
 
 #import <CoreFoundation/CoreFoundation.h>
 #import <UIKit/UIKit.h>
@@ -9342,8 +9343,11 @@ static BOOL RCDuoSetViewStruct(
 
 enum {
     RCDuoPetTag = 0x53484942,           /* 'SHIB' */
+    RCDuoPetMaxHosts = 8,
+    RCDuoPetMaxRecognizers = 32,
     RCDuoPetFilmSlots = 500,            /* 0.12 s per slot -> 60 s loop */
 };
+static const uint64_t RCDuoPetAssocKey = 0x53484942ULL;
 static const double RCDuoMugiPetSize = 64.0;   /* about one home screen icon */
 static const double RCDuoMugiWalkBob = 1.5;
 
@@ -9720,18 +9724,9 @@ static void RCDuoMugiBuildFilm(uint32_t seed, double startX, double startY,
                                double minX, double maxX, double minY,
                                double maxY, RCDuoMugiFilm *film) {
     uint32_t rng = seed ? seed : 0x51b4a7e3u;
-    for (unsigned attempt = 0; attempt < 16; ++attempt) {
-        memset(film, 0, sizeof(*film));
-        RCDuoMugiBuildFilmOnce(&rng, startX, startY, minX, maxX, minY, maxY,
-                               film);
-        /* keep the lap time-balanced across the two screen halves */
-        unsigned left = 0;
-        for (unsigned i = 0; i < RCDuoPetFilmSlots; ++i) {
-            if (film->baseX[i] < gRCDuoOverlayScreenWidth * 0.5) left++;
-        }
-        double fraction = (double)left / (double)RCDuoPetFilmSlots;
-        if (fraction >= 0.44 && fraction <= 0.56) break;
-    }
+    memset(film, 0, sizeof(*film));
+    RCDuoMugiBuildFilmOnce(&rng, startX, startY, minX, maxX, minY, maxY,
+                           film);
     film->baseX[RCDuoPetFilmSlots] = film->baseX[0];
     film->baseY[RCDuoPetFilmSlots] = film->baseY[0];
 }
@@ -9766,6 +9761,7 @@ typedef struct {
     uint64_t scratch;
     size_t offsetCGRect;
     size_t offsetCGPoint;
+    size_t offsetCATransform3D;
     krw_log_block_t logger;
     void *errorRef;
 } RCDuoMugiSetup;
@@ -9961,68 +9957,14 @@ static BOOL RCDuoMugiSetLayerPoint(RCDuoMugiSetup *setup, uint64_t layer,
         RCDuoMugiError(setup), @"mugi-layer-point");
 }
 
-/* v5.8: Lottie-style vector Mugi.  Every shape is built from sampled point
- * lists through CGPathAddLines (the one CGPath function already proven on
- * this target by the v5.6 probe), filled/stroked by CAShapeLayer.  Points
- * are written into the existing 0x2000 target arrayBuffer. */
-static BOOL RCDuoMugiNumberDouble(RCDuoMugiSetup *setup, size_t offset,
-                                  uint64_t *numberOut) {
-    uint64_t value = 0;
-    if (!RCDuoMugiSeedAtOf(setup, offset) ||
-        !RCDuoMugiMsg(setup, setup->numberClass, "numberWithDouble:",
-            0, 0, 0, 0, 0, &value) || !value) {
-        return NO;
-    }
-    *numberOut = value;
-    return YES;
-}
-
-static unsigned RCDuoVectorEllipse(double *points, double cx, double cy,
-                                   double rx, double ry, unsigned segments) {
-    for (unsigned i = 0; i < segments; ++i) {
-        double angle = 6.28318530717958647692 * (double)i /
-            (double)segments;
-        points[i * 2] = cx + rx * cos(angle);
-        points[i * 2 + 1] = cy + ry * sin(angle);
-    }
-    return segments;
-}
-
-static unsigned RCDuoVectorTriangle(double *points, double x0, double y0,
-                                    double x1, double y1, double x2,
-                                    double y2) {
-    points[0] = x0; points[1] = y0;
-    points[2] = x1; points[3] = y1;
-    points[4] = x2; points[5] = y2;
-    return 3;
-}
-
-static unsigned RCDuoVectorCubic(double *points, double x0, double y0,
-                                 double x1, double y1, double x2, double y2,
-                                 double x3, double y3, unsigned segments) {
-    for (unsigned i = 0; i < segments; ++i) {
-        double t = (double)i / (double)(segments - 1);
-        double u = 1.0 - t;
-        points[i * 2] = u*u*u*x0 + 3.0*u*u*t*x1 + 3.0*u*t*t*x2 + t*t*t*x3;
-        points[i * 2 + 1] = u*u*u*y0 + 3.0*u*u*t*y1 + 3.0*u*t*t*y2 + t*t*t*y3;
-    }
-    return segments;
-}
-
-typedef struct {
-    unsigned offset;
-    unsigned count;
-} RCDuoVectorSubpath;
-
-typedef struct {
-    double points[192];
-    unsigned pointCount;
-    RCDuoVectorSubpath subpaths[8];
-    unsigned subpathCount;
-} RCDuoVectorShape;
-
+/* v6.0: Akamugi vector artwork (from PR #1) replayed into SpringBoard.
+ * MugiVectorData.h is included above.  The light MGVPortrait clip is 13
+ * CAShapeLayers + 14 joints; full behaviour clips have 100+ shapes and stay
+ * host-only.  Shapes use sampled polylines through CGPathAddLines +
+ * CGPathAddPath; joints carry subsampled transform/position keyframes. */
 typedef struct {
     uint64_t shapeClass;
+    uint64_t layerClass;
     uint64_t colorSpaceFn;
     uint64_t colorCreateFn;
     uint64_t pathCreateFn;
@@ -10032,29 +9974,22 @@ typedef struct {
     uint64_t keyBounds;
     uint64_t keyPosition;
     uint64_t keyAnchorPoint;
-    uint64_t keyTransformRotation;
+    uint64_t keyTransform;
     uint64_t keyOpacity;
     size_t offsetHuge;
-    size_t offsetTailWidth;
-    size_t offsetMouthWidth;
-    size_t offsetTailDuration;
-    size_t offsetBlinkDuration;
-    size_t offsetRotA;
-    size_t offsetRotZero;
-    size_t offsetRotB;
-    size_t offsetKeyTime0;
-    size_t offsetKeyTime90;
-    size_t offsetKeyTime94;
-    size_t offsetKeyTime96;
-    size_t offsetKeyTime100;
-    size_t offsetPawA;
-    size_t offsetPawB;
-    size_t offsetEarA;
-    size_t offsetEarB;
-    size_t offsetPawDuration;
-    size_t offsetEarDuration;
+    size_t offsetPortraitSeconds;
     uint64_t vectorBuffer;
-} RCDuoMugiVectorStyle;
+} RCDuoAkamugiStyle;
+
+typedef struct { unsigned offset, count; } RCDuoAkamugiSubpath;
+typedef struct {
+    double points[192];
+    unsigned pointCount;
+    RCDuoAkamugiSubpath subpaths[8];
+    unsigned subpathCount;
+} RCDuoAkamugiShape;
+
+typedef struct { uint32_t hex; uint64_t color; } RCDuoAkamugiColorEntry;
 
 typedef struct {
     uint64_t layer;
@@ -10062,7 +9997,7 @@ typedef struct {
     uint64_t key;
 } RCDuoMugiVectorAnim;
 
-enum { RCDuoMugiVectorAnimMax = 8 };
+enum { RCDuoMugiVectorAnimMax = 32 };
 typedef struct {
     RCDuoMugiVectorAnim items[RCDuoMugiVectorAnimMax];
     unsigned count;
@@ -10079,58 +10014,258 @@ static BOOL RCDuoVectorAddAnim(RCDuoMugiVectorRig *rig, uint64_t layer,
     return YES;
 }
 
-static uint64_t RCDuoVectorColor(RCDuoMugiSetup *setup,
-                                 const RCDuoMugiVectorStyle *style,
-                                 uint64_t colorSpace, double r, double g,
-                                 double b, double a) {
-    double components[4] = {r, g, b, a};
-    uint64_t args[2] = {colorSpace, style->vectorBuffer + 0xF00};
+static BOOL RCDuoMugiNumberDouble(RCDuoMugiSetup *setup, size_t offset,
+                                  uint64_t *numberOut) {
+    uint64_t value = 0;
+    if (!RCDuoMugiSeedAtOf(setup, offset) ||
+        !RCDuoMugiMsg(setup, setup->numberClass, "numberWithDouble:",
+            0, 0, 0, 0, 0, &value) || !value) return NO;
+    *numberOut = value;
+    return YES;
+}
+
+static BOOL RCDuoAkamugiNumberDoubleValue(RCDuoMugiSetup *setup, double value,
+                                          uint64_t *numberOut) {
+    char text[32];
+    int length = snprintf(text, sizeof(text), "%.4f", value);
+    if (length <= 0 || length >= (int)sizeof(text)) return NO;
+    if (!RCDuoRemoteWriteBytes(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort,
+            setup->pending, setup->pendingActive, setup->setjmpFn,
+            setup->scratch, text, (size_t)length + 1, setup->logger,
+            RCDuoMugiError(setup), @"akamugi-num-bytes")) return NO;
+    uint64_t args[2] = {setup->scratch, 0};
+    if (!RCDuoRemoteDispatch(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort,
+            setup->pending, setup->pendingActive, setup->atofFn, args, 1,
+            NULL, 0, NULL, setup->logger, RCDuoMugiError(setup),
+            @"akamugi-num-atof")) return NO;
+    uint64_t number = 0;
+    if (!RCDuoMugiMsg(setup, setup->numberClass, "numberWithDouble:",
+            0, 0, 0, 0, 0, &number) || !number) return NO;
+    *numberOut = number;
+    return YES;
+}
+
+static BOOL RCDuoAkamugiSetDoubleValue(RCDuoMugiSetup *setup, uint64_t object,
+                                       const char *selector, double value) {
+    char text[32];
+    int length = snprintf(text, sizeof(text), "%.4f", value);
+    if (length <= 0 || length >= (int)sizeof(text)) return NO;
+    if (!RCDuoRemoteWriteBytes(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort,
+            setup->pending, setup->pendingActive, setup->setjmpFn,
+            setup->scratch, text, (size_t)length + 1, setup->logger,
+            RCDuoMugiError(setup), @"akamugi-width-bytes")) return NO;
+    uint64_t args[2] = {setup->scratch, 0};
+    if (!RCDuoRemoteDispatch(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort,
+            setup->pending, setup->pendingActive, setup->atofFn, args, 1,
+            NULL, 0, NULL, setup->logger, RCDuoMugiError(setup),
+            @"akamugi-width-atof")) return NO;
+    return RCDuoMugiMsg(setup, object, selector, 0, 0, 0, 0, 0, NULL);
+}
+
+static uint64_t RCDuoAkamugiColor(RCDuoMugiSetup *setup,
+                                  const RCDuoAkamugiStyle *style,
+                                  uint64_t colorSpace, uint32_t hex,
+                                  RCDuoAkamugiColorEntry *cache,
+                                  unsigned *cacheCount) {
+    for (unsigned i = 0; i < *cacheCount; ++i)
+        if (cache[i].hex == hex) return cache[i].color;
+    double components[4] = {
+        (double)((hex >> 16) & 255) / 255.0,
+        (double)((hex >> 8) & 255) / 255.0,
+        (double)(hex & 255) / 255.0, 1.0,
+    };
+    uint64_t args[2] = {colorSpace, style->vectorBuffer + 0x1F00};
     uint64_t color = 0;
     if (!RCDuoRemoteWriteBytes(setup->signer, setup->targetThread,
             setup->targetOriginalOptions, setup->exceptionPort,
             setup->pending, setup->pendingActive, setup->setjmpFn,
-            style->vectorBuffer + 0xF00, components, sizeof(components),
-            setup->logger, RCDuoMugiError(setup), @"vector-color-bytes")) {
+            style->vectorBuffer + 0x1F00, components, sizeof(components),
+            setup->logger, RCDuoMugiError(setup), @"akamugi-color-bytes"))
         return 0;
-    }
     if (!RCDuoRemoteDispatch(setup->signer, setup->targetThread,
             setup->targetOriginalOptions, setup->exceptionPort,
             setup->pending, setup->pendingActive, style->colorCreateFn,
             args, 2, NULL, 0, &color, setup->logger,
-            RCDuoMugiError(setup), @"vector-color-create")) {
+            RCDuoMugiError(setup), @"akamugi-color-create") || !color)
         return 0;
+    if (*cacheCount < 16) {
+        cache[*cacheCount].hex = hex;
+        cache[*cacheCount].color = color;
+        (*cacheCount)++;
     }
     return color;
 }
 
-static BOOL RCDuoVectorMakeLayer(RCDuoMugiSetup *setup,
-                                 const RCDuoMugiVectorStyle *style,
-                                 const RCDuoVectorShape *shape,
-                                 uint64_t fillColor, uint64_t strokeColor,
-                                 size_t lineWidthOffset, BOOL hasAnchor,
-                                 double anchorX, double anchorY,
-                                 double posX, double posY, uint64_t *layerOut) {
+static BOOL RCDuoAkamugiAddPoint(RCDuoAkamugiShape *shape, double x, double y,
+                                 double unit) {
+    if (shape->pointCount >= 192) return NO;
+    shape->points[shape->pointCount * 2] = x * unit;
+    shape->points[shape->pointCount * 2 + 1] = y * unit;
+    shape->pointCount++;
+    return YES;
+}
+
+static BOOL RCDuoAkamugiParseBrush(const MGVBrush *brush, double unit,
+                                   double scale, RCDuoAkamugiShape *shape,
+                                   double bounds[4]) {
+    memset(shape, 0, sizeof(*shape));
+    const float *v = MGVPaths + brush->first;
+    const float *end = v + brush->count;
+    BOOL open = NO;
+    unsigned subStart = 0;
+    double firstX = 0, firstY = 0, lastX = 0, lastY = 0;
+    while (v < end) {
+        int op = (int)*v++;
+        if (op == MGVMove) {
+            if (open) {
+                unsigned count = shape->pointCount - subStart;
+                if (count > 1 && shape->subpathCount < 8) {
+                    shape->subpaths[shape->subpathCount].offset = subStart;
+                    shape->subpaths[shape->subpathCount].count = count;
+                    shape->subpathCount++;
+                }
+            }
+            double x = v[0], y = v[1]; v += 2;
+            subStart = shape->pointCount; open = YES;
+            firstX = lastX = x; firstY = lastY = y;
+            if (!RCDuoAkamugiAddPoint(shape, x, y, unit)) return NO;
+        } else if (op == MGVLine) {
+            double x = v[0], y = v[1]; v += 2;
+            if (!open) {
+                open = YES; subStart = shape->pointCount;
+                firstX = lastX = x; firstY = lastY = y;
+            }
+            lastX = x; lastY = y;
+            if (!RCDuoAkamugiAddPoint(shape, x, y, unit)) return NO;
+        } else if (op == MGVCubic) {
+            double x1 = v[0], y1 = v[1], x2 = v[2], y2 = v[3];
+            double x3 = v[4], y3 = v[5]; v += 6;
+            if (!open) {
+                open = YES; subStart = shape->pointCount;
+                firstX = lastX = x1; firstY = lastY = y1;
+                if (!RCDuoAkamugiAddPoint(shape, x1, y1, unit)) return NO;
+            }
+            double x0 = lastX, y0 = lastY;
+            for (unsigned s = 1; s <= 5; ++s) {
+                double t = (double)s / 5.0, u = 1.0 - t;
+                double px = u*u*u*x0 + 3*u*u*t*x1 + 3*u*t*t*x2 + t*t*t*x3;
+                double py = u*u*u*y0 + 3*u*u*t*y1 + 3*u*t*t*y2 + t*t*t*y3;
+                if (!RCDuoAkamugiAddPoint(shape, px, py, unit)) return NO;
+            }
+            lastX = x3; lastY = y3;
+        } else {
+            if (open) {
+                if (fabs(lastX - firstX) > 1e-4 ||
+                    fabs(lastY - firstY) > 1e-4) {
+                    if (!RCDuoAkamugiAddPoint(shape, firstX, firstY, unit))
+                        return NO;
+                }
+                unsigned count = shape->pointCount - subStart;
+                if (count > 1 && shape->subpathCount < 8) {
+                    shape->subpaths[shape->subpathCount].offset = subStart;
+                    shape->subpaths[shape->subpathCount].count = count;
+                    shape->subpathCount++;
+                }
+                open = NO;
+            }
+        }
+    }
+    if (open) {
+        unsigned count = shape->pointCount - subStart;
+        if (count > 1 && shape->subpathCount < 8) {
+            shape->subpaths[shape->subpathCount].offset = subStart;
+            shape->subpaths[shape->subpathCount].count = count;
+            shape->subpathCount++;
+        }
+    }
+    if (!shape->pointCount || !shape->subpathCount) return NO;
+    double minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+    for (unsigned i = 0; i < shape->pointCount; ++i) {
+        double x = shape->points[i * 2], y = shape->points[i * 2 + 1];
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+    }
+    double pad = (double)brush->width * unit * 0.5 + 1.0 / scale;
+    bounds[0] = minX - pad;
+    bounds[1] = minY - pad;
+    bounds[2] = (maxX - minX) + 2.0 * pad;
+    bounds[3] = (maxY - minY) + 2.0 * pad;
+    return bounds[2] > 0.0 && bounds[3] > 0.0;
+}
+
+static BOOL RCDuoAkamugiTransformIsIdentity(const CATransform3D *transform) {
+    static const double identity[16] = {
+        1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
+    };
+    const double *values = (const double *)transform;
+    for (unsigned i = 0; i < 16; ++i)
+        if (fabs(values[i] - identity[i]) > 1e-6) return NO;
+    return YES;
+}
+
+static BOOL RCDuoAkamugiSetTransform(RCDuoMugiSetup *setup,
+                                     const RCDuoAkamugiStyle *style,
+                                     uint64_t layer,
+                                     const CATransform3D *transform) {
+    if (!RCDuoRemoteWriteBytes(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort,
+            setup->pending, setup->pendingActive, setup->setjmpFn,
+            style->vectorBuffer + 0x1800, transform, sizeof(*transform),
+            setup->logger, RCDuoMugiError(setup), @"akamugi-xf-bytes"))
+        return NO;
+    uint64_t value = 0;
+    if (!RCDuoMugiMakeStructValue(setup, style->vectorBuffer + 0x1800,
+            setup->offsetCATransform3D, &value)) return NO;
+    return RCDuoMugiMsg(setup, layer, "setValue:forKey:", 2, value,
+        style->keyTransform, 0, 0, NULL);
+}
+
+static BOOL RCDuoAkamugiSetOpacity(RCDuoMugiSetup *setup, uint64_t layer,
+                                   uint64_t keyOpacity, double opacity) {
+    if (opacity >= 0.999) return YES;
+    uint64_t number = 0;
+    if (!RCDuoAkamugiNumberDoubleValue(setup, opacity, &number)) return NO;
+    return RCDuoMugiMsg(setup, layer, "setValue:forKey:", 2, number,
+        keyOpacity, 0, 0, NULL);
+}
+
+static BOOL RCDuoAkamugiMakeShapeLayer(RCDuoMugiSetup *setup,
+                                       const RCDuoAkamugiStyle *style,
+                                       const MGVBrush *brush,
+                                       const RCDuoAkamugiShape *shape,
+                                       const double bounds[4],
+                                       uint64_t fillColor,
+                                       uint64_t strokeColor, uint64_t parent,
+                                       double anchorX, double anchorY,
+                                       double posX, double posY,
+                                       const CATransform3D *transform,
+                                       double opacity, uint64_t *layerOut) {
     uint64_t path = 0, layer = 0;
     uint64_t args[4] = {0};
-    if (!shape->pointCount || !shape->subpathCount) return NO;
     if (!RCDuoRemoteWriteBytes(setup->signer, setup->targetThread,
             setup->targetOriginalOptions, setup->exceptionPort,
             setup->pending, setup->pendingActive, setup->setjmpFn,
             style->vectorBuffer, shape->points,
             shape->pointCount * 2 * sizeof(double), setup->logger,
-            RCDuoMugiError(setup), @"vector-points")) return NO;
+            RCDuoMugiError(setup), @"akamugi-points")) return NO;
     if (!RCDuoRemoteDispatch(setup->signer, setup->targetThread,
             setup->targetOriginalOptions, setup->exceptionPort,
             setup->pending, setup->pendingActive, style->pathCreateFn,
             NULL, 0, NULL, 0, &path, setup->logger,
-            RCDuoMugiError(setup), @"vector-path") || !path) return NO;
+            RCDuoMugiError(setup), @"akamugi-path") || !path) return NO;
     for (unsigned i = 0; i < shape->subpathCount; ++i) {
         uint64_t subpath = 0;
         if (!RCDuoRemoteDispatch(setup->signer, setup->targetThread,
                 setup->targetOriginalOptions, setup->exceptionPort,
                 setup->pending, setup->pendingActive, style->pathCreateFn,
                 NULL, 0, NULL, 0, &subpath, setup->logger,
-                RCDuoMugiError(setup), @"vector-subpath") || !subpath)
+                RCDuoMugiError(setup), @"akamugi-subpath") || !subpath)
             return NO;
         args[0] = subpath;
         args[1] = 0;
@@ -10141,15 +10276,13 @@ static BOOL RCDuoVectorMakeLayer(RCDuoMugiSetup *setup,
                 setup->targetOriginalOptions, setup->exceptionPort,
                 setup->pending, setup->pendingActive, style->pathAddLinesFn,
                 args, 4, NULL, 0, NULL, setup->logger,
-                RCDuoMugiError(setup), @"vector-lines")) return NO;
-        args[0] = path;
-        args[1] = 0;
-        args[2] = subpath;
+                RCDuoMugiError(setup), @"akamugi-lines")) return NO;
+        args[0] = path; args[1] = 0; args[2] = subpath;
         if (!RCDuoRemoteDispatch(setup->signer, setup->targetThread,
                 setup->targetOriginalOptions, setup->exceptionPort,
                 setup->pending, setup->pendingActive, style->pathAddPathFn,
                 args, 3, NULL, 0, NULL, setup->logger,
-                RCDuoMugiError(setup), @"vector-addpath")) return NO;
+                RCDuoMugiError(setup), @"akamugi-addpath")) return NO;
     }
     if (!RCDuoMugiMsg(setup, style->shapeClass, "alloc", 0, 0, 0, 0, 0,
             &layer) || !layer ||
@@ -10158,414 +10291,379 @@ static BOOL RCDuoVectorMakeLayer(RCDuoMugiSetup *setup,
         !RCDuoMugiMsg(setup, layer, "setPath:", 1, path, 0, 0, 0, NULL) ||
         !RCDuoMugiMsg(setup, layer, "setFillColor:", 1, fillColor, 0, 0, 0,
             NULL)) return NO;
-    if (strokeColor) {
+    if (strokeColor && brush->width > 0.0f) {
         if (!RCDuoMugiMsg(setup, layer, "setStrokeColor:", 1, strokeColor,
                 0, 0, 0, NULL) ||
-            !RCDuoMugiSetDouble(setup, layer, "setLineWidth:",
-                lineWidthOffset) ||
+            !RCDuoAkamugiSetDoubleValue(setup, layer, "setLineWidth:",
+                (double)brush->width) ||
             !RCDuoMugiMsg(setup, layer, "setLineCap:", 1, style->roundString,
                 0, 0, 0, NULL) ||
             !RCDuoMugiMsg(setup, layer, "setLineJoin:", 1,
                 style->roundString, 0, 0, 0, NULL)) return NO;
     }
-    if (!RCDuoMugiSetLayerRect(setup, layer, style->keyBounds, 0.0, 0.0,
-            64.0, 64.0) ||
-        !RCDuoMugiSetLayerPoint(setup, layer, style->keyPosition, posX, posY))
-        return NO;
-    if (hasAnchor &&
+    if (!RCDuoMugiSetLayerRect(setup, layer, style->keyBounds, bounds[0],
+            bounds[1], bounds[2], bounds[3]) ||
         !RCDuoMugiSetLayerPoint(setup, layer, style->keyAnchorPoint,
-            anchorX, anchorY)) return NO;
+            anchorX, anchorY) ||
+        ((posX != 0.0 || posY != 0.0) &&
+            !RCDuoMugiSetLayerPoint(setup, layer, style->keyPosition,
+                posX, posY)) ||
+        (!RCDuoAkamugiTransformIsIdentity(transform) &&
+            !RCDuoAkamugiSetTransform(setup, style, layer, transform)) ||
+        !RCDuoAkamugiSetOpacity(setup, layer, style->keyOpacity, opacity) ||
+        !RCDuoMugiMsg(setup, parent, "addSublayer:", 1, layer, 0, 0, 0, NULL))
+        return NO;
     *layerOut = layer;
     return YES;
 }
 
-static BOOL RCDuoVectorRotationAnimation(RCDuoMugiSetup *setup,
-                                         const RCDuoMugiVectorStyle *style,
-                                         const size_t *offsets,
-                                         unsigned count,
-                                         size_t durationOffset,
-                                         uint64_t *animationOut) {
-    uint64_t values = 0, animation = 0;
-    if (!count || !RCDuoMugiNewArray(setup, &values)) return NO;
-    for (unsigned i = 0; i < count; ++i) {
-        uint64_t number = 0;
-        if (!RCDuoMugiNumberDouble(setup, offsets[i], &number) ||
-            !RCDuoMugiArrayAdd(setup, values, number)) return NO;
-    }
-    if (!RCDuoMugiMsg(setup, setup->keyframeClass,
-            "animationWithKeyPath:", 1, style->keyTransformRotation, 0, 0, 0,
-            &animation) || !animation ||
-        !RCDuoMugiMsg(setup, animation, "setValues:", 1, values, 0, 0, 0,
-            NULL) ||
-        !RCDuoMugiSetDouble(setup, animation, "setDuration:",
-            durationOffset) ||
-        !RCDuoMugiSetDouble(setup, animation, "setRepeatDuration:",
-            style->offsetHuge) ||
-        !RCDuoMugiRetain(setup, animation)) return NO;
-    *animationOut = animation;
+static BOOL RCDuoAkamugiMakePlainLayer(RCDuoMugiSetup *setup,
+                                       const RCDuoAkamugiStyle *style,
+                                       uint64_t parent, double anchorX,
+                                       double anchorY, double posX,
+                                       double posY,
+                                       const CATransform3D *transform,
+                                       uint64_t *layerOut) {
+    uint64_t layer = 0;
+    if (!RCDuoMugiMsg(setup, style->layerClass, "alloc", 0, 0, 0, 0, 0,
+            &layer) || !layer ||
+        !RCDuoMugiMsg(setup, layer, "init", 0, 0, 0, 0, 0, &layer) ||
+        !layer ||
+        !RCDuoMugiSetLayerRect(setup, layer, style->keyBounds, 0.0, 0.0,
+            64.0, 64.0) ||
+        !RCDuoMugiSetLayerPoint(setup, layer, style->keyAnchorPoint,
+            anchorX, anchorY) ||
+        ((posX != 0.0 || posY != 0.0) &&
+            !RCDuoMugiSetLayerPoint(setup, layer, style->keyPosition,
+                posX, posY)) ||
+        (!RCDuoAkamugiTransformIsIdentity(transform) &&
+            !RCDuoAkamugiSetTransform(setup, style, layer, transform)) ||
+        !RCDuoMugiMsg(setup, parent, "addSublayer:", 1, layer, 0, 0, 0, NULL))
+        return NO;
+    *layerOut = layer;
     return YES;
 }
 
-static BOOL RCDuoMugiBuildVectorPet(RCDuoMugiSetup *setup,
-                                    uint64_t containerLayer,
-                                    const RCDuoMugiVectorStyle *style,
-                                    RCDuoMugiVectorRig *rig) {
+static void RCDuoAkamugiSampleFrames(const MGVNode *node,
+                                     const MGVTrack *track,
+                                     double clipFrames, unsigned *countOut,
+                                     double *framesOut) {
+    int local = node->content < 0 ? -1 - node->content : -1;
+    unsigned count = 7;
+    if (local == 2) count = 17;                    /* tail wag */
+    else if (local == 7 || local == 8) count = 13; /* ear twitches */
+    else if (local == 11) count = 41;              /* eyes: catches blinks */
+    if (track->count < count) count = track->count;
+    if (count < 2) count = 2;
+    for (unsigned i = 0; i < count; ++i)
+        framesOut[i] = clipFrames * (double)i / (double)(count - 1);
+    *countOut = count;
+}
+
+static BOOL RCDuoAkamugiAddTransformAnimation(RCDuoMugiSetup *setup,
+                                              const RCDuoAkamugiStyle *style,
+                                              uint64_t layer,
+                                              const MGVNode *node,
+                                              const MGVTrack *track,
+                                              double frames, double unit,
+                                              RCDuoMugiVectorRig *rig) {
+    if (!(track->flags & MGVTransform) || track->count < 2) return YES;
+    unsigned count = 0;
+    double sampleFrames[48];
+    RCDuoAkamugiSampleFrames(node, track, frames, &count, sampleFrames);
+    if (count < 2 || count > 48) return YES;
+    CATransform3D matrices[48];
+    for (unsigned i = 0; i < count; ++i) {
+        MGVKey key = MGVSample(*track, sampleFrames[i]);
+        matrices[i] = MGVMatrix(key);
+    }
+    if (!RCDuoRemoteWriteBytes(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort,
+            setup->pending, setup->pendingActive, setup->setjmpFn,
+            style->vectorBuffer, matrices, count * sizeof(CATransform3D),
+            setup->logger, RCDuoMugiError(setup), @"akamugi-xf-values"))
+        return NO;
+    uint64_t values[48] = {0};
+    for (unsigned i = 0; i < count; ++i) {
+        if (!RCDuoMugiMakeStructValue(setup,
+                style->vectorBuffer + (uint64_t)i * sizeof(CATransform3D),
+                setup->offsetCATransform3D, &values[i])) return NO;
+    }
+    uint64_t array = 0, animation = 0;
+    if (!RCDuoMugiArrayFromObjects(setup, style->vectorBuffer, values,
+            count, @"akamugi-xf-array", &array) || !array ||
+        !RCDuoMugiMsg(setup, setup->keyframeClass,
+            "animationWithKeyPath:", 1, style->keyTransform, 0, 0, 0,
+            &animation) || !animation ||
+        !RCDuoMugiMsg(setup, animation, "setValues:", 1, array, 0, 0, 0,
+            NULL) ||
+        !RCDuoMugiSetDouble(setup, animation, "setDuration:",
+            style->offsetPortraitSeconds) ||
+        !RCDuoMugiSetDouble(setup, animation, "setRepeatDuration:",
+            style->offsetHuge) ||
+        !RCDuoMugiRetain(setup, animation)) return NO;
+    return RCDuoVectorAddAnim(rig, layer, animation, style->keyTransform);
+}
+
+static BOOL RCDuoAkamugiAddPositionAnimation(RCDuoMugiSetup *setup,
+                                             const RCDuoAkamugiStyle *style,
+                                             uint64_t layer,
+                                             const MGVNode *node,
+                                             const MGVTrack *track,
+                                             double frames, double unit,
+                                             RCDuoMugiVectorRig *rig) {
+    if (!(track->flags & MGVPosition) || track->count < 2) return YES;
+    unsigned count = 0;
+    double sampleFrames[48];
+    RCDuoAkamugiSampleFrames(node, track, frames, &count, sampleFrames);
+    if (count < 2 || count > 48) return YES;
+    double points[96];
+    for (unsigned i = 0; i < count; ++i) {
+        MGVKey key = MGVSample(*track, sampleFrames[i]);
+        points[i * 2] = key.x * unit;
+        points[i * 2 + 1] = key.y * unit;
+    }
+    if (!RCDuoRemoteWriteBytes(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort,
+            setup->pending, setup->pendingActive, setup->setjmpFn,
+            style->vectorBuffer, points, count * 2 * sizeof(double),
+            setup->logger, RCDuoMugiError(setup), @"akamugi-pos-values"))
+        return NO;
+    uint64_t path = 0, animation = 0;
+    if (!RCDuoRemoteDispatch(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort,
+            setup->pending, setup->pendingActive, style->pathCreateFn,
+            NULL, 0, NULL, 0, &path, setup->logger,
+            RCDuoMugiError(setup), @"akamugi-pos-path") || !path) return NO;
+    uint64_t args[4] = {path, 0, style->vectorBuffer, (uint64_t)count};
+    if (!RCDuoRemoteDispatch(setup->signer, setup->targetThread,
+            setup->targetOriginalOptions, setup->exceptionPort,
+            setup->pending, setup->pendingActive, style->pathAddLinesFn,
+            args, 4, NULL, 0, NULL, setup->logger,
+            RCDuoMugiError(setup), @"akamugi-pos-lines")) return NO;
+    if (!RCDuoMugiMsg(setup, setup->keyframeClass,
+            "animationWithKeyPath:", 1, style->keyPosition, 0, 0, 0,
+            &animation) || !animation ||
+        !RCDuoMugiMsg(setup, animation, "setPath:", 1, path, 0, 0, 0,
+            NULL) ||
+        !RCDuoMugiSetDouble(setup, animation, "setDuration:",
+            style->offsetPortraitSeconds) ||
+        !RCDuoMugiSetDouble(setup, animation, "setRepeatDuration:",
+            style->offsetHuge) ||
+        !RCDuoMugiRetain(setup, animation)) return NO;
+    return RCDuoVectorAddAnim(rig, layer, animation, style->keyPosition);
+}
+
+static BOOL RCDuoMugiBuildAkamugiPortrait(RCDuoMugiSetup *setup,
+                                          uint64_t containerLayer,
+                                          const RCDuoAkamugiStyle *style,
+                                          RCDuoMugiVectorRig *rig) {
     const char *step = "symbols";
-    uint64_t colorSpace = 0, orange = 0, cream = 0, pink = 0, dark = 0,
-        clear = 0, shadowColor = 0;
-    uint64_t tailLayer = 0, shadowLayer = 0, bodyLayer = 0, headLayer = 0,
-        creamLayer = 0, pinkLayer = 0, earLeftLayer = 0, earRightLayer = 0,
-        eyesLayer = 0, noseLayer = 0, mouthLayer = 0, pawLeftLayer = 0,
-        pawRightLayer = 0;
-    uint64_t layers[14] = {0};
-    uint64_t tailValues = 0, tailAnimation = 0, blinkValues = 0,
-        keyTimes = 0, blinkAnimation = 0;
-    uint64_t earLeftAnimation = 0, earRightAnimation = 0;
-    uint64_t pawLeftAnimation = 0, pawRightAnimation = 0;
-    RCDuoVectorShape shape;
-    if (!rig) return NO;
-    memset(rig, 0, sizeof(*rig));
-    if (!style->shapeClass || !style->colorSpaceFn ||
+    const MGVDescriptor *clip = &MGVClips[MGVPortrait];
+    const MGVNode *nodes = MGVNodes + clip->firstNode;
+    const double unit = 1.0, scale = 3.0;
+    uint64_t colorSpace = 0;
+    RCDuoAkamugiColorEntry colors[16];
+    unsigned colorCount = 0;
+    uint64_t layerForNode[MGVMaxNodes];
+    memset(layerForNode, 0, sizeof(layerForNode));
+    if (!style->shapeClass || !style->layerClass || !style->colorSpaceFn ||
         !style->colorCreateFn || !style->pathCreateFn ||
         !style->pathAddLinesFn || !style->pathAddPathFn ||
-        !style->roundString ||
-        !style->keyAnchorPoint || !style->keyTransformRotation ||
+        !style->roundString || !style->keyBounds || !style->keyPosition ||
+        !style->keyAnchorPoint || !style->keyTransform ||
         !style->keyOpacity) goto done;
-
     step = "colorspace";
     if (!RCDuoRemoteDispatch(setup->signer, setup->targetThread,
             setup->targetOriginalOptions, setup->exceptionPort,
             setup->pending, setup->pendingActive, style->colorSpaceFn,
             NULL, 0, NULL, 0, &colorSpace, setup->logger,
-            RCDuoMugiError(setup), @"vector-colorspace") || !colorSpace)
+            RCDuoMugiError(setup), @"akamugi-colorspace") || !colorSpace)
         goto done;
-    step = "colors";
-    orange = RCDuoVectorColor(setup, style, colorSpace, 0.886, 0.518,
-        0.220, 1.0);
-    cream = RCDuoVectorColor(setup, style, colorSpace, 0.969, 0.898,
-        0.784, 1.0);
-    pink = RCDuoVectorColor(setup, style, colorSpace, 0.957, 0.690,
-        0.639, 1.0);
-    dark = RCDuoVectorColor(setup, style, colorSpace, 0.212, 0.157,
-        0.133, 1.0);
-    shadowColor = RCDuoVectorColor(setup, style, colorSpace, 0.0, 0.0,
-        0.0, 0.18);
-    clear = RCDuoVectorColor(setup, style, colorSpace, 0.0, 0.0, 0.0, 0.0);
-    if (!orange || !cream || !pink || !dark || !clear || !shadowColor)
-        goto done;
-
-    /* tail: a round-capped curled stroke behind the body */
-    step = "tail";
-    memset(&shape, 0, sizeof(shape));
-    shape.subpaths[0].offset = shape.pointCount;
-    shape.subpaths[0].count = RCDuoVectorCubic(
-        shape.points, 48.0, 45.0, 54.5, 45.0, 59.0, 39.5, 55.0, 32.0, 10);
-    shape.pointCount += shape.subpaths[0].count;
-    shape.subpathCount = 1;
-    if (!RCDuoVectorMakeLayer(setup, style, &shape, clear, orange,
-            style->offsetTailWidth, YES, 0.75, 45.0 / 64.0, 48.0, 45.0,
-            &tailLayer)) goto done;
-
-    /* soft ground shadow under the dog */
-    step = "shadow";
-    memset(&shape, 0, sizeof(shape));
-    shape.subpaths[0].offset = shape.pointCount;
-    shape.subpaths[0].count = RCDuoVectorEllipse(shape.points, 32.0, 58.2,
-        12.5, 2.8, 16);
-    shape.pointCount += shape.subpaths[0].count;
-    shape.subpathCount = 1;
-    if (!RCDuoVectorMakeLayer(setup, style, &shape, shadowColor, 0, 0, NO,
-            0.0, 0.0, 32.0, 32.0, &shadowLayer)) goto done;
-
-    /* body */
-    step = "body";
-    memset(&shape, 0, sizeof(shape));
-    shape.subpaths[0].offset = shape.pointCount;
-    shape.subpaths[0].count = RCDuoVectorEllipse(shape.points, 32.0, 44.5,
-        15.2, 13.2, 18);
-    shape.pointCount += shape.subpaths[0].count;
-    shape.subpathCount = 1;
-    if (!RCDuoVectorMakeLayer(setup, style, &shape, orange, 0, 0, NO,
-            0.0, 0.0, 32.0, 32.0, &bodyLayer)) goto done;
-
-    /* head + two ears */
-    step = "head";
-    memset(&shape, 0, sizeof(shape));
-    shape.subpaths[0].offset = shape.pointCount;
-    shape.subpaths[0].count = RCDuoVectorEllipse(shape.points, 32.0, 23.5,
-        19.0, 16.5, 20);
-    shape.pointCount += shape.subpaths[0].count;
-    shape.subpaths[1].offset = shape.pointCount;
-    shape.subpaths[1].count = RCDuoVectorTriangle(
-        shape.points + shape.pointCount * 2,
-        13.2, 20.5, 16.8, 2.2, 30.2, 11.6);
-    shape.pointCount += shape.subpaths[1].count;
-    shape.subpaths[2].offset = shape.pointCount;
-    shape.subpaths[2].count = RCDuoVectorTriangle(
-        shape.points + shape.pointCount * 2,
-        50.8, 20.5, 47.2, 2.2, 33.8, 11.6);
-    shape.pointCount += shape.subpaths[2].count;
-    shape.subpathCount = 3;
-    if (!RCDuoVectorMakeLayer(setup, style, &shape, orange, 0, 0, NO,
-            0.0, 0.0, 32.0, 32.0, &headLayer)) goto done;
-
-    /* cream belly, muzzle and brow dots (paws are their own animated layers) */
-    step = "cream";
-    memset(&shape, 0, sizeof(shape));
-    {
-        const double params[4][5] = {
-            {32.0, 47.5, 9.2, 8.6, 14.0},
-            {32.0, 30.2, 10.8, 6.8, 14.0},
-            {22.0, 15.3, 2.2, 1.1, 6.0},
-            {42.0, 15.3, 2.2, 1.1, 6.0},
-        };
-        for (unsigned i = 0; i < 4; ++i) {
-            shape.subpaths[i].offset = shape.pointCount;
-            shape.subpaths[i].count = RCDuoVectorEllipse(
-                shape.points + shape.pointCount * 2, params[i][0],
-                params[i][1], params[i][2], params[i][3],
-                (unsigned)params[i][4]);
-            shape.pointCount += shape.subpaths[i].count;
+    for (int i = 0; i < clip->nodeCount; ++i) {
+        int nodeIndex = i;
+        const MGVNode *node = &nodes[i];
+        uint64_t parent = node->parent < 0 ? containerLayer
+            : layerForNode[node->parent];
+        if (!parent) goto done;
+        if (node->content >= 0) continue;
+        int trackIndex = clip->firstTrack - 1 - node->content;
+        if (trackIndex < 0 || trackIndex >= (int)(sizeof(MGVTracks) /
+                sizeof(MGVTracks[0]))) goto done;
+        const MGVTrack track = MGVTracks[trackIndex];
+        if (!track.count) continue;
+        MGVKey key0 = MGVSample(track, 0.0);
+        CATransform3D transform = MGVMatrix(key0);
+        BOOL single = i + 1 < clip->nodeCount &&
+            nodes[i + 1].parent == i && nodes[i + 1].content >= 0 &&
+            (i + 2 == clip->nodeCount || nodes[i + 2].parent != i);
+        uint64_t layer = 0;
+        if (single) {
+            const MGVBrush *brush = &MGVBrushes[nodes[i + 1].content];
+            step = node->name ? node->name : "shape";
+            RCDuoAkamugiShape shape;
+            double bounds[4] = {0};
+            if (!RCDuoAkamugiParseBrush(brush, unit, scale, &shape, bounds))
+                goto done;
+            uint64_t fill = brush->fill ?
+                RCDuoAkamugiColor(setup, style, colorSpace, brush->fill,
+                    colors, &colorCount) : 0;
+            uint64_t stroke = brush->stroke ?
+                RCDuoAkamugiColor(setup, style, colorSpace, brush->stroke,
+                    colors, &colorCount) : 0;
+            if ((brush->fill && !fill) || (brush->stroke && !stroke))
+                goto done;
+            double anchorX = (node->ax * unit - bounds[0]) / bounds[2];
+            double anchorY = (node->ay * unit - bounds[1]) / bounds[3];
+            if (!RCDuoAkamugiMakeShapeLayer(setup, style, brush, &shape,
+                    bounds, fill, stroke, parent, anchorX, anchorY,
+                    key0.x * unit, key0.y * unit, &transform, key0.opacity,
+                    &layer)) goto done;
+            ++i;
+        } else {
+            step = node->name ? node->name : "joint";
+            if (!RCDuoAkamugiMakePlainLayer(setup, style, parent,
+                    node->ax / 64.0, node->ay / 64.0,
+                    key0.x * unit, key0.y * unit, &transform, &layer))
+                goto done;
         }
-        shape.subpathCount = 4;
+        layerForNode[nodeIndex] = layer;
+        if (!RCDuoAkamugiAddTransformAnimation(setup, style, layer, node,
+                &track, (double)clip->frames, unit, rig)) goto done;
+        if (!RCDuoAkamugiAddPositionAnimation(setup, style, layer, node,
+                &track, (double)clip->frames, unit, rig)) goto done;
     }
-    if (!RCDuoVectorMakeLayer(setup, style, &shape, cream, 0, 0, NO,
-            0.0, 0.0, 32.0, 32.0, &creamLayer)) goto done;
-
-    /* pink cheeks */
-    step = "pink";
-    memset(&shape, 0, sizeof(shape));
-    shape.subpaths[0].offset = shape.pointCount;
-    shape.subpaths[0].count = RCDuoVectorEllipse(
-        shape.points + shape.pointCount * 2, 18.8, 28.8, 3.6, 2.3, 8);
-    shape.pointCount += shape.subpaths[0].count;
-    shape.subpaths[1].offset = shape.pointCount;
-    shape.subpaths[1].count = RCDuoVectorEllipse(
-        shape.points + shape.pointCount * 2, 45.2, 28.8, 3.6, 2.3, 8);
-    shape.pointCount += shape.subpaths[1].count;
-    shape.subpathCount = 2;
-    if (!RCDuoVectorMakeLayer(setup, style, &shape, pink, 0, 0, NO,
-            0.0, 0.0, 32.0, 32.0, &pinkLayer)) goto done;
-
-    /* inner ears: separate layers so they can twitch around their bases */
-    step = "ear-left";
-    memset(&shape, 0, sizeof(shape));
-    shape.subpaths[0].offset = shape.pointCount;
-    shape.subpaths[0].count = RCDuoVectorTriangle(
-        shape.points + shape.pointCount * 2,
-        17.2, 16.8, 19.2, 7.2, 26.2, 12.0);
-    shape.pointCount += shape.subpaths[0].count;
-    shape.subpathCount = 1;
-    if (!RCDuoVectorMakeLayer(setup, style, &shape, pink, 0, 0, YES,
-            21.7 / 64.0, 14.4 / 64.0, 21.7, 14.4, &earLeftLayer)) goto done;
-    step = "ear-right";
-    memset(&shape, 0, sizeof(shape));
-    shape.subpaths[0].offset = shape.pointCount;
-    shape.subpaths[0].count = RCDuoVectorTriangle(
-        shape.points + shape.pointCount * 2,
-        46.8, 16.8, 44.8, 7.2, 37.8, 12.0);
-    shape.pointCount += shape.subpaths[0].count;
-    shape.subpathCount = 1;
-    if (!RCDuoVectorMakeLayer(setup, style, &shape, pink, 0, 0, YES,
-            42.3 / 64.0, 14.4 / 64.0, 42.3, 14.4, &earRightLayer)) goto done;
-
-    /* eyes */
-    step = "eyes";
-    memset(&shape, 0, sizeof(shape));
-    shape.subpaths[0].offset = shape.pointCount;
-    shape.subpaths[0].count = RCDuoVectorEllipse(shape.points, 24.3, 21.8,
-        2.4, 2.9, 10);
-    shape.pointCount += shape.subpaths[0].count;
-    shape.subpaths[1].offset = shape.pointCount;
-    shape.subpaths[1].count = RCDuoVectorEllipse(
-        shape.points + shape.pointCount * 2, 39.7, 21.8, 2.4, 2.9, 10);
-    shape.pointCount += shape.subpaths[1].count;
-    shape.subpathCount = 2;
-    if (!RCDuoVectorMakeLayer(setup, style, &shape, dark, 0, 0, NO,
-            0.0, 0.0, 32.0, 32.0, &eyesLayer)) goto done;
-
-    /* nose */
-    step = "nose";
-    memset(&shape, 0, sizeof(shape));
-    shape.subpaths[0].offset = shape.pointCount;
-    shape.subpaths[0].count = RCDuoVectorEllipse(shape.points, 32.0, 27.4,
-        2.5, 1.8, 8);
-    shape.pointCount += shape.subpaths[0].count;
-    shape.subpathCount = 1;
-    if (!RCDuoVectorMakeLayer(setup, style, &shape, dark, 0, 0, NO,
-            0.0, 0.0, 32.0, 32.0, &noseLayer)) goto done;
-
-    /* mouth: two round-capped strokes below the nose */
-    step = "mouth";
-    memset(&shape, 0, sizeof(shape));
-    shape.subpaths[0].offset = shape.pointCount;
-    shape.points[shape.pointCount * 2 + 0] = 32.0;
-    shape.points[shape.pointCount * 2 + 1] = 29.4;
-    shape.points[shape.pointCount * 2 + 2] = 32.0;
-    shape.points[shape.pointCount * 2 + 3] = 31.2;
-    shape.points[shape.pointCount * 2 + 4] = 29.6;
-    shape.points[shape.pointCount * 2 + 5] = 32.3;
-    shape.subpaths[0].count = 3;
-    shape.pointCount += 3;
-    shape.subpaths[1].offset = shape.pointCount;
-    shape.points[shape.pointCount * 2 + 0] = 32.0;
-    shape.points[shape.pointCount * 2 + 1] = 31.2;
-    shape.points[shape.pointCount * 2 + 2] = 34.4;
-    shape.points[shape.pointCount * 2 + 3] = 32.3;
-    shape.subpaths[1].count = 2;
-    shape.pointCount += 2;
-    shape.subpathCount = 2;
-    if (!RCDuoVectorMakeLayer(setup, style, &shape, clear, dark,
-            style->offsetMouthWidth, NO, 0.0, 0.0, 32.0, 32.0,
-            &mouthLayer)) goto done;
-
-    /* paws: separate layers with alternating step rotation */
-    step = "paw-left";
-    memset(&shape, 0, sizeof(shape));
-    shape.subpaths[0].offset = shape.pointCount;
-    shape.subpaths[0].count = RCDuoVectorEllipse(shape.points, 23.0, 54.2,
-        4.8, 3.6, 8);
-    shape.pointCount += shape.subpaths[0].count;
-    shape.subpathCount = 1;
-    if (!RCDuoVectorMakeLayer(setup, style, &shape, cream, 0, 0, YES,
-            23.0 / 64.0, 50.9 / 64.0, 23.0, 50.9, &pawLeftLayer)) goto done;
-    step = "paw-right";
-    memset(&shape, 0, sizeof(shape));
-    shape.subpaths[0].offset = shape.pointCount;
-    shape.subpaths[0].count = RCDuoVectorEllipse(shape.points, 41.0, 54.2,
-        4.8, 3.6, 8);
-    shape.pointCount += shape.subpaths[0].count;
-    shape.subpathCount = 1;
-    if (!RCDuoVectorMakeLayer(setup, style, &shape, cream, 0, 0, YES,
-            41.0 / 64.0, 50.9 / 64.0, 41.0, 50.9, &pawRightLayer)) goto done;
-
-    /* tail wag: transform.rotation around the tail base anchor */
-    step = "tail-animation";
-    if (!RCDuoMugiNewArray(setup, &tailValues)) goto done;
-    {
-        const size_t rotations[5] = {
-            style->offsetRotA, style->offsetRotZero, style->offsetRotB,
-            style->offsetRotZero, style->offsetRotA,
-        };
-        for (unsigned i = 0; i < 5; ++i) {
-            uint64_t number = 0;
-            if (!RCDuoMugiNumberDouble(setup, rotations[i], &number) ||
-                !RCDuoMugiArrayAdd(setup, tailValues, number)) goto done;
-        }
-    }
-    if (!RCDuoMugiMsg(setup, setup->keyframeClass,
-            "animationWithKeyPath:", 1, style->keyTransformRotation, 0, 0, 0,
-            &tailAnimation) || !tailAnimation ||
-        !RCDuoMugiMsg(setup, tailAnimation, "setValues:", 1, tailValues, 0,
-            0, 0, NULL) ||
-        !RCDuoMugiSetDouble(setup, tailAnimation, "setDuration:",
-            style->offsetTailDuration) ||
-        !RCDuoMugiSetDouble(setup, tailAnimation, "setRepeatDuration:",
-            style->offsetHuge) ||
-        !RCDuoMugiRetain(setup, tailAnimation)) goto done;
-
-    /* blink: opacity 1,1,0,1,1 with keyTimes 0/0.90/0.94/0.96/1 */
-    step = "blink-animation";
-    if (!RCDuoMugiNewArray(setup, &blinkValues) ||
-        !RCDuoMugiNewArray(setup, &keyTimes)) goto done;
-    {
-        const int blink[5] = {1, 1, 0, 1, 1};
-        const size_t times[5] = {
-            style->offsetKeyTime0, style->offsetKeyTime90,
-            style->offsetKeyTime94, style->offsetKeyTime96,
-            style->offsetKeyTime100,
-        };
-        for (unsigned i = 0; i < 5; ++i) {
-            uint64_t number = 0, timeNumber = 0;
-            if (!RCDuoMugiMsg(setup, setup->numberClass, "numberWithInt:", 1,
-                    blink[i], 0, 0, 0, &number) || !number ||
-                !RCDuoMugiArrayAdd(setup, blinkValues, number) ||
-                !RCDuoMugiNumberDouble(setup, times[i], &timeNumber) ||
-                !RCDuoMugiArrayAdd(setup, keyTimes, timeNumber)) goto done;
-        }
-    }
-    if (!RCDuoMugiMsg(setup, setup->keyframeClass,
-            "animationWithKeyPath:", 1, style->keyOpacity, 0, 0, 0,
-            &blinkAnimation) || !blinkAnimation ||
-        !RCDuoMugiMsg(setup, blinkAnimation, "setValues:", 1, blinkValues,
-            0, 0, 0, NULL) ||
-        !RCDuoMugiMsg(setup, blinkAnimation, "setKeyTimes:", 1, keyTimes,
-            0, 0, 0, NULL) ||
-        !RCDuoMugiSetDouble(setup, blinkAnimation, "setDuration:",
-            style->offsetBlinkDuration) ||
-        !RCDuoMugiSetDouble(setup, blinkAnimation, "setRepeatDuration:",
-            style->offsetHuge) ||
-        !RCDuoMugiRetain(setup, blinkAnimation)) goto done;
-
-    /* ear twitches: slow small rotation around each inner-ear base */
-    step = "ear-animation";
-    {
-        const size_t leftEar[5] = {
-            style->offsetRotZero, style->offsetEarA, style->offsetRotZero,
-            style->offsetEarB, style->offsetRotZero,
-        };
-        const size_t rightEar[5] = {
-            style->offsetRotZero, style->offsetEarB, style->offsetRotZero,
-            style->offsetEarA, style->offsetRotZero,
-        };
-        if (!RCDuoVectorRotationAnimation(setup, style, leftEar, 5,
-                style->offsetEarDuration, &earLeftAnimation) ||
-            !RCDuoVectorRotationAnimation(setup, style, rightEar, 5,
-                style->offsetEarDuration, &earRightAnimation)) goto done;
-    }
-
-    /* paw steps: alternating small rotation around the top of each paw */
-    step = "paw-animation";
-    {
-        const size_t leftPaw[3] = {
-            style->offsetPawA, style->offsetPawB, style->offsetPawA,
-        };
-        const size_t rightPaw[3] = {
-            style->offsetPawB, style->offsetPawA, style->offsetPawB,
-        };
-        if (!RCDuoVectorRotationAnimation(setup, style, leftPaw, 3,
-                style->offsetPawDuration, &pawLeftAnimation) ||
-            !RCDuoVectorRotationAnimation(setup, style, rightPaw, 3,
-                style->offsetPawDuration, &pawRightAnimation)) goto done;
-    }
-
-    step = "add-sublayers";
-    layers[0] = tailLayer;
-    layers[1] = shadowLayer;
-    layers[2] = bodyLayer;
-    layers[3] = headLayer;
-    layers[4] = creamLayer;
-    layers[5] = pinkLayer;
-    layers[6] = earLeftLayer;
-    layers[7] = earRightLayer;
-    layers[8] = eyesLayer;
-    layers[9] = noseLayer;
-    layers[10] = mouthLayer;
-    layers[11] = pawLeftLayer;
-    layers[12] = pawRightLayer;
-    for (unsigned i = 0; i < 13; ++i) {
-        if (!RCDuoMugiMsg(setup, containerLayer, "addSublayer:", 1,
-                layers[i], 0, 0, 0, NULL)) goto done;
-    }
-    if (!RCDuoVectorAddAnim(rig, tailLayer, tailAnimation,
-            style->keyTransformRotation) ||
-        !RCDuoVectorAddAnim(rig, eyesLayer, blinkAnimation,
-            style->keyOpacity) ||
-        !RCDuoVectorAddAnim(rig, earLeftLayer, earLeftAnimation,
-            style->keyTransformRotation) ||
-        !RCDuoVectorAddAnim(rig, earRightLayer, earRightAnimation,
-            style->keyTransformRotation) ||
-        !RCDuoVectorAddAnim(rig, pawLeftLayer, pawLeftAnimation,
-            style->keyTransformRotation) ||
-        !RCDuoVectorAddAnim(rig, pawRightLayer, pawRightAnimation,
-            style->keyTransformRotation)) goto done;
     RCLog(setup->logger,
-        @"RC DUO VECTOR b=shape=1 layers=13 tail=1 blink=1 ears=2 paws=2");
+        @"RC DUO AKAMUGI b=portrait layers=14 anims=%u", rig ? rig->count : 0);
     return YES;
 
 done:
-    RCLog(setup->logger, @"RC DUO VECTOR b=shape=0 step=%s", step);
+    RCLog(setup->logger, @"RC DUO AKAMUGI b=0 step=%s", step);
     return NO;
+}
+
+
+/* Host-side CoreGraphics renderer for the PR effects clips (hearts / stars /
+ * notes).  Tap FX frames are rendered at runtime from the same MugiVector
+ * data and handed to SpringBoard UIImageViews, so no PNG assets are stored. */
+static CGPathRef RCDuoAkamugiCreateBrushPath(const MGVBrush *brush) {
+    CGMutablePathRef path = CGPathCreateMutable();
+    if (!path) return NULL;
+    const float *v = MGVPaths + brush->first;
+    const float *end = v + brush->count;
+    while (v < end) {
+        int op = (int)*v++;
+        if (op == MGVMove) {
+            CGPathMoveToPoint(path, NULL, v[0], v[1]); v += 2;
+        } else if (op == MGVLine) {
+            CGPathAddLineToPoint(path, NULL, v[0], v[1]); v += 2;
+        } else if (op == MGVCubic) {
+            CGPathAddCurveToPoint(path, NULL, v[0], v[1], v[2], v[3],
+                                  v[4], v[5]); v += 6;
+        } else {
+            CGPathCloseSubpath(path);
+        }
+    }
+    return path;
+}
+
+static void RCDuoAkamugiDrawBrush(CGContextRef ctx, const MGVBrush *brush,
+                                  CGAffineTransform transform, double alpha) {
+    if (!brush || alpha <= 0.0) return;
+    CGPathRef path = RCDuoAkamugiCreateBrushPath(brush);
+    if (!path) return;
+    CGContextSaveGState(ctx);
+    CGContextConcatCTM(ctx, transform);
+    CGContextSetAlpha(ctx, alpha);
+    if (brush->fill) {
+        CGContextSetRGBFillColor(ctx, ((brush->fill >> 16) & 255) / 255.0,
+            ((brush->fill >> 8) & 255) / 255.0,
+            (brush->fill & 255) / 255.0, 1.0);
+    }
+    if (brush->stroke && brush->width > 0.0f) {
+        CGContextSetRGBStrokeColor(ctx, ((brush->stroke >> 16) & 255) / 255.0,
+            ((brush->stroke >> 8) & 255) / 255.0,
+            (brush->stroke & 255) / 255.0, 1.0);
+        CGContextSetLineWidth(ctx, brush->width);
+        CGContextSetLineCap(ctx, kCGLineCapRound);
+        CGContextSetLineJoin(ctx, kCGLineJoinRound);
+    }
+    CGContextAddPath(ctx, path);
+    if (brush->fill && brush->stroke && brush->width > 0.0f)
+        CGContextDrawPath(ctx, kCGPathFillStroke);
+    else if (brush->fill)
+        CGContextDrawPath(ctx, kCGPathFill);
+    else if (brush->stroke && brush->width > 0.0f)
+        CGContextDrawPath(ctx, kCGPathStroke);
+    CGPathRelease(path);
+    CGContextRestoreGState(ctx);
+}
+
+static void RCDuoAkamugiDrawNode(CGContextRef ctx, const MGVDescriptor *clip,
+                                 const MGVNode *nodes, int index,
+                                 double frame, CGAffineTransform parent,
+                                 double parentAlpha) {
+    const MGVNode *node = &nodes[index];
+    if (node->content >= 0) return;
+    int trackIndex = clip->firstTrack - 1 - node->content;
+    if (trackIndex < 0 || trackIndex >= (int)(sizeof(MGVTracks) /
+            sizeof(MGVTracks[0]))) return;
+    MGVTrack track = MGVTracks[trackIndex];
+    if (!track.count) return;
+    MGVKey key = MGVSample(track, frame);
+    double rad = (double)key.degrees * 3.14159265358979323846 / 180.0;
+    CGFloat c = (CGFloat)cos(rad), s = (CGFloat)sin(rad);
+    CGAffineTransform matrix = CGAffineTransformMake(c * key.sx,
+        s * key.sx, -s * key.sy, c * key.sy, 0, 0);
+    CGAffineTransform local = CGAffineTransformConcat(
+        CGAffineTransformMakeTranslation(-node->ax, -node->ay), matrix);
+    local = CGAffineTransformConcat(local,
+        CGAffineTransformMakeTranslation(key.x, key.y));
+    CGAffineTransform full = CGAffineTransformConcat(local, parent);
+    double alpha = parentAlpha * key.opacity;
+    BOOL single = index + 1 < clip->nodeCount &&
+        nodes[index + 1].parent == index && nodes[index + 1].content >= 0 &&
+        (index + 2 == clip->nodeCount || nodes[index + 2].parent != index);
+    if (single) {
+        RCDuoAkamugiDrawBrush(ctx, &MGVBrushes[nodes[index + 1].content],
+                              full, alpha);
+        return;
+    }
+    for (int j = 0; j < clip->nodeCount; ++j) {
+        if (nodes[j].parent == index)
+            RCDuoAkamugiDrawNode(ctx, clip, nodes, j, frame, full, alpha);
+    }
+}
+
+static NSData *RCDuoAkamugiRenderEffectPNG(MGVClip clip, double frame,
+                                           int pixels) {
+    const MGVDescriptor *desc = &MGVClips[clip];
+    const MGVNode *nodes = MGVNodes + desc->firstNode;
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    if (!space) return nil;
+    CGContextRef ctx = CGBitmapContextCreate(NULL, (size_t)pixels,
+        (size_t)pixels, 8, (size_t)pixels * 4, space,
+        kCGImageAlphaPremultipliedLast);
+    if (!ctx) {
+        CGColorSpaceRelease(space);
+        return nil;
+    }
+    CGContextSetShouldAntialias(ctx, YES);
+    CGContextTranslateCTM(ctx, 0, (CGFloat)pixels);
+    CGContextScaleCTM(ctx, (CGFloat)pixels / 64.0,
+                      -(CGFloat)pixels / 64.0);
+    for (int i = 0; i < desc->nodeCount; ++i) {
+        if (nodes[i].parent < 0)
+            RCDuoAkamugiDrawNode(ctx, desc, nodes, i, frame,
+                                 CGAffineTransformIdentity, 1.0);
+    }
+    CGImageRef image = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    CGColorSpaceRelease(space);
+    if (!image) return nil;
+    UIImage *ui = [UIImage imageWithCGImage:image];
+    CGImageRelease(image);
+    return ui ? UIImagePNGRepresentation(ui) : nil;
 }
 
 static BOOL RCDuoRunOverlay(
@@ -10589,8 +10687,13 @@ static BOOL RCDuoRunOverlay(
     void *runLoopModeSymbol = dlsym(RTLD_DEFAULT, "kCFRunLoopDefaultMode");
     uint64_t runLoopMode = runLoopModeSymbol ?
         *(uint64_t *)runLoopModeSymbol : 0;
+    uint64_t objcSetAssocFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
+                                                        "objc_setAssociatedObject");
+    uint64_t objcGetAssocFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
+                                                        "objc_getAssociatedObject");
     if (!objcMsgSend || !mallocFn || !memsetFn || !setjmpFn || !atofFn ||
-        !difftimeFn || !runLoopFn || !runLoopMode) {
+        !difftimeFn || !runLoopFn || !runLoopMode || !objcSetAssocFn ||
+        !objcGetAssocFn) {
         if (error) *error = RCError(164,
             @"shared-cache call targets were unavailable");
         return NO;
@@ -10602,7 +10705,7 @@ static BOOL RCDuoRunOverlay(
     size_t offsetCGRect, offsetCGPoint, offsetPause, offsetCheckin;
     size_t offsetFilmSeconds, offsetHuge;
     size_t offsetTransform, offsetOpacity;
-    size_t offsetAnchorPoint, offsetTransformRotation, offsetRound;
+    size_t offsetAnchorPoint, offsetRound;
     size_t offsetTailWidth, offsetMouthWidth;
     size_t offsetTailSeconds, offsetBlinkSeconds;
     size_t offsetRotA, offsetRotZero, offsetRotB;
@@ -10610,6 +10713,7 @@ static BOOL RCDuoRunOverlay(
     size_t offsetKeyTime96, offsetKeyTime100;
     size_t offsetPawA, offsetPawB, offsetEarA, offsetEarB;
     size_t offsetPawSeconds, offsetEarSeconds;
+    size_t offsetPortraitSeconds, offsetEffectSeconds;
     size_t offsetCATransform3D;
     char table[RCDuoOverlayTableMax] = {0};
     size_t length = 0;
@@ -10629,7 +10733,6 @@ static BOOL RCDuoRunOverlay(
     RC_PET_TEXT(offsetTransform, "transform");
     RC_PET_TEXT(offsetOpacity, "opacity");
     RC_PET_TEXT(offsetAnchorPoint, "anchorPoint");
-    RC_PET_TEXT(offsetTransformRotation, "transform.rotation");
     RC_PET_TEXT(offsetRound, "round");
     RC_PET_TEXT(offsetTailWidth, "5.6");
     RC_PET_TEXT(offsetMouthWidth, "1.4");
@@ -10649,6 +10752,8 @@ static BOOL RCDuoRunOverlay(
     RC_PET_TEXT(offsetEarB, "-0.04");
     RC_PET_TEXT(offsetPawSeconds, "0.70");
     RC_PET_TEXT(offsetEarSeconds, "4.2");
+    RC_PET_TEXT(offsetPortraitSeconds, "8.0");
+    RC_PET_TEXT(offsetEffectSeconds, "1.2");
     RC_PET_TEXT(offsetPause, "0.25");
     RC_PET_TEXT(offsetCheckin, "0.40");
     RC_PET_TEXT(offsetFilmSeconds, "60.0");
@@ -10672,6 +10777,7 @@ static BOOL RCDuoRunOverlay(
     setup.runLoopMode = runLoopMode;
     setup.offsetCGRect = offsetCGRect;
     setup.offsetCGPoint = offsetCGPoint;
+    setup.offsetCATransform3D = offsetCATransform3D;
     setup.logger = logger;
     setup.errorRef = (void *)error;
 
@@ -10743,14 +10849,13 @@ static BOOL RCDuoRunOverlay(
     double screenHeight = gRCDuoOverlayScreenHeight;
     const double petSize = RCDuoMugiPetSize;
     const double half = petSize * 0.5;
-    const double margin = 12.0;       /* left / right */
-    const double topInset = 64.0;     /* clear the status bar and island */
-    const double bottomInset = 34.0;  /* clear the home indicator */
-    double minX = half + margin;
-    double maxX = screenWidth - half - margin;
+    /* v6.0: no reserved bands at all — the whole screen is walkable as
+     * long as the 64 pt container stays fully inside it. */
+    double minX = half;
+    double maxX = screenWidth - half;
     if (maxX < minX) maxX = minX;
-    double minY = half + topInset;
-    double maxY = screenHeight - half - bottomInset;
+    double minY = half;
+    double maxY = screenHeight - half;
     if (maxY < minY) maxY = minY;
     double startX = maxX - 8.0;
     if (startX < minX) startX = minX;
@@ -10792,47 +10897,41 @@ static BOOL RCDuoRunOverlay(
         return NO;
     }
 
-    /* one CGPoint per slot boundary (hop / bob baked into the path) */
-    const unsigned positionCount = RCDuoPetFilmSlots + 1;
+    /* one CGPoint every second 0.12 s slot (hop / bob baked into the path):
+     * CA interpolates linearly between samples, halving the RemoteCall cost. */
+    enum { RCDuoPetMoveStride = 2 };
+    const unsigned positionCount = RCDuoPetFilmSlots / RCDuoPetMoveStride + 1;
     {
-        double points[2 * (RCDuoPetFilmSlots + 1)];
-        for (unsigned index = 0; index < RCDuoPetFilmSlots; ++index) {
-            points[index * 2] = film.baseX[index] + film.liftX[index];
-            points[index * 2 + 1] = film.baseY[index] - film.liftY[index];
+        double points[2 * (RCDuoPetFilmSlots / RCDuoPetMoveStride + 1)];
+        for (unsigned index = 0; index < positionCount; ++index) {
+            unsigned slot = index * RCDuoPetMoveStride;
+            if (slot >= RCDuoPetFilmSlots) slot = 0;
+            points[index * 2] = film.baseX[slot] + film.liftX[slot];
+            points[index * 2 + 1] = film.baseY[slot] - film.liftY[slot];
         }
-        points[RCDuoPetFilmSlots * 2] = points[0];
-        points[RCDuoPetFilmSlots * 2 + 1] = points[1];
         if (!RCDuoRemoteWriteBytes(signer, targetThread,
                 targetOriginalOptions, exceptionPort, pending, pendingActive,
                 setjmpFn, arrayBuffer, points, sizeof(points), logger, error,
                 @"mugi-points")) return NO;
     }
-    /* The move values are retained by the array as they are created, so the
-     * three run-loop slices below never sit between value creation and the
-     * first retain.  (v5.4 packed these pointers and paused before building
-     * the array; moveArray keeps the proven retain-each-step layout.) */
+    /* v6.0: pack the NSValue pointers and build the whole array with one
+     * +[NSArray arrayWithObjects:count:] call (v5.4's retain-each-step loop
+     * spent one RemoteCall per addObject; 251 addObject calls are gone). */
     uint64_t moveArray = 0;
-    if (!RCDuoMugiNewArray(&setup, &moveArray) ||
-        !RCDuoMugiRetain(&setup, moveArray)) return NO;
-    for (unsigned index = 0; index < positionCount; ++index) {
-        uint64_t value = 0;
-        if (!RCDuoMugiMakePointValue(&setup, arrayBuffer + index * 16,
-                &value) ||
-            !RCDuoMugiArrayAdd(&setup, moveArray, value)) return NO;
-        if ((index == 124 || index == 249 || index == 374) &&
-            !RCDuoRemotePhasePauseString(signer, targetThread,
-                targetOriginalOptions, exceptionPort, pending, pendingActive,
-                setup.buffer + offsetPause, atofFn, runLoopFn, runLoopMode,
-                logger, error, @"mugi-phase-path")) return NO;
+    {
+        uint64_t movePtrs[RCDuoPetFilmSlots / RCDuoPetMoveStride + 1];
+        for (unsigned index = 0; index < positionCount; ++index) {
+            if (!RCDuoMugiMakePointValue(&setup, arrayBuffer + index * 16,
+                    &movePtrs[index])) return NO;
+        }
+        if (!RCDuoMugiArrayFromObjects(&setup, arrayBuffer, movePtrs,
+                positionCount, @"mugi-move", &moveArray) ||
+            !RCDuoMugiRetain(&setup, moveArray)) return NO;
     }
-    if (!RCDuoRemotePhasePauseString(signer, targetThread,
-            targetOriginalOptions, exceptionPort, pending, pendingActive,
-            setup.buffer + offsetPause, atofFn, runLoopFn, runLoopMode,
-            logger, error, @"mugi-phase-move")) return NO;
 
     uint64_t keyFrame = 0, keyPosition = 0, keyBounds = 0, keyCenter = 0;
     uint64_t keyTransform = 0;
-    uint64_t keyAnchorPoint = 0, keyTransformRotation = 0, keyOpacity = 0;
+    uint64_t keyAnchorPoint = 0, keyOpacity = 0;
     uint64_t roundString = 0;
     if (!RCDuoMugiString(&setup, offsetFrame, &keyFrame) ||
         !RCDuoMugiString(&setup, offsetPosition, &keyPosition) ||
@@ -10840,8 +10939,6 @@ static BOOL RCDuoRunOverlay(
         !RCDuoMugiString(&setup, offsetCenter, &keyCenter) ||
         !RCDuoMugiString(&setup, offsetTransform, &keyTransform) ||
         !RCDuoMugiString(&setup, offsetAnchorPoint, &keyAnchorPoint) ||
-        !RCDuoMugiString(&setup, offsetTransformRotation,
-            &keyTransformRotation) ||
         !RCDuoMugiString(&setup, offsetOpacity, &keyOpacity) ||
         !RCDuoMugiString(&setup, offsetRound, &roundString) ||
         !RCDuoMugiRetain(&setup, keyFrame) ||
@@ -10850,7 +10947,6 @@ static BOOL RCDuoRunOverlay(
         !RCDuoMugiRetain(&setup, keyCenter) ||
         !RCDuoMugiRetain(&setup, keyTransform) ||
         !RCDuoMugiRetain(&setup, keyAnchorPoint) ||
-        !RCDuoMugiRetain(&setup, keyTransformRotation) ||
         !RCDuoMugiRetain(&setup, keyOpacity) ||
         !RCDuoMugiRetain(&setup, roundString)) return NO;
     setup.keyFrame = keyFrame;
@@ -10872,14 +10968,15 @@ static BOOL RCDuoRunOverlay(
         if (!RCDuoMugiMakeStructValue(&setup, arrayBuffer + index * 128,
                 offsetCATransform3D, &matrixValues[index])) return NO;
     }
-    uint64_t bodyPtrs[RCDuoPetFilmSlots + 1];
-    for (unsigned slot = 0; slot <= RCDuoPetFilmSlots; ++slot) {
-        unsigned index = slot < RCDuoPetFilmSlots ? slot : 0;
+    uint64_t bodyPtrs[RCDuoPetFilmSlots / RCDuoPetMoveStride + 1];
+    for (unsigned slot = 0; slot < positionCount; ++slot) {
+        unsigned index = slot * RCDuoPetMoveStride;
+        if (index >= RCDuoPetFilmSlots) index = 0;
         bodyPtrs[slot] = matrixValues[RCDuoMugiBodyMatrixIndex(&film, index)];
     }
     uint64_t bodyArray = 0;
     if (!RCDuoMugiArrayFromObjects(&setup, arrayBuffer, bodyPtrs,
-            RCDuoPetFilmSlots + 1, @"mugi-body", &bodyArray) ||
+            positionCount, @"mugi-body", &bodyArray) ||
         !RCDuoMugiRetain(&setup, bodyArray)) return NO;
     if (!RCDuoRemotePhasePauseString(signer, targetThread,
             targetOriginalOptions, exceptionPort, pending, pendingActive,
@@ -10974,46 +11071,96 @@ static BOOL RCDuoRunOverlay(
     RCDuoMugiVectorRig vectorRig;
     memset(&vectorRig, 0, sizeof(vectorRig));
     {
-        RCDuoMugiVectorStyle vstyle = {0};
-        vstyle.shapeClass = RCDuoClass(signer, "CAShapeLayer");
-        vstyle.colorSpaceFn = (uint64_t)(uintptr_t)dlsym(
+        RCDuoAkamugiStyle astyle = {0};
+        astyle.shapeClass = RCDuoClass(signer, "CAShapeLayer");
+        astyle.layerClass = RCDuoClass(signer, "CALayer");
+        astyle.colorSpaceFn = (uint64_t)(uintptr_t)dlsym(
             RTLD_DEFAULT, "CGColorSpaceCreateDeviceRGB");
-        vstyle.colorCreateFn = (uint64_t)(uintptr_t)dlsym(
+        astyle.colorCreateFn = (uint64_t)(uintptr_t)dlsym(
             RTLD_DEFAULT, "CGColorCreate");
-        vstyle.pathCreateFn = (uint64_t)(uintptr_t)dlsym(
+        astyle.pathCreateFn = (uint64_t)(uintptr_t)dlsym(
             RTLD_DEFAULT, "CGPathCreateMutable");
-        vstyle.pathAddLinesFn = (uint64_t)(uintptr_t)dlsym(
+        astyle.pathAddLinesFn = (uint64_t)(uintptr_t)dlsym(
             RTLD_DEFAULT, "CGPathAddLines");
-        vstyle.pathAddPathFn = (uint64_t)(uintptr_t)dlsym(
+        astyle.pathAddPathFn = (uint64_t)(uintptr_t)dlsym(
             RTLD_DEFAULT, "CGPathAddPath");
-        vstyle.roundString = roundString;
-        vstyle.keyBounds = keyBounds;
-        vstyle.keyPosition = keyPosition;
-        vstyle.keyAnchorPoint = keyAnchorPoint;
-        vstyle.keyTransformRotation = keyTransformRotation;
-        vstyle.keyOpacity = keyOpacity;
-        vstyle.offsetHuge = offsetHuge;
-        vstyle.offsetTailWidth = offsetTailWidth;
-        vstyle.offsetMouthWidth = offsetMouthWidth;
-        vstyle.offsetTailDuration = offsetTailSeconds;
-        vstyle.offsetBlinkDuration = offsetBlinkSeconds;
-        vstyle.offsetRotA = offsetRotA;
-        vstyle.offsetRotZero = offsetRotZero;
-        vstyle.offsetRotB = offsetRotB;
-        vstyle.offsetKeyTime0 = offsetKeyTime0;
-        vstyle.offsetKeyTime90 = offsetKeyTime90;
-        vstyle.offsetKeyTime94 = offsetKeyTime94;
-        vstyle.offsetKeyTime96 = offsetKeyTime96;
-        vstyle.offsetKeyTime100 = offsetKeyTime100;
-        vstyle.offsetPawA = offsetPawA;
-        vstyle.offsetPawB = offsetPawB;
-        vstyle.offsetEarA = offsetEarA;
-        vstyle.offsetEarB = offsetEarB;
-        vstyle.offsetPawDuration = offsetPawSeconds;
-        vstyle.offsetEarDuration = offsetEarSeconds;
-        vstyle.vectorBuffer = arrayBuffer;
-        if (!RCDuoMugiBuildVectorPet(&setup, containerLayer, &vstyle,
+        astyle.roundString = roundString;
+        astyle.keyBounds = keyBounds;
+        astyle.keyPosition = keyPosition;
+        astyle.keyAnchorPoint = keyAnchorPoint;
+        astyle.keyTransform = keyTransform;
+        astyle.keyOpacity = keyOpacity;
+        astyle.offsetHuge = offsetHuge;
+        astyle.offsetPortraitSeconds = offsetPortraitSeconds;
+        astyle.vectorBuffer = arrayBuffer;
+        if (!RCDuoMugiBuildAkamugiPortrait(&setup, containerLayer, &astyle,
                 &vectorRig)) return NO;
+    }
+
+    uint64_t fxViews[3] = {0};
+    {
+        uint64_t dataClass = RCDuoClass(signer, "NSData");
+        uint64_t uiImageClass = RCDuoClass(signer, "UIImage");
+        uint64_t imageViewClass = RCDuoClass(signer, "UIImageView");
+        const MGVClip fxClips[3] = {MGVHearts, MGVStars, MGVNotes};
+        BOOL fxOK = dataClass && uiImageClass && imageViewClass;
+        const char *fxStep = "symbols";
+        for (unsigned r = 0; fxOK && r < 3; ++r) {
+            uint64_t imagesArray = 0, view = 0;
+            uint64_t imagePtrs[6] = {0};
+            for (unsigned f = 0; f < 6 && fxOK; ++f) {
+                double frame = (double)f *
+                    (double)MGVClips[fxClips[r]].frames / 6.0;
+                NSData *png = nil;
+                @autoreleasepool {
+                    png = RCDuoAkamugiRenderEffectPNG(fxClips[r], frame, 64);
+                }
+                if (!png.length || png.length > 0x1F00) {
+                    fxStep = "render"; fxOK = NO; break;
+                }
+                if (!RCDuoRemoteWriteBytes(signer, targetThread,
+                        targetOriginalOptions, exceptionPort, pending,
+                        pendingActive, setjmpFn, arrayBuffer, png.bytes,
+                        png.length, logger, error, @"mugi-fx-bytes")) {
+                    fxStep = "write"; fxOK = NO; break;
+                }
+                uint64_t dataObj = 0, imageObj = 0;
+                if (!RCDuoMugiMsg(&setup, dataClass,
+                        "dataWithBytes:length:", 2, arrayBuffer,
+                        (uint64_t)png.length, 0, 0, &dataObj) || !dataObj ||
+                    !RCDuoMugiMsg(&setup, uiImageClass, "imageWithData:", 1,
+                        dataObj, 0, 0, 0, &imageObj) || !imageObj) {
+                    fxStep = "image"; fxOK = NO; break;
+                }
+                imagePtrs[f] = imageObj;
+            }
+            if (!fxOK) break;
+            if (!RCDuoMugiArrayFromObjects(&setup, arrayBuffer, imagePtrs, 6,
+                    @"mugi-fx-array", &imagesArray) || !imagesArray) {
+                fxStep = "array"; fxOK = NO; break;
+            }
+            if (!RCDuoMugiMsg(&setup, imageViewClass, "alloc", 0, 0, 0, 0, 0,
+                    &view) || !view ||
+                !RCDuoMugiMsg(&setup, view, "init", 0, 0, 0, 0, 0, &view) ||
+                !view ||
+                !RCDuoMugiSetViewRect(&setup, view, 0.0, 0.0, petSize,
+                    petSize) ||
+                !RCDuoMugiMsg(&setup, view, "setContentMode:", 1, 1, 0, 0, 0,
+                    NULL) ||
+                !RCDuoMugiMsg(&setup, view, "setAnimationImages:", 1,
+                    imagesArray, 0, 0, 0, NULL) ||
+                !RCDuoMugiSetDouble(&setup, view, "setAnimationDuration:",
+                    offsetEffectSeconds) ||
+                !RCDuoMugiMsg(&setup, view, "setAnimationRepeatCount:", 1, 1,
+                    0, 0, 0, NULL) ||
+                !RCDuoMugiMsg(&setup, container, "addSubview:", 1, view, 0,
+                    0, 0, NULL)) {
+                fxStep = "view"; fxOK = NO; break;
+            }
+            fxViews[r] = view;
+        }
+        if (fxOK) RCLog(logger, @"RC DUO FX b=shape=1 kinds=3 frames=6");
+        else RCLog(logger, @"RC DUO FX b=0 step=%s", fxStep);
     }
 
     if (!RCDuoMugiMsg(&setup, window, "addSubview:", 1, container, 0, 0, 0,
@@ -11029,6 +11176,70 @@ static BOOL RCDuoRunOverlay(
             targetOriginalOptions, exceptionPort, pending, pendingActive,
             setup.buffer + offsetPause, atofFn, runLoopFn, runLoopMode,
             logger, error, @"mugi-phase-2")) return NO;
+
+    if (fxViews[0] && fxViews[1] && fxViews[2]) {
+        uint64_t startAnimatingSelector = RCDuoSelector(signer,
+                                                        "startAnimating");
+        uint64_t tapClass = RCDuoClass(signer, "UITapGestureRecognizer");
+        if (!startAnimatingSelector || !tapClass) return NO;
+        uint64_t hosts[2] = {0};
+        unsigned hostCount = 0;
+        uint64_t keyWindow = 0;
+        (void)RCDuoMugiMsg(&setup, app, "keyWindow", 0, 0, 0, 0, 0,
+            &keyWindow);
+        if (keyWindow && keyWindow != window) hosts[hostCount++] = keyWindow;
+        if (firstWindow && firstWindow != window) {
+            BOOL duplicate = NO;
+            for (unsigned i = 0; i < hostCount; ++i)
+                if (hosts[i] == firstWindow) duplicate = YES;
+            if (!duplicate && hostCount < 2) hosts[hostCount++] = firstWindow;
+        }
+        if (hostCount) {
+            uint64_t recPtrs[RCDuoPetMaxRecognizers] = {0};
+            unsigned recCount = 0;
+            for (unsigned h = 0; h < hostCount; ++h) {
+                for (unsigned r = 0; r < 3; ++r) {
+                    uint64_t recognizer = 0;
+                    if (recCount >= RCDuoPetMaxRecognizers ||
+                        !RCDuoMugiMsg(&setup, tapClass, "alloc", 0, 0, 0, 0,
+                            0, &recognizer) ||
+                        !RCDuoMugiMsg(&setup, recognizer,
+                            "initWithTarget:action:", 2, fxViews[r],
+                            startAnimatingSelector, 0, 0, &recognizer) ||
+                        !recognizer ||
+                        !RCDuoMugiMsg(&setup, recognizer,
+                            "setNumberOfTouchesRequired:", 1, r + 1, 0, 0, 0,
+                            NULL) ||
+                        !RCDuoMugiMsg(&setup, recognizer,
+                            "setCancelsTouchesInView:", 1, 0, 0, 0, 0, NULL) ||
+                        !RCDuoMugiMsg(&setup, recognizer,
+                            "setDelaysTouchesBegan:", 1, 0, 0, 0, 0, NULL) ||
+                        !RCDuoMugiMsg(&setup, recognizer,
+                            "setDelaysTouchesEnded:", 1, 0, 0, 0, 0, NULL) ||
+                        !RCDuoMugiMsg(&setup, hosts[h],
+                            "addGestureRecognizer:", 1, recognizer, 0, 0, 0,
+                            NULL)) return NO;
+                    recPtrs[recCount++] = recognizer;
+                }
+            }
+            uint64_t recognizersArray = 0;
+            if (!RCDuoMugiArrayFromObjects(&setup, arrayBuffer, recPtrs,
+                    recCount, @"mugi-recognizers", &recognizersArray) ||
+                !RCDuoMugiRetain(&setup, recognizersArray)) return NO;
+            arguments[0] = app;
+            arguments[1] = RCDuoPetAssocKey;
+            arguments[2] = recognizersArray;
+            arguments[3] = 1;
+            if (!RCDuoRemoteDispatch(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcSetAssocFn, arguments, 4, NULL, 0, NULL,
+                    logger, error, @"mugi-assoc-set")) return NO;
+            RCLog(logger, @"RC DUO TAP hosts=%u recognizers=%u", hostCount,
+                  recCount);
+        } else {
+            RCLog(logger, @"RC DUO TAP hosts=0 recognizers=0");
+        }
+    }
 
     /* ---- reveal: the vector tracks, the body transform and the position
      * track, plus the unhide, share one transaction (an animation committed
@@ -11052,14 +11263,15 @@ static BOOL RCDuoRunOverlay(
             logger, error, @"mugi-phase-3-checkin")) return NO;
 
     RCLog(logger,
-        @"RC DUO CALL overlay=PASS mode=mugi-vector window=0x%016llx pose=0x%016llx slots=%u body=1 vector=1 setup_ms=%.0f",
+        @"RC DUO CALL overlay=PASS mode=mugi-vector window=0x%016llx pose=0x%016llx slots=%u body=1 vector=1 akamugi=1 fx=1 setup_ms=%.0f",
         window, containerLayer, (unsigned)RCDuoPetFilmSlots,
         (CFAbsoluteTimeGetCurrent() - overlayStarted) * 1000.0);
     return YES;
 }
 
-/* Hide the tagged pet window with one compact RemoteCall sequence.  No
- * run-loop pause: setHidden: takes effect without a commit. */
+/* Hide the tagged pet window and remove the tap recognizers with one
+ * compact RemoteCall sequence.  No run-loop pause: setHidden: takes effect
+ * without a commit. */
 static BOOL RCDuoRunHideOverlay(
     RCDuoPACSigner *signer, uint64_t targetThread,
     uint64_t targetOriginalOptions, mach_port_t exceptionPort,
@@ -11067,8 +11279,12 @@ static BOOL RCDuoRunHideOverlay(
     krw_log_block_t logger, NSError **error) {
     uint64_t objcMsgSend = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
                                                          "objc_msgSend");
+    uint64_t objcSetAssocFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
+                                                        "objc_setAssociatedObject");
+    uint64_t objcGetAssocFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
+                                                        "objc_getAssociatedObject");
     uint64_t appClass = RCDuoClass(signer, "UIApplication");
-    if (!objcMsgSend || !appClass) {
+    if (!objcMsgSend || !objcSetAssocFn || !objcGetAssocFn || !appClass) {
         if (error) *error = RCError(171,
             @"pet cleanup call targets were unavailable");
         return NO;
@@ -11107,9 +11323,51 @@ static BOOL RCDuoRunHideOverlay(
             hidden = YES;
         }
     }
+    uint64_t associators[4] = {app, RCDuoPetAssocKey, 0, 0};
+    uint64_t recognizers = 0;
+    if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcGetAssocFn, associators,
+            2, NULL, 0, &recognizers, logger, error, @"hide-assoc-get"))
+        return NO;
+    unsigned removed = 0;
+    if (recognizers) {
+        uint64_t recCount = 0;
+        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend,
+                recognizers, "count", 0, 0, 0, 0, 0, &recCount, logger, error))
+            return NO;
+        if (recCount > RCDuoPetMaxRecognizers)
+            recCount = RCDuoPetMaxRecognizers;
+        for (uint64_t ri = 0; ri < recCount; ++ri) {
+            uint64_t rec = 0, host = 0;
+            if (!RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, recognizers,
+                    "objectAtIndex:", 1, ri, 0, 0, 0, &rec, logger, error) ||
+                !rec) continue;
+            if (!RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, rec, "view", 0, 0, 0, 0, 0,
+                    &host, logger, error) || !host) continue;
+            if (RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, host,
+                    "removeGestureRecognizer:", 1, rec, 0, 0, 0, NULL,
+                    logger, error)) {
+                removed++;
+            }
+        }
+        associators[2] = 0;
+        associators[3] = 1;
+        if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcSetAssocFn,
+                associators, 4, NULL, 0, NULL, logger, error,
+                @"hide-assoc-clear")) return NO;
+    }
     gRCDuoOverlayWindow = 0;
-    RCLog(logger, @"RC DUO HIDE window=0x%016llx found=%d hidden=%d",
-          targetWindow, targetWindow ? 1 : 0, hidden ? 1 : 0);
+    RCLog(logger,
+        @"RC DUO HIDE window=0x%016llx found=%d hidden=%d gestures_removed=%u",
+        targetWindow, targetWindow ? 1 : 0, hidden ? 1 : 0, removed);
     return YES;
 }
 

@@ -39,9 +39,15 @@ jobs:
           echo "APP=${APP}"
           test -d "${APP}"
           test -f "${APP}/kernelcache.iphone19,2-24A446"
-          test -f "${APP}/mugi_film_atlas.png"
-          n=$(ls "${APP}" | grep -c '^mugi_.*\.png$')
-          test "$n" -eq 49 || { echo "expected 48 mugi sprites + atlas, found $n"; exit 1; }
+          test ! -e "${APP}/mugi_film_atlas.png"
+          n=$(ls "${APP}" | grep -c '^mugi_.*\.png$' || true)
+          test "$n" -eq 0 || { echo "expected no old sprite PNGs, found $n"; exit 1; }
+          grep -aq "RC DUO AKAMUGI b=portrait layers=14" "${APP}/Demo"
+          grep -aq "RC DUO FX b=shape=1 kinds=3 frames=6" "${APP}/Demo"
+          grep -aq "RC DUO TAP hosts=" "${APP}/Demo"
+          grep -aq "akamugi=1 fx=1" "${APP}/Demo"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/Info.plist" | grep -qx "6.1"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/Info.plist" | grep -qx "61"
           rm -rf "$RUNNER_TEMP/pkg"
           mkdir -p "$RUNNER_TEMP/pkg/Payload"
           cp -R "${APP}" "$RUNNER_TEMP/pkg/Payload/"

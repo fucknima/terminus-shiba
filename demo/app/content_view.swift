@@ -44,7 +44,7 @@ struct ContentView: View {
         Step(number: 4, title: "接管 SpringBoard 线程"),
         Step(number: 5, title: "远程调用测试"),
         Step(number: 6, title: "搭建麦麦窗口"),
-        Step(number: 7, title: "载入图集影片与身体动画"),
+        Step(number: 7, title: "载入阿卡姆吉矢量与身体动画"),
         Step(number: 8, title: "植入点击互动"),
         Step(number: 9, title: "恢复现场并完成"),
     ]
@@ -59,11 +59,11 @@ struct ContentView: View {
 
     private static let features: [Feature] = [
         Feature(icon: "figure.walk",
-                text: "小跑、坐下、挠痒、打哈欠、打盹、追蝴蝶"),
+                text: "摇尾巴、眨眼、抖耳朵，随机散步发呆"),
         Feature(icon: "sparkles",
-                text: "图标大小，60 秒一轮巡遍左右半屏"),
+                text: "图标大小，60 秒随机巡遍整块屏幕"),
         Feature(icon: "hand.tap.fill",
-                text: "轻点屏幕：单指爱心 / 双指音符 / 三指星光"),
+                text: "轻点屏幕：单指爱心 / 双指星光 / 三指音符"),
         Feature(icon: "iphone.slash",
                 text: "住进 SpringBoard，关掉 App 也不停"),
     ]
@@ -72,10 +72,10 @@ struct ContentView: View {
 
     private static let appVersion: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
-            as? String ?? "5.9"
+            as? String ?? "6.1"
     private static let buildNumber: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")
-            as? String ?? "59"
+            as? String ?? "61"
 
     @AppStorage("mugi.pet.running") private var petRunning = false
     @AppStorage("mugi.pet.boot") private var petBoot: Double = 0
@@ -107,7 +107,7 @@ struct ContentView: View {
         case .takeOver: return "正在接管 SpringBoard 线程…"
         case .remoteTest: return "正在远程调用测试…"
         case .window: return "正在搭建麦麦窗口…"
-        case .image: return "正在准备图集与动作素材…"
+        case .image: return "正在准备矢量与动作素材…"
         case .animation: return "正在写入行为与互动…"
         case .restore: return "正在恢复现场…"
         default: return "准备中…"

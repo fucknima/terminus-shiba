@@ -61,13 +61,18 @@ def main() -> None:
         "krw_duo_remote_call",
         "restore=state,fields,task-guard",
         "overlay=PASS mode=mugi-vector",
+        "akamugi=1 fx=1",
         "mugi-vector",
-        "RC DUO VECTOR b=shape=1 layers=13 tail=1 blink=1 ears=2 paws=2",
-        "RCDuoVectorRotationAnimation",
+        "RC DUO AKAMUGI b=portrait layers=14",
+        "RCDuoMugiBuildAkamugiPortrait",
         "RCDuoMugiVectorRig",
-        "RCDuoMugiBuildVectorPet",
+        "RCDuoAkamugiRenderEffectPNG",
+        "RC DUO FX b=shape=1 kinds=3 frames=6",
+        "RC DUO TAP hosts=",
         "CGPathAddPath",
-        "transform.rotation",
+        "CGPathAddLines",
+        "setPath:",
+        "setAnimationRepeatCount:",
         "RCDuoPetFilmSlots = 500",
         "24A446 final nested run loop is disabled",
         "CATransform3D",
@@ -93,11 +98,11 @@ def main() -> None:
     assert "mugi_" not in project
     assert "mugi_film_atlas" not in duo
     assert "imageWithContentsOfFile" not in duo
-    assert "UIImage" not in duo
-    assert "UITapGestureRecognizer" not in duo
     assert "mugi_stand" not in read(APP / "content_view.swift")
-    assert "MARKETING_VERSION = 5.9;" in project
-    assert "CURRENT_PROJECT_VERSION = 59;" in project
+    assert (APP / "MugiVector" / "MugiVector.h").is_file()
+    assert (APP / "MugiVector" / "MugiVectorData.h").is_file()
+    assert "MARKETING_VERSION = 6.1;" in project
+    assert "CURRENT_PROJECT_VERSION = 61;" in project
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
 

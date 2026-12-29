@@ -18,6 +18,15 @@ int main(void) {
     }
     assert(cursor==MGVComicFrames);
     assert(MGVLounge==0 && MGVSit==8 && MGVStand==17 && MGVNotes==28 && MGVRun==29);
+    const char *names[]={"shadow","tail","body","pawNear","pawFar","cream",
+        "earNear","earFar","head","cheeks","eyes","nose","mouth"};
+    const MGVDescriptor portrait=MGVClips[MGVPortrait];
+    assert(portrait.nodeCount==1+2*COUNT(names));
+    for(size_t i=0;i<COUNT(names);i++){
+        const MGVNode *part=MGVNodes+portrait.firstNode+1+2*i;
+        assert(part->parent==0 && part->name && !strcmp(names[i],part->name));
+        assert(part[1].content>=0 && (size_t)part[1].parent==1+2*i);
+    }
     for (size_t i=0;i<COUNT(MGVBrushes);i++){
         MGVBrush b=MGVBrushes[i];
         size_t j=b.first,end=j+b.count;
