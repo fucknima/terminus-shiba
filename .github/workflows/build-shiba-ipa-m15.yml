@@ -39,9 +39,10 @@ jobs:
           echo "APP=${APP}"
           test -d "${APP}"
           test -f "${APP}/kernelcache.iphone19,2-24A446"
-          test -f "${APP}/mugi_film_atlas.png"
-          n=$(ls "${APP}" | grep -c '^mugi_.*\.png$')
-          test "$n" -eq 49 || { echo "expected 48 mugi sprites + atlas, found $n"; exit 1; }
+          test ! -e "${APP}/mugi_film_atlas.png"
+          n=$(ls "${APP}" | grep -c '^mugi_.*\.png$' || true)
+          test "$n" -eq 0 || { echo "expected no old sprite PNGs, found $n"; exit 1; }
+          strings "${APP}/Demo" | grep -q "RC DUO VECTOR b=shape=1 layers=13 tail=1 blink=1 ears=2 paws=2"
           rm -rf "$RUNNER_TEMP/pkg"
           mkdir -p "$RUNNER_TEMP/pkg/Payload"
           cp -R "${APP}" "$RUNNER_TEMP/pkg/Payload/"
