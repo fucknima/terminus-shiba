@@ -44,11 +44,11 @@ jobs:
           echo "APP=${APP}"
           test -d "${APP}"
           test -f "${APP}/kernelcache.iphone19,2-24A446"
-          for n in mugi_stand mugi_walk0 mugi_walk0_r mugi_rx_a_1 mugi_rx_c_6; do
+          for n in mugi_stand mugi_walk0 mugi_walk0_r mugi_rx_a_1 mugi_rx_c_6 mugi_film_atlas; do
             test -f "${APP}/${n}.png" || { echo "missing ${n}.png"; exit 1; }
           done
           n=$(ls "${APP}" | grep -c '^mugi_.*\.png$')
-          test "$n" -eq 48 || { echo "expected 48 mugi sprites, found $n"; exit 1; }
+          test "$n" -eq 49 || { echo "expected 48 mugi sprites + atlas, found $n"; exit 1; }
           echo "APP=${APP}" >> "$GITHUB_ENV"
 
       - name: Package IPA

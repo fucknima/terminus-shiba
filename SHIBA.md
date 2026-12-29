@@ -12,14 +12,21 @@ supported Terminus targets are unchanged.
 
 - `demo/app/revealer_squircle.png` is the Mugi stand pose (256×256 PNG), so the
   upstream legacy bounce demo shows the same dog.
-- **Mugi sprite-film pet (v5.0, resized in v5.1)**: the Duo (x1 24A446) overlay is one
-  transparent **64 pt** `UIWindow` (about one home-screen icon; the visible dog is ~53 pt)
-  in SpringBoard's main window scene (`app.windows.firstObject.windowScene`), holding a
-  single `UIImageView`.  The whole 60-second behaviour loop is baked into one
-  `animationImages` film (500 frames at 0.12 s) plus one `CAKeyframeAnimation` on the
-  container layer's `position` with one keyframe per film slot — one clock, so the
-  6-frame trot, the sin² bounce, sleepy breathing, the scratch wiggle and the travel
-  can never drift apart or overlap.  The film is generated per install from a time seed
+- **Mugi sprite-film pet (v5.0; 64 pt in v5.1; atlas + body track in v5.2)**: the Duo
+  (x1 24A446) overlay is one transparent **64 pt** `UIWindow` (about one home-screen
+  icon; the visible dog is ~53 pt) in SpringBoard's main window scene
+  (`app.windows.firstObject.windowScene`), holding an empty container view.  Since
+  v5.2 the container's layer **is** the film: `contents` is the sprite atlas
+  (`mugi_film_atlas.png`, 8×6 cells of 192 px, built by `tools/gen_film_atlas.py`),
+  and a discrete `CAKeyframeAnimation` on `contentsRect` picks one cell per 0.12 s
+  film slot (501 keyframes, last = first, so the loop seams).  A second keyframe
+  animation on the same layer animates `transform` with a quantised `CATransform3D`
+  body track (9 squash/stretch levels × 3 lean levels, 27 shared NSValues reused
+  across the 500 slots): hops stretch, landings squash, walking leans into the travel
+  direction, scratching wobbles.  A third animates `position`.  All three share one
+  60 s duration — one clock, so the 6-frame trot, the sin² bounce, sleepy breathing,
+  the scratch wiggle, the body language and the travel can never drift apart or
+  overlap.  The film is generated per install from a time seed
   following the original Mugi controller: a **shuffled 3×4 zone lap that visits all 12
   patrol zones exactly once** (both screen halves get equal time; the seed is retried
   until 44–56 % of the lap is in the left half), 13 idle clips (sit, listen, stretch,
@@ -36,10 +43,17 @@ supported Terminus targets are unchanged.
   the three FX-only `UIImageView`s (6 frames, `repeatCount` 1).  They overlay the pet
   and never draw a second dog.  All recognizers are kept in one array associated with
   `UIApplication`, so 收走 is a short deterministic sequence.
-- **Reveal order**: the path animation and `setHidden:NO` go out in the same transaction
-  (`startAnimating` right after, then one run-loop check-in).  An animation committed
-  while the window is still hidden is dropped on this target (upstream device note), so
-  nothing is added before the unhide.
+- **Reveal order**: the three keyframe tracks (contentsRect film, body transform,
+  position) and `setHidden:NO` go out in the same transaction, then one run-loop
+  check-in.  An animation committed while the window is still hidden is dropped on
+  this target (upstream device note), so nothing is added before the unhide.
+- **B probe (v5.2)**: the same transaction also tries a `CAShapeLayer` built from raw
+  C calls (`CGColorSpaceCreateDeviceRGB` → `CGColorCreate`, `CGPathCreateMutable` →
+  `CGPathAddLines`, `setPath:` / `setFillColor:`) and flashes a small orange dot over
+  the pet for ~1.5 s (opacity keyframes 1,1,0 + forwards fill).  Log line:
+  `RC DUO PROBE b=shape=1 ...` or `b=shape=0 step=...`.  Seeing the dot means the
+  vector (CAShapeLayer / Lottie-style) renderer is viable on this target; the pet
+  itself never depends on the probe.
 - **Hide**: find the tagged window(s) → `setHidden:YES` → walk the associated
   recognizer array (`view` + `removeGestureRecognizer:`) → clear the association,
   back-to-back with **no run-loop pause** (the v4/v5 `hide-checkin` 1 s slice is where
@@ -155,6 +169,28 @@ Device feedback on v5.0 (`Documents/Demo.log`, `Documents/worker.log`, 24A446):
     exception reply instead of leaving SpringBoard armed;
   - the app retries the hide session once automatically when the first session fails
     (`[Stop] retrying once after a failed hide session`).
+
+## v5.2: atlas film + CA body track + B probe; app identity refresh
+
+- **Atlas film** — `mugi_film_atlas.png` (8×6 cells of 192 px = 64 pt at 3×) replaces
+  the 30 per-pose `UIImage` loads and the 500-element `animationImages` array.  The
+  container layer's `contents` is the atlas CGImage (`-[UIImage CGImage]` →
+  `setContents:`), `contentsScale` 3, and a discrete `contentsRect` keyframe
+  animation (48 shared cell NSValues, 501 adds) walks the film cells on the same CA
+  clock as `position`.
+- **Body language** — a `transform` keyframe animation with a quantised
+  `CATransform3D` track (`{CATransform3D=16 doubles}` NSValue): 9 squash levels from
+  the baked lift (sy 1→1.045, sx 1→0.97) × 3 leans (±0.035 rad on walk direction /
+  scratch side) = 27 shared matrices over 501 slots.
+- **B probe** — `RC DUO PROBE` (see above) tests CGColor/CGPath/CAShapeLayer directly.
+- **App icon & UI** — the icon (`tools/gen_app_icon.py`) is now the Mugi stand pose on
+  the cream→apricot gradient instead of the old Terminus `{R}` mark; CFBundleDisplayName
+  is 麦麦; `ContentView` was rebuilt around a shared header card (avatar, name, version
+  pill, status line), a 2×2 feature grid and one-tap primary actions, with the
+  version read from `CFBundleShortVersionString`.
+- **Versioning** — `MARKETING_VERSION` was stuck at 1.0; from v5.2 it tracks the
+  release tag and moves +0.1 per build (5.2 / build 52 here, shown as `v5.2` in the
+  app).
 
 ## Use
 

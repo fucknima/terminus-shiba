@@ -64,6 +64,11 @@ def main() -> None:
         "RCDuoPetFilmSlots = 500",
         "imageWithContentsOfFile:",
         "24A446 final nested run loop is disabled",
+        "mugi_film_atlas",
+        "contentsRect",
+        "CATransform3D",
+        "RC DUO PROBE b=shape=",
+        "RCDuoMugiBodyMatrixIndex",
     ):
         assert invariant in duo
     for value in ("0xfffffe000b7c8840", "0xfffffe000b87f948"):
@@ -84,6 +89,15 @@ def main() -> None:
         assert f'"{name}"' in duo, name
     for gone in ("mugi_react_", "mugi_fx_", "mugi_blank"):
         assert gone not in project
+
+    # v5.2 atlas film: the 8x6 192 px atlas is a bundle resource and the
+    # only film texture loaded by the overlay (contentsRect keyframes).
+    assert (APP / "mugi_film_atlas.png").is_file()
+    assert "mugi_film_atlas.png" in project
+    assert "MARKETING_VERSION = 5.2;" in project
+    assert "CURRENT_PROJECT_VERSION = 52;" in project
+    view = read(APP / "content_view.swift")
+    assert "CFBundleShortVersionString" in view
 
     print("PASS")
 

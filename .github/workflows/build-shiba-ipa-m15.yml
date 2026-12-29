@@ -39,8 +39,9 @@ jobs:
           echo "APP=${APP}"
           test -d "${APP}"
           test -f "${APP}/kernelcache.iphone19,2-24A446"
+          test -f "${APP}/mugi_film_atlas.png"
           n=$(ls "${APP}" | grep -c '^mugi_.*\.png$')
-          test "$n" -eq 48 || { echo "expected 48 mugi sprites, found $n"; exit 1; }
+          test "$n" -eq 49 || { echo "expected 48 mugi sprites + atlas, found $n"; exit 1; }
           rm -rf "$RUNNER_TEMP/pkg"
           mkdir -p "$RUNNER_TEMP/pkg/Payload"
           cp -R "${APP}" "$RUNNER_TEMP/pkg/Payload/"

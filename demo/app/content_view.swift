@@ -18,9 +18,23 @@ struct ContentView: View {
         case failed = 11
     }
 
-    private struct Step {
+    private struct Step: Identifiable {
         let number: Int
         let title: String
+        var id: Int { number }
+    }
+
+    private struct Feature: Identifiable {
+        let icon: String
+        let text: String
+        var id: String { text }
+    }
+
+    private enum StepState: Equatable {
+        case pending
+        case current
+        case completed
+        case failed
     }
 
     private static let steps: [Step] = [
@@ -30,8 +44,8 @@ struct ContentView: View {
         Step(number: 4, title: "接管 SpringBoard 线程"),
         Step(number: 5, title: "远程调用测试"),
         Step(number: 6, title: "搭建麦麦窗口"),
-        Step(number: 7, title: "贴上麦麦贴图"),
-        Step(number: 8, title: "植入自主动作与互动"),
+        Step(number: 7, title: "载入图集影片与身体动画"),
+        Step(number: 8, title: "植入点击互动"),
         Step(number: 9, title: "恢复现场并完成"),
     ]
 
@@ -43,12 +57,25 @@ struct ContentView: View {
         Step(number: 5, title: "恢复现场并完成"),
     ]
 
-    private enum StepState: Equatable {
-        case pending
-        case current
-        case completed
-        case failed
-    }
+    private static let features: [Feature] = [
+        Feature(icon: "figure.walk",
+                text: "小跑、坐下、挠痒、打哈欠、打盹、追蝴蝶"),
+        Feature(icon: "sparkles",
+                text: "图标大小，60 秒一轮巡遍左右半屏"),
+        Feature(icon: "hand.tap.fill",
+                text: "轻点屏幕：单指爱心 / 双指音符 / 三指星光"),
+        Feature(icon: "iphone.slash",
+                text: "住进 SpringBoard，关掉 App 也不停"),
+    ]
+
+    private static let accent = Color(red: 0.94, green: 0.52, blue: 0.16)
+
+    private static let appVersion: String =
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
+            as? String ?? "5.2"
+    private static let buildNumber: String =
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")
+            as? String ?? "52"
 
     @AppStorage("mugi.pet.running") private var petRunning = false
     @AppStorage("mugi.pet.boot") private var petBoot: Double = 0
@@ -60,6 +87,8 @@ struct ContentView: View {
     @State private var stopping = false
     @State private var stopFailed = false
 
+    // MARK: - Derived state
+
     private var isRunningSteps: Bool {
         phase.rawValue >= 1 && phase.rawValue <= 9
     }
@@ -68,6 +97,37 @@ struct ContentView: View {
         if phase == .failed { return lastStep }
         if isRunningSteps { return phase.rawValue }
         return 0
+    }
+
+    private var runTitle: String {
+        switch phase {
+        case .kaslr: return "正在解析内核滑动…"
+        case .krw: return "正在初始化内核读写…"
+        case .find: return "正在查找 SpringBoard…"
+        case .takeOver: return "正在接管 SpringBoard 线程…"
+        case .remoteTest: return "正在远程调用测试…"
+        case .window: return "正在搭建麦麦窗口…"
+        case .image: return "正在准备图集与动作素材…"
+        case .animation: return "正在写入行为与互动…"
+        case .restore: return "正在恢复现场…"
+        default: return "准备中…"
+        }
+    }
+
+    private var statusColor: Color {
+        if stopping || isRunningSteps { return Self.accent }
+        if stopFailed || phase == .failed { return .red }
+        if petRunning { return .green }
+        return .secondary
+    }
+
+    private var statusText: String {
+        if stopping { return "正在收走麦麦…" }
+        if isRunningSteps { return "正在把麦麦送出去…" }
+        if stopFailed { return "收走没成功，可以再试一次" }
+        if phase == .failed { return "这次没成功，建议重启后再试" }
+        if petRunning { return "正在桌面上自由活动" }
+        return "在 App 里待命中"
     }
 
     private func stepState(for step: Int, current: Int,
@@ -87,10 +147,21 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - Building blocks
+
+    private func card<Content: View>(@ViewBuilder content: () -> Content)
+        -> some View {
+        content()
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(uiColor: .secondarySystemBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
     private func stepList(steps: [Step], current: Int,
                           failed: Bool) -> some View {
         VStack(alignment: .leading, spacing: 11) {
-            ForEach(steps, id: \.number) { step in
+            ForEach(steps) { step in
                 let st = stepState(for: step.number, current: current,
                                    failed: failed)
                 HStack(spacing: 10) {
@@ -118,201 +189,175 @@ struct ContentView: View {
                 }
             }
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
-    private var petPreview: some View {
-        MugiBadge()
-    }
-
-    private struct Feature: Identifiable {
-        let icon: String
-        let text: String
-        var id: String { text }
-    }
-
-    private var features: [Feature] {
-        [
-            Feature(icon: "figure.walk",
-                    text: "小跑、坐下、挠痒、打哈欠、打盹、追蝴蝶，自主动个不停"),
-            Feature(icon: "sparkles",
-                    text: "60 秒一轮：图标大小，左右半屏满屏巡逻"),
-            Feature(icon: "hand.tap.fill",
-                    text: "轻点屏幕：单指爱心 / 双指音符 / 三指星光"),
-            Feature(icon: "iphone.slash",
-                    text: "住进 SpringBoard，关掉 App 也不停"),
-        ]
-    }
-
-    private var activeCard: some View {
-        VStack(spacing: 16) {
-            HStack(spacing: 14) {
-                petPreview
-                VStack(alignment: .leading, spacing: 8) {
+    private var header: some View {
+        HStack(spacing: 14) {
+            MugiBadge(size: 78)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
                     Text("麦麦 · Mugi")
                         .font(.title2.weight(.bold))
-                    HStack(spacing: 6) {
-                        Circle().fill(Color.green).frame(width: 8, height: 8)
-                        Text("正在桌面上自由活动")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundColor(.secondary)
-                    }
-                    Text("\(Image(systemName: "iphone")) 关掉 App 也会继续玩")
-                        .font(.footnote)
+                    Text("v\(Self.appVersion)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(Self.accent)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Self.accent.opacity(0.14))
+                        .clipShape(Capsule())
+                }
+                HStack(spacing: 6) {
+                    Circle().fill(statusColor).frame(width: 8, height: 8)
+                    Text(statusText)
+                        .font(.subheadline.weight(.medium))
                         .foregroundColor(.secondary)
                 }
-                Spacer(minLength: 0)
             }
-            .padding(18)
-            .background(Color(uiColor: .secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(
+            LinearGradient(
+                colors: [MugiBadge.creamTop, MugiBadge.creamBottom],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
 
-            if stopping || stopFailed {
-                stepList(steps: Self.stopSteps, current: max(stopStep, 1),
-                         failed: stopFailed)
-                if stopFailed {
-                    Text("收走失败，可再点一次。")
+    private var featureGrid: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+                            GridItem(.flexible(), spacing: 12)],
+                  spacing: 12) {
+            ForEach(Self.features) { feature in
+                VStack(alignment: .leading, spacing: 8) {
+                    Image(systemName: feature.icon)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(Self.accent)
+                    Text(feature.text)
                         .font(.footnote)
-                        .foregroundColor(.secondary)
-                    Button(action: stop) {
-                        Text("再试一次收走")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.orange)
+                        .foregroundColor(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-            } else {
-                VStack(spacing: 12) {
-                    ForEach(features) { feature in
-                        HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: feature.icon)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(.orange)
-                                .frame(width: 24)
-                            Text(feature.text)
-                                .font(.subheadline)
-                                .foregroundColor(.primary)
-                            Spacer(minLength: 0)
-                        }
-                    }
-                }
-                .padding(18)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .frame(maxWidth: .infinity, minHeight: 96,
+                       alignment: .topLeading)
                 .background(Color(uiColor: .secondarySystemBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 22,
+                .clipShape(RoundedRectangle(cornerRadius: 18,
                                             style: .continuous))
-
-                Button(action: stop) {
-                    HStack(spacing: 8) {
-                        if stopping {
-                            ProgressView().scaleEffect(0.8)
-                        }
-                        Text(stopping ? "正在收走麦麦…" : "收走麦麦")
-                            .font(.headline)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 15)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.orange)
-                .disabled(stopping)
             }
         }
     }
 
-    private var launchCard: some View {
-        VStack(spacing: 18) {
-            HStack(spacing: 14) {
-                petPreview
+    private func primaryButton(title: String, icon: String,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                Text(title)
+                    .font(.headline)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 15)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Self.accent)
+    }
+
+    private var footer: some View {
+        Text("Mugi 桌面柴犬 · v\(Self.appVersion) (\(Self.buildNumber))")
+            .font(.caption2)
+            .foregroundColor(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 4)
+    }
+
+    // MARK: - Sections
+
+    private var launchSection: some View {
+        VStack(spacing: 16) {
+            card {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("麦麦 · Mugi")
-                        .font(.title2.weight(.bold))
-                    Text("卡通柴犬 · 自主行动版")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                    Text("把麦麦放到桌面上")
+                        .font(.headline)
                     Text("Mugi 同款卡通柴犬，直接住进 SpringBoard，不靠 App 驱动，关掉 App 也会继续玩。")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            }
+            featureGrid
+            primaryButton(title: "放麦麦出去", icon: "pawprint.fill") { run() }
+                .disabled(petRunning || isRunningSteps)
+        }
+    }
+
+    private var runningSection: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 10) {
+                ProgressView()
+                Text(runTitle)
+                    .font(.headline)
                 Spacer(minLength: 0)
             }
-            .padding(18)
-            .background(Color(uiColor: .secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 26,
-                                        style: .continuous))
-
-            VStack(spacing: 12) {
-                ForEach(features) { feature in
-                    HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: feature.icon)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(.orange)
-                            .frame(width: 24)
-                        Text(feature.text)
-                            .font(.subheadline)
-                        Spacer(minLength: 0)
-                    }
-                }
+            card {
+                stepList(steps: Self.steps, current: runCurrentStep,
+                         failed: false)
             }
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(uiColor: .secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 22,
-                                        style: .continuous))
+        }
+    }
 
-            Button(action: run) {
-                Text("放麦麦出去")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 15)
+    private var failedSection: some View {
+        VStack(spacing: 14) {
+            card {
+                stepList(steps: Self.steps, current: lastStep, failed: true)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.orange)
-            .disabled(petRunning || isRunningSteps)
+            primaryButton(title: "再试一次", icon: "arrow.clockwise") { run() }
+        }
+    }
+
+    private var activeSection: some View {
+        VStack(spacing: 16) {
+            featureGrid
+            primaryButton(title: "收走麦麦", icon: "tray.and.arrow.down.fill") {
+                stop()
+            }
+            .disabled(stopping)
+        }
+    }
+
+    private var stoppingSection: some View {
+        VStack(spacing: 14) {
+            card {
+                stepList(steps: Self.stopSteps, current: max(stopStep, 1),
+                         failed: stopFailed)
+            }
+            if stopFailed {
+                Text("收走失败，可再点一次。")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                primaryButton(title: "再试一次收走",
+                              icon: "arrow.clockwise") { stop() }
+            }
         }
     }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                if petRunning {
-                    activeCard
+                header
+                if stopping || stopFailed {
+                    stoppingSection
                 } else if isRunningSteps {
-                    VStack(spacing: 14) {
-                        HStack(spacing: 10) {
-                            ProgressView()
-                            Text(runTitle)
-                                .font(.headline)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        stepList(steps: Self.steps, current: runCurrentStep,
-                                 failed: false)
-                    }
+                    runningSection
                 } else if phase == .failed {
-                    VStack(spacing: 14) {
-                        Text("失败 — 建议重启后再试")
-                            .font(.headline)
-                            .foregroundColor(.red)
-                        stepList(steps: Self.steps, current: lastStep,
-                                 failed: true)
-                        Button(action: run) {
-                            Text("再试一次")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.orange)
-                    }
+                    failedSection
+                } else if petRunning {
+                    activeSection
                 } else {
-                    launchCard
+                    launchSection
                 }
+                footer
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -335,20 +380,7 @@ struct ContentView: View {
         }
     }
 
-    private var runTitle: String {
-        switch phase {
-        case .kaslr: return "正在解析内核滑动…"
-        case .krw: return "正在初始化内核读写…"
-        case .find: return "正在查找 SpringBoard…"
-        case .takeOver: return "正在接管 SpringBoard 线程…"
-        case .remoteTest: return "正在远程调用测试…"
-        case .window: return "正在搭建麦麦窗口…"
-        case .image: return "正在准备动作素材…"
-        case .animation: return "正在写入自主行为…"
-        case .restore: return "正在恢复现场…"
-        default: return "准备中…"
-        }
-    }
+    // MARK: - Actions
 
     private func currentBootTime() -> Double {
         Date().timeIntervalSince1970 - ProcessInfo.processInfo.systemUptime
@@ -440,6 +472,11 @@ struct ContentView: View {
 }
 
 private struct MugiBadge: View {
+    static let creamTop = Color(red: 1.0, green: 0.97, blue: 0.90)
+    static let creamBottom = Color(red: 1.0, green: 0.88, blue: 0.72)
+
+    var size: CGFloat = 78
+
     private static let mugiImage: UIImage? = {
         guard let path = Bundle.main.path(forResource: "mugi_stand",
                                           ofType: "png") else { return nil }
@@ -447,26 +484,26 @@ private struct MugiBadge: View {
     }()
 
     var body: some View {
+        let corner = size * 0.24
         ZStack {
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
                 .fill(LinearGradient(
-                    colors: [Color(red: 1.0, green: 0.96, blue: 0.88),
-                             Color(red: 1.0, green: 0.88, blue: 0.72)],
+                    colors: [Self.creamTop, Self.creamBottom],
                     startPoint: .top, endPoint: .bottom))
             if let image = Self.mugiImage {
                 Image(uiImage: image)
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
-                    .frame(width: 118, height: 118)
+                    .frame(width: size * 0.82, height: size * 0.82)
             } else {
-                Text("🐕").font(.system(size: 64))
+                Text("🐕").font(.system(size: size * 0.5))
             }
         }
-        .frame(width: 132, height: 132)
-        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
                 .stroke(Color.orange.opacity(0.25), lineWidth: 1))
     }
 }

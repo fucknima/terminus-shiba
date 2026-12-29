@@ -10,9 +10,9 @@ typedef NS_ENUM(NSInteger, DemoPhase) {
     DemoPhaseFind = 3,         // 3. 查找 SpringBoard 进程
     DemoPhaseTakeOver = 4,     // 4. 接管 SpringBoard 线程
     DemoPhaseRemoteTest = 5,   // 5. 远程调用测试
-    DemoPhaseWindow = 6,       // 6. 搭建柴犬窗口
-    DemoPhaseImage = 7,        // 7. 贴上麦麦贴图
-    DemoPhaseAnimation = 8,    // 8. 植入自主动作与互动
+    DemoPhaseWindow = 6,       // 6. 搭建麦麦窗口
+    DemoPhaseImage = 7,        // 7. 载入图集影片与身体动画
+    DemoPhaseAnimation = 8,    // 8. 植入点击互动
     DemoPhaseRestore = 9,      // 9. 恢复现场并完成
     DemoPhaseDone = 10,
     DemoPhaseFailed = 11,
