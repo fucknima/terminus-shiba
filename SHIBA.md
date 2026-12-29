@@ -402,3 +402,31 @@ overlay session and reuses them for the stop session:
   handler is not valid (app relaunched, target changed, slot cleared), the
   old TRO-dance path remains as fallback.
 - Version 5.7 / build 57.
+
+## v5.8: vector Mugi (Lottie-style CAShapeLayer pet) — first vector pass
+
+With the probe validated and the stop session moved to the held-port path
+(v5.7), the pet itself moves to vector shape layers:
+- **8 CAShapeLayer parts** in the 64 pt container: tail (round-capped curled
+  stroke, anchor at its base), body ellipse, head ellipse + two ear triangles,
+  cream belly/muzzle/paws/brow dots, pink inner ears/cheeks, dark eyes, dark
+  nose and a two-stroke mouth.  Every part is a sampled point list pushed into
+  the existing 0x2000 target buffer and added with `CGPathAddLines` (the
+  function proven by the probe); subpaths are merged with `CGPathAddPath` so
+  multi-shape layers stay separate.  Colors come from
+  `CGColorSpaceCreateDeviceRGB` + `CGColorCreate` (orange, cream, pink, dark,
+  clear).
+- **Animations**: the vector layers ride the existing 60 s position track and
+  27-matrix body track on the container layer.  In addition the tail wags via
+  a `transform.rotation` CAKeyframeAnimation around its base anchor
+  (`-0.16 → 0.0 → 0.18 → 0.0 → -0.16`, 1.2 s repeat) and the eyes blink via an
+  opacity keyframe (`1,1,0,1,1` with keyTimes `0/0.90/0.94/0.96/1`, 5 s
+  repeat).  Both animations are added in the same reveal transaction as the
+  unhide.
+- **Fallback**: if any vector step fails the builder logs
+  `RC DUO VECTOR b=shape=0 step=<symbols|colorspace|colors|tail|body|head|cream|pink|eyes|nose|mouth|tail-animation|blink-animation|add-sublayers>`
+  before adding any sublayer, and the setup falls back to the proven sprite
+  film (`atlas=1 vector=0`).  Success logs
+  `RC DUO VECTOR b=shape=1 layers=8 tail=1 blink=1` and the PASS line becomes
+  `overlay=PASS mode=mugi-vector ... atlas=0 body=1 vector=1`.
+- Version 5.8 / build 58.

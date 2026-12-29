@@ -60,7 +60,12 @@ def main() -> None:
         "replaceable_same_boot=1",
         "krw_duo_remote_call",
         "restore=state,fields,task-guard",
-        "overlay=PASS mode=mugi-film",
+        "overlay=PASS mode=%@",
+        "mugi-vector",
+        "RC DUO VECTOR b=shape=1 layers=8 tail=1 blink=1",
+        "RCDuoMugiBuildVectorPet",
+        "CGPathAddPath",
+        "transform.rotation",
         "RCDuoPetFilmSlots = 500",
         "imageWithContentsOfFile:",
         "24A446 final nested run loop is disabled",
@@ -107,8 +112,8 @@ def main() -> None:
     # only film texture loaded by the overlay (contentsRect keyframes).
     assert (APP / "mugi_film_atlas.png").is_file()
     assert "mugi_film_atlas.png" in project
-    assert "MARKETING_VERSION = 5.7;" in project
-    assert "CURRENT_PROJECT_VERSION = 57;" in project
+    assert "MARKETING_VERSION = 5.8;" in project
+    assert "CURRENT_PROJECT_VERSION = 58;" in project
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
 
