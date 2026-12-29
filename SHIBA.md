@@ -430,3 +430,32 @@ With the probe validated and the stop session moved to the held-port path
   `RC DUO VECTOR b=shape=1 layers=8 tail=1 blink=1` and the PASS line becomes
   `overlay=PASS mode=mugi-vector ... atlas=0 body=1 vector=1`.
 - Version 5.8 / build 58.
+
+## v5.9: fix hide window scan cap, remove all PNG assets, vector life pass
+
+- **收走修复**：v5.8 hide log showed `RC DUO HIDE ... found=0 hidden=0` even
+  though `hide_overlay=1` and the dog stayed on screen.  SpringBoard had 26
+  windows and the pet window is appended at the end; both the hide scan and
+  the setup scans clamped at 24, so the tagged window was never examined.
+  All window scans now clamp at 64 (and the gesture-host scan is gone with
+  the old image FX).
+- **All old images deleted**: the 48 sprite PNGs, the 8x6 film atlas and
+  `revealer_squircle.png` are removed from `demo/app` and from the Xcode
+  project; `UIImage`, `UIImageView`, `imageWithContentsOfFile:`, the film
+  atlas/`contentsRect` path, the old probe and the image-based tap FX views
+  are removed from `duo_milestone.m`.  The app badge in `content_view.swift`
+  uses the vector SF Symbol `dog.fill` instead of `mugi_stand.png`.  The
+  overlay is now vector-only (no film fallback).
+- **Vector life pass**: the rig is 13 CAShapeLayer parts — tail, ground
+  shadow, body, head + outer ears, cream belly/muzzle/brows, pink cheeks,
+  left/right inner ears, eyes, nose, mouth, left/right paws.  On top of the
+  existing 60 s position and 27-matrix body tracks, the rig animates: tail
+  wag (`transform.rotation`), eye blink (`opacity` keyTimes), two inner-ear
+  twitches and two alternating paw steps (`transform.rotation` around each
+  paw's top anchor).  Success log:
+  `RC DUO VECTOR b=shape=1 layers=13 tail=1 blink=1 ears=2 paws=2`;
+  overlay PASS log is `overlay=PASS mode=mugi-vector ... slots=500 body=1
+  vector=1 setup_ms=...`; hide log is
+  `RC DUO HIDE window=0x... found=1 hidden=1`.
+- Tap interactions will return as vector reactions in the next design pass.
+- Version 5.9 / build 59.

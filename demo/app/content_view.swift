@@ -72,10 +72,10 @@ struct ContentView: View {
 
     private static let appVersion: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
-            as? String ?? "5.8"
+            as? String ?? "5.9"
     private static let buildNumber: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")
-            as? String ?? "58"
+            as? String ?? "59"
 
     @AppStorage("mugi.pet.running") private var petRunning = false
     @AppStorage("mugi.pet.boot") private var petBoot: Double = 0
@@ -477,12 +477,6 @@ private struct MugiBadge: View {
 
     var size: CGFloat = 78
 
-    private static let mugiImage: UIImage? = {
-        guard let path = Bundle.main.path(forResource: "mugi_stand",
-                                          ofType: "png") else { return nil }
-        return UIImage(contentsOfFile: path)
-    }()
-
     var body: some View {
         let corner = size * 0.24
         ZStack {
@@ -490,15 +484,11 @@ private struct MugiBadge: View {
                 .fill(LinearGradient(
                     colors: [Self.creamTop, Self.creamBottom],
                     startPoint: .top, endPoint: .bottom))
-            if let image = Self.mugiImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: size * 0.82, height: size * 0.82)
-            } else {
-                Text("🐕").font(.system(size: size * 0.5))
-            }
+            Image(systemName: "dog.fill")
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(Color(red: 0.886, green: 0.518, blue: 0.220))
+                .frame(width: size * 0.62, height: size * 0.62)
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
