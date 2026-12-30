@@ -1005,3 +1005,83 @@ v7.7:
   progress; 放二狗出去 is disabled until the cache is ready.
   `kernelCache.refresh()` runs on appear / scene active.
 - Version 7.9 / build 79.
+
+## v7.10: 单姿动作 + 按机型/版本匹配内核缓存（网速 / 灵动岛 / 后台保活）
+
+- **右下角连续变换姿态修复**（`akamugi_film.h` + `tools/akamugi_check.c`）：
+  - 唯一的“多姿态连播”来源是 sleep 动作块（旧版 drowsy 45 槽 → sleep 90 槽
+    → yawn 36 槽，5.7 秒里连续换三种姿态）。现在 sleep 块只播单一 sleep
+    姿态（90 槽、4 帧 × hold 22 约 3 秒），不再串 drowsy/yawn；
+    `AKA_BLK_SLEEP` 时长改为 90，`aka_classify_block` / `classify_block`
+    只接受单组（SIT/SNIFF/SCRATCH/LOUNGE/SNACK/BOW/SLEEP），
+    `akamugi_check` 同步更新。每个落点仍只做一个动作（一个姿态）。
+  - 活动帧动画整体放慢，避免快放时看起来像在快速换姿态：hold 改为
+    sit 9 / sniff 8 / scratch 10 / lounge 11 / snack 12 / bow 9 / sleep 22
+    （约 2.5–3.75 fps；4 帧循环 actions 约 1.2–1.3 秒一轮），片头/片尾
+    lounge 也用 hold 11 并与接缝相位对齐（`off` 按 88 槽循环计算）。
+  - `akamugi_check`（527 seeds × 3 尺寸）仍全过；`akamugi_dump.c` 同步去掉
+    旧的 `run == 3 => sleep` 判定。
+- **内核缓存清单 + 自动匹配**：
+  - 新增 `kernelcaches/manifest.json`（源码内的整理清单，schema 1）并发布
+    GitHub release `kernelcaches`：资产 `manifest.json` 与
+    `kernelcache.iPhone19.2-24A446`（23,847,493 B，
+    sha256 ce84f1d4f833d8a92a08f82f24f1d89d990d6f380870f08b60627ef45f7f6b33）。
+    清单按 `machine`（`hw.machine`）+ `build`（`kern.osversion`）分组，
+    目前收录 iPhone19,2 / 24A446（iOS 27.0.1，iPhone 18 Pro）。
+  - `KernelCacheStore.startDownload()` 先拉
+    `.../releases/download/kernelcaches/manifest.json`，解码后按当前设备
+    `hw.machine` + `kern.osversion` 精确匹配；命中则用后台 URLSession 下载
+    清单里的 `file`，校验大小 + SHA-256 后落到
+    `Documents/kernelcache.<machine>-<build>`（与 `krw.m` 查找路径一致）。
+  - 清单没有当前机型/版本（或拉清单失败）时，卡片直接显示橙色提示：
+    “清单里暂时没有 <machine> / <build> 的内核缓存，请自行寻找
+    kernelcache.<machine>-<build> 文件，然后用‘从文件导入’选中它。”
+    并可通过“从文件导入”手动指定；失败/不可用状态在回到前台时保留，不会被
+    `refresh()` 清掉。
+  - 下载页实时显示**网速**（0.25 秒采样 + 指数平滑 EMA，KB/s 或 MB/s）、
+    已下载/总大小、百分比；后台任务列表与 `UserDefaults` 里的 pending 条目
+    让后台下载在 App 被挂起/重启后仍能被接管并完成（`getAllTasks` 恢复
+    `downloading` 状态 + 复用已有灵气岛活动）。
+- **灵动岛 Live Activity**（新增 WidgetKit 扩展 target `DemoWidgets`）：
+  - `demo/app/widgets/KernelDownloadActivity.swift` 定义共享
+    `KernelDownloadAttributes`（`progress` / `downloaded` / `total` /
+    `speedBytesPerSecond` / `status` / `detail` / `updatedAt` + 标题）；
+    `DemoWidgetsBundle.swift` 提供锁屏卡片 + 展开态（左右图标/百分比、
+    标题、进度条、明细）与紧凑态/最小态（百分比 / Gauge）。
+  - `Info.plist`（App）加 `NSSupportsLiveActivities` 与
+    `NSSupportsLiveActivitiesFrequentUpdates`。
+  - 下载用标题“二狗 · 内核缓存”，明细行如“12.3 MB / 23.8 MB · 2.31 MB/s”；
+    放/收远程调用也用同一套 Live Activity 显示步骤进度（“二狗 · 放二狗出去”
+    / “二狗 · 收走二狗”，明细“步骤 3/9 · 查找 SpringBoard 进程”），
+    每秒最多更新一次（步骤变化强制更新），结束 4 秒后自动收起。
+  - `demo/Demo.xcodeproj/project.pbxproj` 新增 `DemoWidgets` app-extension
+    target（`com.forcequit.demo.widgets`，arm64e，iOS 27.0）与
+    `Embed Foundation Extensions` 拷贝阶段（产物在 `Demo.app/PlugIns/DemoWidgets.appex`），
+    `KernelDownloadActivity.swift` 同时编入 App 与扩展两个 target。
+  - 下载在后台被系统挂起时，后台 URLSession 继续传输；App 重新获得执行时间
+    （后台唤醒/回到前台）时同步最新进度并结束活动。
+- **后台保活**：
+  - 新增 `BackgroundTaskKeeper`（`UIApplication.beginBackgroundTask`，
+    过期自动 `endBackgroundTask`，全部在主线程操作）：清单查询/下载期间
+    （`KernelCacheStore`）与整个放/收远程调用期间（`ContentView.run()` /
+    `stop()`）都持有后台任务；`scenePhase` 进入 `.background` 时重新申请一次，
+    让切到别的 App/锁屏后短时间内不被立刻挂起，配合灵动岛显示步骤/下载进度。
+    进入 `.active` 时 `refresh()` 重新核对缓存与二狗状态。
+- **文件导入改用 UIKit DocumentPicker**：
+  - 删除 SwiftUI `KernelFilePicker` wrapper；新增
+    `KernelImportPresenter`（`UIDocumentPickerViewController(forOpeningContentTypes:
+    [UTType.item], asCopy: true)`，找到最上层 ViewController 弹出，
+    `shouldShowFileExtensions = true`，单文件，取消时清掉回调）。
+  - `KernelCacheStore.importFile(from:)` 在后台队列复制（安全作用域访问）、
+    校验大小 ≥ 1 MB、落到 Documents 再进入 ready；新增 `importing` 状态
+    （状态徽标“导入中”、按钮禁用、失败原因提示）。
+- **UI**：内核缓存卡片文案改为按当前设备动态显示
+  `<hw.machine> / <kern.osversion>`；下载状态显示百分比 + 网速 + 已下/总量，
+  提示“可切到后台：进度与网速会同步显示在灵动岛”；“下载内核缓存”在
+  已就绪/忙碌时禁用，“从文件导入”在忙碌时禁用；顺带把 v7.8 遗留的功能文案
+  “三指各一套”改成“单击/双击头顶冒俏皮话”。
+- **版本 7.10 / build 80**：pbxproj 4 处配置（App Debug/Release +
+  DemoWidgets Debug/Release）、两个 workflow 的 PlistBuddy 断言、audit 的版本/
+  资源/扩展/清单检查同步更新；workflow 额外验证
+  `PlugIns/DemoWidgets.appex`、扩展 Info.plist 版本与 NSExtensionPointIdentifier、
+  App Info.plist 的 `NSSupportsLiveActivities`。

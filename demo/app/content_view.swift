@@ -2,6 +2,8 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 import CryptoKit
+import ActivityKit
+import Darwin
 
 // MARK: - Live log store
 
@@ -135,34 +137,150 @@ final class LogStore: ObservableObject {
 }
 
 
-// MARK: - Kernel cache store (v7.9)
+// MARK: - Background task keeper
 
-/// The exact-build kernelcache (~23 MB) is no longer bundled in the IPA.
-/// The app downloads it from the GitHub release (background URLSession) or
-/// the user imports a copy; both land in Documents, where the KRW/KASLR code
-/// looks for kernelcache.<machine>-<build>.
+/// Keeps the process alive briefly after the app leaves the foreground while a
+/// user-initiated operation (manifest lookup, kernelcache download, 放/收
+/// remote call) finishes.  All UIKit calls happen on the main thread.
+final class BackgroundTaskKeeper: ObservableObject {
+    private var task: UIBackgroundTaskIdentifier = .invalid
+
+    func begin(_ name: String) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.endOnMain()
+            var id: UIBackgroundTaskIdentifier = .invalid
+            id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+                DispatchQueue.main.async { self?.expire(id) }
+            }
+            self.task = id
+        }
+    }
+
+    func end() {
+        DispatchQueue.main.async { [weak self] in self?.endOnMain() }
+    }
+
+    private func endOnMain() {
+        if task != .invalid {
+            UIApplication.shared.endBackgroundTask(task)
+            task = .invalid
+        }
+    }
+
+    private func expire(_ id: UIBackgroundTaskIdentifier) {
+        if task == id && id != .invalid {
+            UIApplication.shared.endBackgroundTask(id)
+            task = .invalid
+        }
+    }
+}
+
+// MARK: - Live Activity formatting helpers
+
+enum ShibaActivity {
+    static func content(progress: Double, downloaded: Int64, total: Int64,
+                        speed: Double, status: String,
+                        detail: String) -> KernelDownloadAttributes.ContentState {
+        KernelDownloadAttributes.ContentState(
+            progress: min(max(progress, 0), 1),
+            downloaded: downloaded,
+            total: total,
+            speedBytesPerSecond: speed,
+            status: status,
+            detail: detail,
+            updatedAt: Date())
+    }
+
+    static func mbText(_ bytes: Int64) -> String {
+        String(format: "%.1f MB", Double(max(bytes, 0)) / 1048576.0)
+    }
+
+    static func speedText(_ bytesPerSecond: Double) -> String {
+        let v = max(bytesPerSecond, 0)
+        if v >= 1048576.0 {
+            return String(format: "%.2f MB/s", v / 1048576.0)
+        }
+        if v >= 1024.0 {
+            return String(format: "%.0f KB/s", v / 1024.0)
+        }
+        return String(format: "%.0f B/s", v)
+    }
+
+    static func downloadDetail(downloaded: Int64, total: Int64,
+                               speed: Double) -> String {
+        if total > 0 {
+            return "\(mbText(downloaded)) / \(mbText(total)) · \(speedText(speed))"
+        }
+        return "\(mbText(downloaded)) · \(speedText(speed))"
+    }
+}
+
+// MARK: - Kernel cache store (v8.0)
+
+/// The exact-build kernelcache (~23 MB) is not bundled in the IPA.  The app
+/// fetches the manifest from the GitHub release `kernelcaches`, matches the
+/// running device (hw.machine + kern.osversion) and downloads that asset in a
+/// background URLSession (with speed + Live Activity progress in the Dynamic
+/// Island).  If the manifest has no entry for this device/build the user is
+/// asked to find the file and import it via a UIDocumentPickerViewController.
+/// Everything lands in Documents/kernelcache.<machine>-<build>, where the
+/// KRW/KASLR code looks for it.
 final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
     static let shared = KernelCacheStore()
-    static let fileName = "kernelcache.iPhone19,2-24A446"
-    static let remoteURL = URL(string:
-        "https://github.com/fucknima/terminus-shiba/releases/download/kernelcache-24A446/kernelcache.iPhone19.2-24A446")!
-    static let expectedSHA256 =
-        "ce84f1d4f833d8a92a08f82f24f1d89d990d6f380870f08b60627ef45f7f6b33"
     static let sessionIdentifier = "com.forcequit.demo.kernelcache"
     static let minimumBytes: Int64 = 1 << 20
+    static let manifestURL = URL(string:
+        "https://github.com/fucknima/terminus-shiba/releases/download/kernelcaches/manifest.json")!
+    static let downloadBase = URL(string:
+        "https://github.com/fucknima/terminus-shiba/releases/download/kernelcaches/")!
+    static let activityTitle = "二狗 · 内核缓存"
+    static let pendingKey = "mugi.kernelcache.pending"
+
+    struct ManifestEntry: Codable {
+        let machine: String
+        let build: String
+        let file: String
+        let size: Int64
+        let sha256: String
+    }
+
+    struct Manifest: Codable {
+        let schema: Int
+        let caches: [ManifestEntry]
+    }
+
+    struct DownloadInfo: Equatable {
+        var progress: Double
+        var speedBytesPerSecond: Double
+        var downloaded: Int64
+        var total: Int64
+    }
 
     enum State: Equatable {
         case missing
-        case downloading(Double)
+        case matching
+        case importing
+        case downloading(DownloadInfo)
         case ready(Int64)
+        case unavailable(String)
         case failed(String)
     }
 
     @Published private(set) var state: State = .missing
     var backgroundCompletionHandler: (() -> Void)?
 
+    private let bg = BackgroundTaskKeeper()
     private var session: URLSession?
+    private var manifestSession: URLSession?
     private var task: URLSessionDownloadTask?
+    private var manifestTask: URLSessionDataTask?
+    private var pendingEntry: ManifestEntry?
+    private var lastSampleDate: Date?
+    private var lastSampleBytes: Int64 = 0
+    private var speedEstimate: Double = 0
+    private var liveActivity: Activity<KernelDownloadAttributes>?
+    private var lastLiveUpdate = Date.distantPast
 
     var isReady: Bool {
         if case .ready = state { return true }
@@ -174,14 +292,54 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
         return false
     }
 
+    var isBusy: Bool {
+        if case .matching = state { return true }
+        if case .importing = state { return true }
+        return isDownloading
+    }
+
+    static func sysctlString(_ name: String) -> String {
+        var size = 0
+        guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else {
+            return ""
+        }
+        var buffer = [CChar](repeating: 0, count: size + 1)
+        guard sysctlbyname(name, &buffer, &size, nil, 0) == 0 else { return "" }
+        return String(cString: buffer)
+    }
+
+    static var deviceMachine: String { sysctlString("hw.machine") }
+    static var deviceBuild: String { sysctlString("kern.osversion") }
+    static var localFileName: String {
+        "kernelcache.\(deviceMachine)-\(deviceBuild)"
+    }
     static var destinationURL: URL? {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
-            .first?.appendingPathComponent(fileName)
+            .first?.appendingPathComponent(localFileName)
     }
 
     override init() {
         super.init()
+        pendingEntry = Self.loadPending()
         refresh()
+        ensureSession()
+        adoptExistingTasks()
+    }
+
+    static func savePending(_ entry: ManifestEntry?) {
+        if let entry = entry,
+           let data = try? JSONEncoder().encode(entry) {
+            UserDefaults.standard.set(data, forKey: pendingKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: pendingKey)
+        }
+    }
+
+    static func loadPending() -> ManifestEntry? {
+        guard let data = UserDefaults.standard.data(forKey: pendingKey) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(ManifestEntry.self, from: data)
     }
 
     private func ensureSession() {
@@ -199,6 +357,32 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
     /// same URLSession (same identifier) picks up the pending events.
     func adoptBackgroundEvents() {
         ensureSession()
+        adoptExistingTasks()
+    }
+
+    private func adoptExistingTasks() {
+        session?.getAllTasks { [weak self] tasks in
+            guard let self = self else { return }
+            guard let active = tasks.compactMap({ $0 as? URLSessionDownloadTask }).first else {
+                return
+            }
+            let expected = active.countOfBytesExpectedToReceive
+            DispatchQueue.main.async {
+                guard !self.isDownloading, !self.isBusy, !self.isReady else { return }
+                let entry = self.pendingEntry ?? Self.loadPending()
+                self.pendingEntry = entry
+                let total: Int64
+                if let entry = entry {
+                    total = entry.size
+                } else {
+                    total = expected > 0 ? expected : 0
+                }
+                let info = DownloadInfo(progress: 0, speedBytesPerSecond: 0,
+                                        downloaded: 0, total: total)
+                self.state = .downloading(info)
+                self.startLiveActivity(total: total, resumed: true)
+            }
+        }
     }
 
     func refresh() {
@@ -206,63 +390,243 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
         if let attrs = try? FileManager.default.attributesOfItem(atPath: dest.path),
            let size = (attrs[.size] as? NSNumber)?.int64Value,
            size >= Self.minimumBytes {
-            if case .downloading = state { return }
+            if isBusy { return }
             state = .ready(size)
             return
         }
-        if case .downloading = state { return }
-        state = .missing
+        if isBusy { return }
+        switch state {
+        case .failed:
+            break
+        case .unavailable:
+            break
+        default:
+            state = .missing
+        }
     }
 
     func startDownload() {
-        if case .downloading = state { return }
+        if isBusy || isReady { return }
+        let machine = Self.deviceMachine
+        let build = Self.deviceBuild
+        guard !machine.isEmpty, !build.isEmpty else {
+            state = .failed("无法识别机型 / 系统版本")
+            return
+        }
+        state = .matching
+        bg.begin("shiba-kernel-manifest")
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 60
+        let dataSession = URLSession(configuration: config)
+        manifestSession = dataSession
+        var request = URLRequest(url: Self.manifestURL)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        manifestTask = dataSession.dataTask(with: request) { [weak self] data, response, error in
+            guard let self = self else { return }
+            let hint = "请检查网络；也可以自行寻找 kernelcache.\(machine)-\(build) 文件并用“从文件导入”。"
+            if let error = error {
+                DispatchQueue.main.async {
+                    self.bg.end()
+                    self.state = .failed("获取缓存清单失败：\(error.localizedDescription)。\(hint)")
+                }
+                return
+            }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status != 200 {
+                DispatchQueue.main.async {
+                    self.bg.end()
+                    self.state = .failed("获取缓存清单失败（HTTP \(status)）。\(hint)")
+                }
+                return
+            }
+            guard let data = data,
+                  let manifest = try? JSONDecoder().decode(Manifest.self, from: data)
+            else {
+                DispatchQueue.main.async {
+                    self.bg.end()
+                    self.state = .failed("缓存清单格式无效。\(hint)")
+                }
+                return
+            }
+            guard let entry = manifest.caches.first(where: {
+                $0.machine == machine && $0.build == build
+            }) else {
+                DispatchQueue.main.async {
+                    self.bg.end()
+                    self.state = .unavailable(
+                        "清单里暂时没有 \(machine) / \(build) 的内核缓存，请自行寻找 kernelcache.\(machine)-\(build) 文件，然后用“从文件导入”选中它。")
+                }
+                return
+            }
+            DispatchQueue.main.async {
+                self.bg.end()
+                self.beginDownload(entry: entry)
+            }
+        }
+        manifestTask?.resume()
+    }
+
+    private func beginDownload(entry: ManifestEntry) {
         ensureSession()
+        pendingEntry = entry
+        Self.savePending(entry)
+        lastSampleDate = nil
+        lastSampleBytes = 0
+        speedEstimate = 0
+        bg.begin("shiba-kernel-download")
+        let info = DownloadInfo(progress: 0, speedBytesPerSecond: 0,
+                                downloaded: 0, total: entry.size)
+        state = .downloading(info)
+        let url = Self.downloadBase.appendingPathComponent(entry.file)
         task?.cancel()
-        state = .downloading(0)
-        let newTask = session?.downloadTask(with: Self.remoteURL)
+        let newTask = session?.downloadTask(with: url)
         task = newTask
         newTask?.resume()
+        startLiveActivity(total: entry.size, resumed: false)
+    }
+
+    /// Called when the app moves to the background so the manifest lookup or
+    /// the first part of the download keeps updating the Live Activity.
+    func keepAliveInBackground() {
+        if isBusy {
+            bg.begin("shiba-kernel-download")
+        } else if isDownloading {
+            bg.begin("shiba-kernel-download")
+        }
+    }
+
+    func reportImportUnavailable() {
+        state = .failed("无法打开文件选择器，请再试一次")
     }
 
     func importFile(from url: URL) {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let dest = Self.destinationURL else {
-            state = .failed("找不到 Documents 目录")
-            return
-        }
-        do {
-            let data = try Data(contentsOf: url, options: .mappedIfSafe)
-            guard data.count >= Int(Self.minimumBytes) else {
-                state = .failed("文件太小，不是内核缓存")
+        state = .importing
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let dest = Self.destinationURL else {
+                DispatchQueue.main.async {
+                    self.state = .failed("找不到 Documents 目录")
+                }
                 return
             }
-            try data.write(to: dest, options: .atomic)
-            publish(destination: dest)
-        } catch {
-            state = .failed(error.localizedDescription)
+            do {
+                let values = try url.resourceValues(forKeys: [.fileSizeKey])
+                guard Int64(values.fileSize ?? 0) >= Self.minimumBytes else {
+                    DispatchQueue.main.async {
+                        self.state = .failed("文件太小，不是内核缓存（需要约 23 MB）")
+                    }
+                    return
+                }
+                try? FileManager.default.removeItem(at: dest)
+                try FileManager.default.copyItem(at: url, to: dest)
+            } catch {
+                DispatchQueue.main.async {
+                    self.state = .failed("导入失败：\(error.localizedDescription)")
+                }
+                return
+            }
+            self.publish(destination: dest, expectedSHA256: nil)
         }
     }
 
-    private func publish(destination: URL) {
+    private func publish(destination: URL, expectedSHA256: String?) {
         guard let attrs = try? FileManager.default.attributesOfItem(
                 atPath: destination.path),
               let size = (attrs[.size] as? NSNumber)?.int64Value,
               size >= Self.minimumBytes else {
-            state = .failed("内核缓存文件无效")
+            DispatchQueue.main.async {
+                self.pendingEntry = nil
+                Self.savePending(nil)
+                self.state = .failed("内核缓存文件无效")
+                self.finishLiveActivity(status: "失败", detail: "内核缓存文件无效")
+            }
             return
         }
-        if let data = try? Data(contentsOf: destination, options: .mappedIfSafe) {
+        if let expected = expectedSHA256,
+           let data = try? Data(contentsOf: destination, options: .mappedIfSafe) {
             let digest = SHA256.hash(data: data)
             let hex = digest.map { String(format: "%02x", $0) }.joined()
-            if hex != Self.expectedSHA256 {
+            if hex.lowercased() != expected.lowercased() {
                 try? FileManager.default.removeItem(at: destination)
-                state = .failed("SHA-256 不匹配：不是 iPhone19,2 / 24A446 的内核缓存")
+                DispatchQueue.main.async {
+                    self.pendingEntry = nil
+                    Self.savePending(nil)
+                    self.state = .failed("SHA-256 不匹配：文件损坏或不是当前机型/版本的内核缓存，请重新下载或自行寻找正确文件导入")
+                    self.finishLiveActivity(status: "校验失败", detail: "SHA-256 不匹配")
+                }
                 return
             }
         }
-        DispatchQueue.main.async { [weak self] in
-            self?.state = .ready(size)
+        DispatchQueue.main.async {
+            self.pendingEntry = nil
+            Self.savePending(nil)
+            self.bg.end()
+            self.state = .ready(size)
+            self.finishLiveActivity(status: "下载完成",
+                                    detail: "内核缓存已就绪（\(ShibaActivity.mbText(size))）")
+        }
+    }
+
+    // MARK: Live Activity (Dynamic Island)
+
+    private static func isActive(_ activity: Activity<KernelDownloadAttributes>) -> Bool {
+        if case .active = activity.activityState { return true }
+        return false
+    }
+
+    private func startLiveActivity(total: Int64, resumed: Bool) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        if let existing = Activity<KernelDownloadAttributes>.activities.first(where: {
+            Self.isActive($0) && $0.attributes.title == Self.activityTitle
+        }) {
+            liveActivity = existing
+            lastLiveUpdate = Date.distantPast
+            return
+        }
+        let attributes = KernelDownloadAttributes(title: Self.activityTitle)
+        let detail = total > 0
+            ? "0.0 MB / \(ShibaActivity.mbText(total)) · 连接中…"
+            : (resumed ? "恢复下载…" : "正在连接…")
+        let contentState = ShibaActivity.content(
+            progress: 0, downloaded: 0, total: total, speed: 0,
+            status: resumed ? "继续下载…" : "开始下载…", detail: detail)
+        do {
+            liveActivity = try Activity.request(
+                attributes: attributes,
+                content: ActivityContent(state: contentState, staleDate: nil),
+                pushType: nil)
+        } catch {
+            liveActivity = nil
+        }
+        lastLiveUpdate = Date.distantPast
+    }
+
+    private func updateLiveActivity(progress: Double, downloaded: Int64,
+                                    total: Int64, speed: Double) {
+        guard let activity = liveActivity else { return }
+        let now = Date()
+        if now.timeIntervalSince(lastLiveUpdate) < 1.0 && progress < 1.0 { return }
+        lastLiveUpdate = now
+        let detail = ShibaActivity.downloadDetail(downloaded: downloaded,
+                                                  total: total, speed: speed)
+        let contentState = ShibaActivity.content(
+            progress: progress, downloaded: downloaded, total: total,
+            speed: speed, status: "下载中…", detail: detail)
+        Task { await activity.update(ActivityContent(state: contentState, staleDate: nil)) }
+    }
+
+    private func finishLiveActivity(status: String, detail: String) {
+        guard let activity = liveActivity else { return }
+        liveActivity = nil
+        let contentState = ShibaActivity.content(
+            progress: 1, downloaded: 0, total: 0, speed: 0,
+            status: status, detail: detail)
+        Task {
+            await activity.end(ActivityContent(state: contentState, staleDate: nil),
+                               dismissalPolicy: .after(Date().addingTimeInterval(4)))
         }
     }
 
@@ -272,12 +636,34 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
                     didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64,
                     totalBytesExpectedToWrite: Int64) {
-        guard totalBytesExpectedToWrite > 0 else { return }
-        let progress = min(1.0, max(0.0,
-            Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)))
+        let now = Date()
+        if let last = lastSampleDate {
+            let dt = now.timeIntervalSince(last)
+            if dt >= 0.25 {
+                let inst = Double(totalBytesWritten - lastSampleBytes) / dt
+                speedEstimate = speedEstimate == 0 ? max(0, inst)
+                    : speedEstimate * 0.6 + max(0, inst) * 0.4
+                lastSampleDate = now
+                lastSampleBytes = totalBytesWritten
+            }
+        } else {
+            lastSampleDate = now
+            lastSampleBytes = totalBytesWritten
+        }
+        let total = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite
+            : (pendingEntry?.size ?? 0)
+        let progress = total > 0 ? min(1.0, Double(totalBytesWritten) / Double(total)) : 0
+        let info = DownloadInfo(progress: progress,
+                                speedBytesPerSecond: speedEstimate,
+                                downloaded: totalBytesWritten, total: total)
+        let speed = speedEstimate
         DispatchQueue.main.async { [weak self] in
-            if case .some(.downloading) = self?.state {
-                self?.state = .downloading(progress)
+            guard let self = self else { return }
+            if case .downloading = self.state {
+                self.state = .downloading(info)
+                self.updateLiveActivity(progress: progress,
+                                        downloaded: totalBytesWritten,
+                                        total: total, speed: speed)
             }
         }
     }
@@ -285,25 +671,37 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                     didFinishDownloadingTo location: URL) {
         guard let dest = Self.destinationURL else {
-            DispatchQueue.main.async { self.state = .failed("找不到 Documents 目录") }
+            DispatchQueue.main.async {
+                self.state = .failed("找不到 Documents 目录")
+                self.finishLiveActivity(status: "失败", detail: "找不到 Documents 目录")
+            }
             return
         }
         do {
             try? FileManager.default.removeItem(at: dest)
             try FileManager.default.moveItem(at: location, to: dest)
-            publish(destination: dest)
+            publish(destination: dest, expectedSHA256: pendingEntry?.sha256)
         } catch {
-            DispatchQueue.main.async { self.state = .failed(error.localizedDescription) }
+            DispatchQueue.main.async {
+                self.pendingEntry = nil
+                Self.savePending(nil)
+                self.state = .failed("保存内核缓存失败：\(error.localizedDescription)")
+                self.finishLiveActivity(status: "失败", detail: "保存内核缓存失败")
+            }
         }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     didCompleteWithError error: Error?) {
-        if let error = error {
-            if case .downloading = state {
-                DispatchQueue.main.async { [weak self] in
-                    self?.state = .failed(error.localizedDescription)
-                }
+        guard let error = error else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if case .downloading = self.state {
+                self.pendingEntry = nil
+                Self.savePending(nil)
+                self.bg.end()
+                self.state = .failed("下载失败：\(error.localizedDescription)。可重试，或自行寻找 kernelcache.\(Self.deviceMachine)-\(Self.deviceBuild) 后用“从文件导入”。")
+                self.finishLiveActivity(status: "下载失败", detail: "可回到 App 重试")
             }
         }
     }
@@ -315,31 +713,93 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
     }
 }
 
-struct KernelFilePicker: UIViewControllerRepresentable {
-    let onPick: (URL) -> Void
+/// Live Activity controller for the 放/收 remote-call flow so the Dynamic
+/// Island shows step progress while the app is backgrounded.
+final class PetLiveActivity: ObservableObject {
+    private var activity: Activity<KernelDownloadAttributes>?
+    private var lastUpdate = Date.distantPast
 
-    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
-
-    func makeUIViewController(context: Context)
-        -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(
-            forOpeningContentTypes: [.data], asCopy: true)
-        picker.delegate = context.coordinator
-        picker.allowsMultipleSelection = false
-        return picker
+    func start(title: String, progress: Double, status: String, detail: String) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let attributes = KernelDownloadAttributes(title: title)
+        let state = ShibaActivity.content(progress: progress, downloaded: 0,
+                                          total: 0, speed: 0, status: status,
+                                          detail: detail)
+        do {
+            activity = try Activity.request(
+                attributes: attributes,
+                content: ActivityContent(state: state, staleDate: nil),
+                pushType: nil)
+        } catch {
+            activity = nil
+        }
+        lastUpdate = Date.distantPast
     }
 
-    func updateUIViewController(_ controller: UIDocumentPickerViewController,
-                                context: Context) {}
+    func update(progress: Double, status: String, detail: String) {
+        guard let activity = activity else { return }
+        let now = Date()
+        if now.timeIntervalSince(lastUpdate) < 0.4 && progress < 1.0 { return }
+        lastUpdate = now
+        let state = ShibaActivity.content(progress: progress, downloaded: 0,
+                                          total: 0, speed: 0, status: status,
+                                          detail: detail)
+        Task { await activity.update(ActivityContent(state: state, staleDate: nil)) }
+    }
 
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let onPick: (URL) -> Void
-        init(onPick: @escaping (URL) -> Void) { self.onPick = onPick }
-
-        func documentPicker(_ controller: UIDocumentPickerViewController,
-                            didPickDocumentsAt urls: [URL]) {
-            if let url = urls.first { onPick(url) }
+    func end(status: String, detail: String) {
+        guard let activity = activity else { return }
+        self.activity = nil
+        let state = ShibaActivity.content(progress: 1, downloaded: 0, total: 0,
+                                          speed: 0, status: status, detail: detail)
+        Task {
+            await activity.end(ActivityContent(state: state, staleDate: nil),
+                               dismissalPolicy: .after(Date().addingTimeInterval(4)))
         }
+    }
+}
+
+/// Presents a UIDocumentPickerViewController (UIKit) over the top-most view
+/// controller; the picker copies the chosen file into the app sandbox.
+final class KernelImportPresenter: NSObject, UIDocumentPickerDelegate {
+    static let shared = KernelImportPresenter()
+    private var onPick: ((URL) -> Void)?
+
+    @discardableResult
+    func present(onPick: @escaping (URL) -> Void) -> Bool {
+        guard let top = Self.topViewController() else { return false }
+        self.onPick = onPick
+        let picker = UIDocumentPickerViewController(
+            forOpeningContentTypes: [UTType.item], asCopy: true)
+        picker.delegate = self
+        picker.allowsMultipleSelection = false
+        picker.shouldShowFileExtensions = true
+        top.present(picker, animated: true)
+        return true
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController,
+                        didPickDocumentsAt urls: [URL]) {
+        if let url = urls.first, let handler = onPick {
+            onPick = nil
+            handler(url)
+        }
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        onPick = nil
+    }
+
+    private static func topViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+        let windows = scenes.flatMap { $0.windows }
+        let window = windows.first { $0.isKeyWindow } ?? windows.first
+        var controller = window?.rootViewController
+        while let presented = controller?.presentedViewController {
+            controller = presented
+        }
+        return controller
     }
 }
 
@@ -405,7 +865,7 @@ struct ContentView: View {
         Feature(icon: "sparkles",
                 text: "图标大小，90 秒随机巡遍整块屏幕"),
         Feature(icon: "hand.tap.fill",
-                text: "轻点二狗：头顶冒一句俏皮话（三指各一套）"),
+                text: "轻点二狗：单击/双击头顶冒俏皮话"),
         Feature(icon: "iphone.slash",
                 text: "住进 SpringBoard，关掉 App 也不停"),
     ]
@@ -414,10 +874,10 @@ struct ContentView: View {
 
     private static let appVersion: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
-            as? String ?? "7.9"
+            as? String ?? "7.10"
     private static let buildNumber: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")
-            as? String ?? "79"
+            as? String ?? "80"
 
     @AppStorage("mugi.pet.running") private var petRunning = false
     @AppStorage("mugi.pet.boot") private var petBoot: Double = 0
@@ -431,7 +891,8 @@ struct ContentView: View {
     @State private var stopStep: Int = 0
     @State private var stopping = false
     @State private var stopFailed = false
-    @State private var showKernelImporter = false
+    @StateObject private var taskKeeper = BackgroundTaskKeeper()
+    @StateObject private var petActivity = PetLiveActivity()
 
     // MARK: - Derived state
 
@@ -730,8 +1191,11 @@ struct ContentView: View {
     private var kernelStatusText: String {
         switch kernelCache.state {
         case .missing: return "未就绪"
+        case .matching: return "匹配中"
+        case .importing: return "导入中"
         case .downloading: return "下载中"
         case .ready: return "已就绪"
+        case .unavailable: return "需手动寻找"
         case .failed: return "失败"
         }
     }
@@ -739,8 +1203,11 @@ struct ContentView: View {
     private var kernelStatusColor: Color {
         switch kernelCache.state {
         case .missing: return .orange
+        case .matching: return Self.accent
+        case .importing: return Self.accent
         case .downloading: return Self.accent
         case .ready: return .green
+        case .unavailable: return .orange
         case .failed: return .red
         }
     }
@@ -761,27 +1228,61 @@ struct ContentView: View {
                             .foregroundColor(.secondary)
                     }
                 }
-                Text("精确内核缓存（iPhone19,2 / 24A446，约 23 MB）不再打包进 App，首次使用前需下载或从“文件”导入。")
+                Text("按当前机型与系统版本（\(KernelCacheStore.deviceMachine) / \(KernelCacheStore.deviceBuild)）自动匹配内核缓存（约 23 MB），不再打包进 App；清单里没有的设备请自行寻找后用“从文件导入”。")
                     .font(.footnote)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 switch kernelCache.state {
-                case .downloading(let progress):
-                    ProgressView(value: progress)
-                    Text(String(format: "正在下载… %d%%", Int(progress * 100)))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                case .matching:
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("正在获取清单并匹配机型/版本…")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                case .importing:
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("正在复制并校验内核缓存…")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                case .downloading(let info):
+                    ProgressView(value: info.progress)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(String(format: "正在下载… %d%%", Int(info.progress * 100)))
+                            Spacer(minLength: 0)
+                            Text(ShibaActivity.speedText(info.speedBytesPerSecond))
+                                .monospacedDigit()
+                        }
+                        .font(.caption.weight(.medium))
+                        Text(ShibaActivity.downloadDetail(downloaded: info.downloaded,
+                                                          total: info.total,
+                                                          speed: info.speedBytesPerSecond))
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                            .monospacedDigit()
+                        Text("可切到后台：进度与网速会同步显示在灵动岛。")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
                 case .ready(let size):
                     Text(String(format: "内核缓存已就绪（%.1f MB）", Double(size) / 1048576.0))
                         .font(.caption)
                         .foregroundColor(.secondary)
+                case .unavailable(let message):
+                    Text(message)
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
                 case .failed(let message):
                     Text(message)
                         .font(.caption)
                         .foregroundColor(.red)
                         .fixedSize(horizontal: false, vertical: true)
                 case .missing:
-                    Text("尚未下载。也可以把文件放进“文件”App → 我的 iPhone → 二狗，再点“从文件导入”。")
+                    Text("尚未下载。点“下载内核缓存”按机型/版本自动匹配；也可以把文件放进“文件”App → 我的 iPhone → 二狗，再点“从文件导入”。")
                         .font(.caption)
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -794,16 +1295,21 @@ struct ContentView: View {
                             .font(.subheadline)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(kernelCache.isDownloading)
+                    .disabled(kernelCache.isBusy || kernelCache.isReady)
 
                     Button {
-                        showKernelImporter = true
+                        let presented = KernelImportPresenter.shared.present { url in
+                            kernelCache.importFile(from: url)
+                        }
+                        if !presented {
+                            kernelCache.reportImportUnavailable()
+                        }
                     } label: {
                         Label("从文件导入", systemImage: "doc.badge.plus")
                             .font(.subheadline)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(kernelCache.isDownloading)
+                    .disabled(kernelCache.isBusy)
                 }
             }
         }
@@ -929,12 +1435,11 @@ struct ContentView: View {
             if newPhase == .active {
                 kernelCache.refresh()
                 refreshPetState()
-            }
-        }
-        .sheet(isPresented: $showKernelImporter) {
-            KernelFilePicker { url in
-                showKernelImporter = false
-                kernelCache.importFile(from: url)
+            } else if newPhase == .background {
+                kernelCache.keepAliveInBackground()
+                if isRunningSteps || stopping {
+                    taskKeeper.begin("shiba-remote-call")
+                }
             }
         }
     }
@@ -970,18 +1475,26 @@ struct ContentView: View {
     }
 
     private func run() {
-        guard !petRunning, !isRunningSteps else { return }
+        guard !petRunning, !isRunningSteps, kernelCache.isReady else { return }
         phase = .kaslr
         lastStep = 1
         stopFailed = false
         log.begin("放二狗出去")
         log.step("步骤 1/9 · " + Self.steps[0].title)
         UIApplication.shared.isIdleTimerDisabled = true
+        taskKeeper.begin("shiba-run")
+        petActivity.start(title: "二狗 · 放二狗出去",
+                          progress: 1.0 / 9.0,
+                          status: "放二狗出去",
+                          detail: "步骤 1/9 · " + Self.steps[0].title)
         RemoteCallRun { newPhase in
             DispatchQueue.main.async {
                 if let mapped = Phase(rawValue: Int(newPhase.rawValue)) {
                     if mapped == .done {
                         UIApplication.shared.isIdleTimerDisabled = false
+                        taskKeeper.end()
+                        petActivity.end(status: "放二狗出去完成",
+                                        detail: "二狗已在桌面上")
                         petBoot = currentBootTime()
                         petSBPID = Int(DemoCurrentSpringBoardPID())
                         petRunning = true
@@ -991,15 +1504,21 @@ struct ContentView: View {
                     }
                     if mapped == .failed {
                         UIApplication.shared.isIdleTimerDisabled = false
+                        taskKeeper.end()
+                        petActivity.end(status: "放二狗出去失败",
+                                        detail: "回到 App 点“再试一次”")
                         phase = .failed
                         return
                     }
                     if mapped.rawValue >= 1 && mapped.rawValue <= 9 {
+                        let title = Self.steps[mapped.rawValue - 1].title
                         if mapped.rawValue != lastStep {
-                            log.step("步骤 \(mapped.rawValue)/9 · " +
-                                Self.steps[mapped.rawValue - 1].title)
+                            log.step("步骤 \(mapped.rawValue)/9 · " + title)
                         }
                         lastStep = mapped.rawValue
+                        petActivity.update(progress: Double(mapped.rawValue) / 9.0,
+                                           status: "放二狗出去",
+                                           detail: "步骤 \(mapped.rawValue)/9 · " + title)
                     }
                     phase = mapped
                 }
@@ -1015,6 +1534,11 @@ struct ContentView: View {
         log.begin("收走二狗")
         log.step("步骤 1/5 · " + Self.stopSteps[0].title)
         UIApplication.shared.isIdleTimerDisabled = true
+        taskKeeper.begin("shiba-stop")
+        petActivity.start(title: "二狗 · 收走二狗",
+                          progress: 1.0 / 5.0,
+                          status: "收走二狗",
+                          detail: "步骤 1/5 · " + Self.stopSteps[0].title)
         RemoteCallStop({ step in
             DispatchQueue.main.async {
                 let value = Int(step)
@@ -1024,19 +1548,28 @@ struct ContentView: View {
                             Self.stopSteps[value - 1].title)
                     }
                     stopStep = value
+                    petActivity.update(progress: Double(value) / 5.0,
+                                       status: "收走二狗",
+                                       detail: "步骤 \(value)/5 · " +
+                                           Self.stopSteps[value - 1].title)
                 }
             }
         }, { ok in
             DispatchQueue.main.async {
                 UIApplication.shared.isIdleTimerDisabled = false
+                taskKeeper.end()
                 stopping = false
                 if ok {
+                    petActivity.end(status: "收走二狗完成",
+                                    detail: "二狗已回到 App")
                     petRunning = false
                     petBoot = 0
                     petSBPID = 0
                     stopStep = 0
                     stopFailed = false
                 } else {
+                    petActivity.end(status: "收走失败",
+                                    detail: "可回到 App 重试")
                     stopFailed = true
                 }
             }

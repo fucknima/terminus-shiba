@@ -182,10 +182,41 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.9;" in project
-    assert "CURRENT_PROJECT_VERSION = 79;" in project
-    assert project.count("MARKETING_VERSION = 7.9;") == 2
-    assert project.count("CURRENT_PROJECT_VERSION = 79;") == 2
+    assert "MARKETING_VERSION = 7.10;" in project
+    assert "CURRENT_PROJECT_VERSION = 80;" in project
+    assert project.count("MARKETING_VERSION = 7.10;") == 4
+    assert project.count("CURRENT_PROJECT_VERSION = 80;") == 4
+    assert "MARKETING_VERSION = 7.9;" not in project
+    assert "CURRENT_PROJECT_VERSION = 79;" not in project
+    # v7.10: embedded WidgetKit extension for the Dynamic Island Live Activity
+    assert "DemoWidgets.appex in Embed Foundation Extensions" in project
+    assert 'productType = "com.apple.product-type.app-extension";' in project
+    assert "KernelDownloadActivity.swift in Sources" in project
+    assert project.count("KernelDownloadActivity.swift in Sources */ =") == 2
+    assert project.count("KernelDownloadActivity.swift in Sources */,") == 2
+    assert "DemoWidgetsBundle.swift in Sources" in project
+    assert "@main" in read(APP / "widgets" / "DemoWidgetsBundle.swift")
+    assert "WidgetBundle" in read(APP / "widgets" / "DemoWidgetsBundle.swift")
+    assert "ActivityConfiguration" in read(APP / "widgets" / "DemoWidgetsBundle.swift")
+    assert "DynamicIsland" in read(APP / "widgets" / "DemoWidgetsBundle.swift")
+    assert "struct KernelDownloadAttributes: ActivityAttributes" in read(
+        APP / "widgets" / "KernelDownloadActivity.swift")
+    widget_plist = read(APP / "widgets" / "Info.plist")
+    assert "com.apple.widgetkit-extension" in widget_plist
+    assert "CFBundlePackageType" in widget_plist and "<string>XPC!</string>" in widget_plist
+    assert "<string>二狗</string>" in widget_plist
+    # v7.10: sleep is now a single-pose action (no drowsy -> sleep -> yawn sequence)
+    assert "aka_blk_dur[AKA_BLK_COUNT] = { 75, 60, 42, 90, 72, 36, 90 }" in film_header
+    assert "AKA_CELL_DROWSY + ((k /" not in film_header
+    assert "AKA_CELL_YAWN + ((k /" not in film_header
+    # v7.10: organized upstream kernelcache manifest
+    manifest = json.loads(read(ROOT.parent / "kernelcaches" / "manifest.json"))
+    assert manifest["schema"] >= 1
+    entry = next(e for e in manifest["caches"]
+                 if e["machine"] == "iPhone19,2" and e["build"] == "24A446")
+    assert entry["file"] == "kernelcache.iPhone19.2-24A446"
+    assert entry["size"] == 23847493
+    assert entry["sha256"] == "ce84f1d4f833d8a92a08f82f24f1d89d990d6f380870f08b60627ef45f7f6b33"
     assert "RCDuoTRODummyRelink" not in duo
     assert "RC DUO TRO dummy-relink" not in duo
     assert "MARKETING_VERSION = 7.8;" not in project
@@ -230,7 +261,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.9"' in view
+    assert '"7.10"' in view
+    assert '"7.9"' not in view
     assert '"7.8"' not in view
     assert '"7.7"' not in view
     assert '"7.6"' not in view
@@ -240,7 +272,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"79"' in view
+    assert '"80"' in view
+    assert '"79"' not in view
     assert '"78"' not in view
     assert '"77"' not in view
     assert '"76"' not in view
@@ -261,11 +294,20 @@ def main() -> None:
     assert "载入阿卡姆吉矢量与身体动画" not in view
     for ui in ("实时日志", "LogStore", "MugiBadge", "DemoSetLogSink"):
         assert ui in view, f"missing in content_view.swift: {ui}"
-    for ui in ("KernelCacheStore", "KernelFilePicker", "kernelcache-24A446"):
+    for ui in ("KernelCacheStore", "KernelImportPresenter",
+               "UIDocumentPickerViewController", "forOpeningContentTypes",
+               "releases/download/kernelcaches/manifest.json"):
+        assert ui in view, f"missing in content_view.swift: {ui}"
+    assert "KernelFilePicker" not in view, "stale KernelFilePicker wrapper in content_view.swift"
+    for ui in ("import ActivityKit", "PetLiveActivity", "BackgroundTaskKeeper",
+               "beginBackgroundTask", "speedText", "keepAliveInBackground"):
         assert ui in view, f"missing in content_view.swift: {ui}"
     app_swift = read(APP / "demo_app.swift")
     assert "handleEventsForBackgroundURLSession" in app_swift
     assert "KernelCacheStore" in app_swift
+    assert "adoptBackgroundEvents" in app_swift
+    assert "NSSupportsLiveActivities" in plist_text
+    assert "<key>NSSupportsLiveActivities</key>" in plist_text
     assert (APP / "MugiVector" / "MugiVector.h").is_file()
     assert (APP / "MugiVector" / "MugiVectorData.h").is_file()
 

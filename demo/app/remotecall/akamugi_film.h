@@ -159,7 +159,7 @@ enum {
     AKA_BLK_COUNT
 };
 
-static const int aka_blk_dur[AKA_BLK_COUNT] = { 75, 60, 42, 90, 72, 36, 171 };
+static const int aka_blk_dur[AKA_BLK_COUNT] = { 75, 60, 42, 90, 72, 36, 90 };
 static const int aka_blk_weight[AKA_BLK_COUNT] = { 6, 10, 9, 5, 4, 8, 3 };
 
 static int aka_gait_for_len(double len) {
@@ -408,35 +408,31 @@ static void aka_emit_block(AkaBuild *b, int kind) {
     switch (kind) {
     case AKA_BLK_SIT:
         for (k = 0; k < 75; k++)
-            aka_put(b, AKA_CELL_SIT + ((k / 3) % AKA_SIT_CELLS), b->cx, b->cy);
+            aka_put(b, AKA_CELL_SIT + ((k / 9) % AKA_SIT_CELLS), b->cx, b->cy);
         break;
     case AKA_BLK_SNIFF:
         for (k = 0; k < 60; k++)
-            aka_put(b, AKA_CELL_SNIFF + ((k / 3) % AKA_SNIFF_CELLS), b->cx, b->cy);
+            aka_put(b, AKA_CELL_SNIFF + ((k / 8) % AKA_SNIFF_CELLS), b->cx, b->cy);
         break;
     case AKA_BLK_SCRATCH:
         for (k = 0; k < 42; k++)
-            aka_put(b, AKA_CELL_SCRATCH + ((k / 3) % AKA_SCRATCH_CELLS), b->cx, b->cy);
+            aka_put(b, AKA_CELL_SCRATCH + ((k / 10) % AKA_SCRATCH_CELLS), b->cx, b->cy);
         break;
     case AKA_BLK_LOUNGE:
         for (k = 0; k < 90; k++)
-            aka_put(b, AKA_CELL_LOUNGE + ((k / 4) % AKA_LOUNGE_CELLS), b->cx, b->cy);
+            aka_put(b, AKA_CELL_LOUNGE + ((k / 11) % AKA_LOUNGE_CELLS), b->cx, b->cy);
         break;
     case AKA_BLK_SNACK:
         for (k = 0; k < 72; k++)
-            aka_put(b, AKA_CELL_SNACK + ((k / 4) % AKA_SNACK_CELLS), b->cx, b->cy);
+            aka_put(b, AKA_CELL_SNACK + ((k / 12) % AKA_SNACK_CELLS), b->cx, b->cy);
         break;
     case AKA_BLK_BOW:
         for (k = 0; k < 36; k++)
-            aka_put(b, AKA_CELL_BOW + ((k / 3) % AKA_BOW_CELLS), b->cx, b->cy);
+            aka_put(b, AKA_CELL_BOW + ((k / 9) % AKA_BOW_CELLS), b->cx, b->cy);
         break;
     case AKA_BLK_SLEEP:
-        for (k = 0; k < 45; k++)
-            aka_put(b, AKA_CELL_DROWSY + ((k / 5) % AKA_DROWSY_CELLS), b->cx, b->cy);
         for (k = 0; k < 90; k++)
-            aka_put(b, AKA_CELL_SLEEP + ((k / 6) % AKA_SLEEP_CELLS), b->cx, b->cy);
-        for (k = 0; k < 36; k++)
-            aka_put(b, AKA_CELL_YAWN + ((k / 3) % AKA_YAWN_CELLS), b->cx, b->cy);
+            aka_put(b, AKA_CELL_SLEEP + ((k / 22) % AKA_SLEEP_CELLS), b->cx, b->cy);
         break;
     default:
         break;
@@ -479,9 +475,9 @@ static int aka_finish_tail(AkaBuild *b, double homex, double homey) {
     aka_emit_stand(b, 4);
     if (b->n > AKA_FILM_SLOTS - 4) return 0;
     L = AKA_FILM_SLOTS - b->n;
-    off = (3 - ((L - 1) % 32) + 32) % 32;
+    off = (10 - ((L - 1) % 88) + 88) % 88;
     for (k = 0; k < L; k++) {
-        int cell = AKA_CELL_LOUNGE + (((k + off) / 4) % AKA_LOUNGE_CELLS);
+        int cell = AKA_CELL_LOUNGE + (((k + off) / 11) % AKA_LOUNGE_CELLS);
         aka_put(b, cell, homex, homey);
     }
     return b->n == AKA_FILM_SLOTS;
@@ -675,15 +671,10 @@ static int aka_classify_block(const AkaFilmSlot *slots, int a, int b, int *outKi
         else if (gs[0] == AKA_GRP_LOUNGE) k = AKA_BLK_LOUNGE;
         else if (gs[0] == AKA_GRP_SNACK) k = AKA_BLK_SNACK;
         else if (gs[0] == AKA_GRP_BOW) k = AKA_BLK_BOW;
+        else if (gs[0] == AKA_GRP_SLEEP) k = AKA_BLK_SLEEP;
         if (k < 0) return 0;
         if (lens[0] != aka_blk_dur[k]) return 0;
         *outKind = k;
-        return 1;
-    }
-    if (nr == 3 && gs[0] == AKA_GRP_DROWSY && gs[1] == AKA_GRP_SLEEP &&
-        gs[2] == AKA_GRP_YAWN) {
-        if (lens[0] != 45 || lens[1] != 90 || lens[2] != 36) return 0;
-        *outKind = AKA_BLK_SLEEP;
         return 1;
     }
     return 0;
@@ -710,7 +701,7 @@ static int aka_self_check(const AkaFilmSlot *slots, double W, double H,
 
     /* opening */
     for (i = 0; i < 90; i++) {
-        int ec = AKA_CELL_LOUNGE + ((i / 4) % AKA_LOUNGE_CELLS);
+        int ec = AKA_CELL_LOUNGE + ((i / 11) % AKA_LOUNGE_CELLS);
         if ((int)slots[i].cell != ec) return 0;
         if (slots[i].flip != 0) return 0;
         if (fabs((double)slots[i].x - homex) > 1e-3 ||
@@ -953,7 +944,7 @@ static int aka_roam_attempt(double W, double H, double homex, double homey,
     /* opening 0..89 lounge + stand 4 (90..93) */
     b.cx = homex; b.cy = homey; b.flip = 0;
     for (i = 0; i < 90; i++) {
-        int cell = AKA_CELL_LOUNGE + ((i / 4) % AKA_LOUNGE_CELLS);
+        int cell = AKA_CELL_LOUNGE + ((i / 11) % AKA_LOUNGE_CELLS);
         aka_put(&b, cell, homex, homey);
     }
     aka_emit_stand(&b, 4);
@@ -1147,7 +1138,7 @@ static int aka_build_fallback(double W, double H, double homex, double homey,
     b.rng.s = seed ^ 0x9E3779B9u;
     b.cx = homex; b.cy = homey; b.flip = 0;
     for (i = 0; i < 90; i++) {
-        int cell = AKA_CELL_LOUNGE + ((i / 4) % AKA_LOUNGE_CELLS);
+        int cell = AKA_CELL_LOUNGE + ((i / 11) % AKA_LOUNGE_CELLS);
         aka_put(&b, cell, homex, homey);
     }
     aka_emit_stand(&b, 4);
@@ -1165,7 +1156,7 @@ static int aka_build_fallback(double W, double H, double homex, double homey,
         if (b.n > AKA_FILM_SLOTS) b.n = AKA_FILM_SLOTS;
         L = AKA_FILM_SLOTS - b.n;
         for (k = 0; k < L; k++) {
-            int cell = AKA_CELL_LOUNGE + ((k / 4) % AKA_LOUNGE_CELLS);
+            int cell = AKA_CELL_LOUNGE + ((k / 11) % AKA_LOUNGE_CELLS);
             aka_put(&b, cell, homex, homey);
         }
     }

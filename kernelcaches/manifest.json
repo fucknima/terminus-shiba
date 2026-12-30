@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "updated": "2026-12-30",
+  "notes": "二狗 desktop-pet kernelcache manifest. Grouped by device hw.machine + kern.osversion build. Assets live in this release (tag kernelcaches) and are matched by the app; anything not listed here must be located by the user and imported via the in-app document picker.",
+  "caches": [
+    {
+      "machine": "iPhone19,2",
+      "build": "24A446",
+      "os": "iOS 27.0.1",
+      "device": "iPhone 18 Pro",
+      "file": "kernelcache.iPhone19.2-24A446",
+      "size": 23847493,
+      "sha256": "ce84f1d4f833d8a92a08f82f24f1d89d990d6f380870f08b60627ef45f7f6b33"
+    }
+  ]
+}

@@ -76,11 +76,9 @@ static void print_summary(unsigned long seed, float w, float h,
             }
             if (i > 0 && j < AKA_FILM_SLOTS) {
                 const char *kind;
-                if (run == 3) kind = "sleep";
-                else {
-                    int g0 = dgroup((int)slots[i].cell);
-                    kind = (g0 >= 0 && g0 < DG_COUNT) ? dg_name[g0] : "?";
-                }
+                int g0 = dgroup((int)slots[i].cell);
+                (void)run;
+                kind = (g0 >= 0 && g0 < DG_COUNT) ? dg_name[g0] : "?";
                 printf("  [%d] %-7s start=%d dur=%d stop=(%.1f, %.1f) flip=%u\n",
                        nrec, kind, i, j - i, (double)slots[i].x,
                        (double)slots[i].y, (unsigned)slots[i].flip);

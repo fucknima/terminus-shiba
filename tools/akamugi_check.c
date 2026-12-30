@@ -54,7 +54,7 @@ enum {
     BK_SIT = 0, BK_SNIFF, BK_SCRATCH, BK_LOUNGE, BK_SNACK, BK_BOW, BK_SLEEP,
     BK_COUNT
 };
-static const int bk_dur[BK_COUNT] = { 75, 60, 42, 90, 72, 36, 171 };
+static const int bk_dur[BK_COUNT] = { 75, 60, 42, 90, 72, 36, 90 };
 
 typedef struct {
     int start, end, kind;
@@ -104,14 +104,10 @@ static int classify_block(const AkaFilmSlot *slots, int a, int b, int *outKind) 
         else if (gs[0] == G_LOUNGE) k = BK_LOUNGE;
         else if (gs[0] == G_SNACK) k = BK_SNACK;
         else if (gs[0] == G_BOW) k = BK_BOW;
+        else if (gs[0] == G_SLEEP) k = BK_SLEEP;
         if (k < 0) return 0;
         if (lens[0] != bk_dur[k]) return 0;
         *outKind = k;
-        return 1;
-    }
-    if (nr == 3 && gs[0] == G_DROWSY && gs[1] == G_SLEEP && gs[2] == G_YAWN) {
-        if (lens[0] != 45 || lens[1] != 90 || lens[2] != 36) return 0;
-        *outKind = BK_SLEEP;
         return 1;
     }
     return 0;
@@ -120,37 +116,19 @@ static int classify_block(const AkaFilmSlot *slots, int a, int b, int *outKind) 
 static void check_block_cells(const AkaFilmSlot *slots, int a, int b, int kind,
                               int *errors, int verbose, uint32_t seed, int w, int h) {
     int k;
-    if (kind == BK_SLEEP) {
-        for (k = 0; k < 45; k++) {
-            int ec = AKA_CELL_DROWSY + ((k / 5) % AKA_DROWSY_CELLS);
-            if ((int)slots[a + k].cell != ec)
-                err_msg(errors, verbose, seed, w, h, "sleep block drowsy cell", a + k, (double)slots[a + k].cell);
-        }
-        for (k = 0; k < 90; k++) {
-            int ec = AKA_CELL_SLEEP + ((k / 6) % AKA_SLEEP_CELLS);
-            if ((int)slots[a + 45 + k].cell != ec)
-                err_msg(errors, verbose, seed, w, h, "sleep block sleep cell", a + 45 + k, (double)slots[a + 45 + k].cell);
-        }
-        for (k = 0; k < 36; k++) {
-            int ec = AKA_CELL_YAWN + ((k / 3) % AKA_YAWN_CELLS);
-            if ((int)slots[a + 135 + k].cell != ec)
-                err_msg(errors, verbose, seed, w, h, "sleep block yawn cell", a + 135 + k, (double)slots[a + 135 + k].cell);
-        }
-    } else {
-        static const int base[BK_COUNT] = {
-            AKA_CELL_SIT, AKA_CELL_SNIFF, AKA_CELL_SCRATCH, AKA_CELL_LOUNGE,
-            AKA_CELL_SNACK, AKA_CELL_BOW, AKA_CELL_DROWSY
-        };
-        static const int cells[BK_COUNT] = {
-            AKA_SIT_CELLS, AKA_SNIFF_CELLS, AKA_SCRATCH_CELLS, AKA_LOUNGE_CELLS,
-            AKA_SNACK_CELLS, AKA_BOW_CELLS, AKA_DROWSY_CELLS
-        };
-        static const int hold[BK_COUNT] = { 3, 3, 3, 4, 4, 3, 5 };
-        for (k = a; k < b; k++) {
-            int ec = base[kind] + (((k - a) / hold[kind]) % cells[kind]);
-            if ((int)slots[k].cell != ec)
-                err_msg(errors, verbose, seed, w, h, "block cell pattern", k, (double)slots[k].cell);
-        }
+    static const int base[BK_COUNT] = {
+        AKA_CELL_SIT, AKA_CELL_SNIFF, AKA_CELL_SCRATCH, AKA_CELL_LOUNGE,
+        AKA_CELL_SNACK, AKA_CELL_BOW, AKA_CELL_SLEEP
+    };
+    static const int cells[BK_COUNT] = {
+        AKA_SIT_CELLS, AKA_SNIFF_CELLS, AKA_SCRATCH_CELLS, AKA_LOUNGE_CELLS,
+        AKA_SNACK_CELLS, AKA_BOW_CELLS, AKA_SLEEP_CELLS
+    };
+    static const int hold[BK_COUNT] = { 9, 8, 10, 11, 12, 9, 22 };
+    for (k = a; k < b; k++) {
+        int ec = base[kind] + (((k - a) / hold[kind]) % cells[kind]);
+        if ((int)slots[k].cell != ec)
+            err_msg(errors, verbose, seed, w, h, "block cell pattern", k, (double)slots[k].cell);
     }
 }
 
@@ -207,7 +185,7 @@ static void check_film(uint32_t seed, int w, int h,
     if (slots[0].cell != AKA_CELL_LOUNGE)
         err_msg(&errors, verbose, seed, w, h, "slot0 cell != LOUNGE", 0, (double)slots[0].cell);
     for (i = 0; i < 90; i++) {
-        int ec = AKA_CELL_LOUNGE + ((i / 4) % AKA_LOUNGE_CELLS);
+        int ec = AKA_CELL_LOUNGE + ((i / 11) % AKA_LOUNGE_CELLS);
         if ((int)slots[i].cell != ec)
             err_msg(&errors, verbose, seed, w, h, "opening lounge cell", i, (double)slots[i].cell);
         if (slots[i].flip != 0)
@@ -250,10 +228,10 @@ static void check_film(uint32_t seed, int w, int h,
                 fabs((double)slots[i].y - homey) > 1e-3)
                 err_msg(&errors, verbose, seed, w, h, "tail not at home", i, pdist(&slots[i], &slots[0]));
         }
-        for (off = 0; off < 32 && foundOff < 0; off++) {
+        for (off = 0; off < 88 && foundOff < 0; off++) {
             int ok = 1, k;
             for (k = 0; k < AKA_FILM_SLOTS - ts; k++) {
-                int ec = AKA_CELL_LOUNGE + (((k + off) / 4) % AKA_LOUNGE_CELLS);
+                int ec = AKA_CELL_LOUNGE + (((k + off) / 11) % AKA_LOUNGE_CELLS);
                 if ((int)slots[ts + k].cell != ec) { ok = 0; break; }
             }
             if (ok) foundOff = off;
