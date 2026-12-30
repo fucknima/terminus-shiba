@@ -662,6 +662,7 @@ struct ContentView: View {
         lastStep = 1
         stopFailed = false
         log.begin("放麦麦出去")
+        log.step("步骤 1/9 · " + Self.steps[0].title)
         UIApplication.shared.isIdleTimerDisabled = true
         RemoteCallRun { newPhase in
             DispatchQueue.main.async {
@@ -699,6 +700,7 @@ struct ContentView: View {
         stopFailed = false
         stopStep = 1
         log.begin("收走麦麦")
+        log.step("步骤 1/5 · " + Self.stopSteps[0].title)
         UIApplication.shared.isIdleTimerDisabled = true
         RemoteCallStop({ step in
             DispatchQueue.main.async {
