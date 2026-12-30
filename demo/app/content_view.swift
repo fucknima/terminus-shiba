@@ -610,7 +610,9 @@ struct ContentView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             DemoSetLogSink { line in
-                log.append(line)
+                if let text = line {
+                    log.append(text)
+                }
             }
             refreshPetState()
             if CommandLine.arguments.contains("--auto-run") && !petRunning {
