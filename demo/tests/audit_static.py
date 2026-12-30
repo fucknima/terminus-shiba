@@ -173,12 +173,14 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.6;" in project
-    assert "CURRENT_PROJECT_VERSION = 76;" in project
-    assert project.count("MARKETING_VERSION = 7.6;") == 2
-    assert project.count("CURRENT_PROJECT_VERSION = 76;") == 2
+    assert "MARKETING_VERSION = 7.7;" in project
+    assert "CURRENT_PROJECT_VERSION = 77;" in project
+    assert project.count("MARKETING_VERSION = 7.7;") == 2
+    assert project.count("CURRENT_PROJECT_VERSION = 77;") == 2
     assert "RCDuoTRODummyRelink" not in duo
     assert "RC DUO TRO dummy-relink" not in duo
+    assert "MARKETING_VERSION = 7.6;" not in project
+    assert "CURRENT_PROJECT_VERSION = 76;" not in project
     assert "MARKETING_VERSION = 7.5;" not in project
     assert "CURRENT_PROJECT_VERSION = 75;" not in project
     assert "MARKETING_VERSION = 7.4;" not in project
@@ -201,8 +203,12 @@ def main() -> None:
         "RCDuoWaitExceptionBounded",
         "RC DUO WINDOW reuse=1",
         "dummy-reinsert-unproven",
+        "dummyLeftUnlinked",
+        "RC DUO TRO dummy-unlink session=0",
+        "RC DUO TRO dummy-reinsert session=0",
     ):
         assert invariant in duo, f"missing in duo_milestone.m: {invariant}"
+    assert "krw_kreadbuf(listHead" not in duo
 
     bridge = read(APP / "bridging_header.h")
     assert "DemoSetLogSink" in bridge
@@ -211,14 +217,16 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.6"' in view
+    assert '"7.7"' in view
+    assert '"7.6"' not in view
     assert '"7.5"' not in view
     assert '"7.4"' not in view
     assert '"7.3"' not in view
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"76"' in view
+    assert '"77"' in view
+    assert '"76"' not in view
     assert '"75"' not in view
     assert '"74"' not in view
     assert '"73"' not in view

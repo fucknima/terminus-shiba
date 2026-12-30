@@ -890,3 +890,49 @@ Stability only (no speed work), per the review plan:
   row with `×N`, with a 复制 button and per-step `▸ 步骤 n/9 …` markers.
 - Audit updated (7.6 / 76, new duo/UI invariants, 7.5 strings forbidden).
   Version 7.6 / build 76.
+
+## v7.7: keep the AST-armed window short — defer the reinsert, bulk-session link I/O (fix 7.6 watchdog respring)
+
+v7.6 device run (24A446) ended with a SpringBoard watchdog kill (`bug_type 409`,
+`WATCHDOG monitoring timed out for service: SpringBoard [1473] thread 146532
+stuck for 30s`, `120 seconds since last successful checkin`; the stackshot
+shows the main thread in `mach_msg receive` with a turnstile blocked on
+Demo, i.e. parked in our EXC_GUARD waiting for a reply).  The 收走 session had
+to do a full TRO dance because the held handler from the previous app
+instance was stale (`HANDLER stale_action=… clearing_ports=1`); the worker
+log shows `seq=451 frame status=-4 phase=9 flags=0x7f` — the worker timed out
+its 120 s Restore-command wait and answered `-4`.
+
+Cause: v7.6's reinsert readback (`RCDuoTRODummyReinsertVerify`) added four
+more direct `krw_kreadbuf` calls **inside the AST-armed window** (after the
+worker armed AST_GUARD, before the Restore command).  A direct ANE qword read
+without an open bulk read session costs tens of seconds (several 900 ms
+settles + dozens of model loads).  With 6 such reads (2 link reads + 4
+verify) the reinsert alone took longer than the worker's 120 s Restore wait
+and SpringBoard's 120 s watchdog check-in — the worker gave up (phase 9 -4),
+the target stayed parked, and watchdogd killed SpringBoard; the retry then
+found the respawned SpringBoard and began the same slow dance again.
+
+v7.7:
+- **Deferred reinsert**: `RCSetExceptionPortWithTRODance` takes a new
+  `dummyLeftUnlinked` out-param.  The main session passes it: after a
+  successful unlink the dance leaves the dummy unlinked (the suspended dummy
+  is harmless off-list) and `RCRunDuoRemoteCall` cleanup reinserts it once the
+  target has been replied to and the AST-armed window is over (right before
+  the `thread_terminate` of the dummy).  The two probes still pass NULL and
+  reinsert inline as before.  So between AST_GUARD and the Restore command
+  there is no slow krw I/O left (only the helper `pthread_join` + the
+  restore send).
+- **Bulk-session link I/O**: `RCDuoTRODummyReinsert` (and its verify helper)
+  now use `RCRead64`/`RCWrite64` inside one `RCReadSessionBegin/End` bulk
+  read session (`RC DUO TRO dummy-reinsert session=0` if the session cannot
+  be opened) instead of direct `krw_kreadbuf`/`krw_kwrite64_exact`; the
+  reads become bulk-cache reads and the writes go through the observed
+  bulk path, so the whole reinsert is seconds instead of minutes.
+- **Unlink in a bulk session too**: the v7.6 unlink retry block is wrapped in
+  its own `RCReadSessionBegin/End` (`RC DUO TRO dummy-unlink session=0` on
+  failure), removing the two slow direct reads that delayed every TRO dance
+  before the AST was armed.
+- Version 7.7 / build 77; audit updated (7.7/77 strings, `dummyLeftUnlinked`
+  + session logs required, no direct `krw_kreadbuf(listHead` in the
+  reinsert).
