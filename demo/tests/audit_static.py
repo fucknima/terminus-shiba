@@ -76,13 +76,15 @@ def main() -> None:
         "overlay=PASS mode=akamugi-film",
         "film=1 akamugi=1 fx=1",
         "RC DUO AKAMUGI b=film cells=106 slots=2700 fps=30",
-        "RC DUO REACT b=files=1 presets=6",
+        "RC DUO BUBBLE b=files=1 presets=6",
+        "RC DUO BUBBLE b=0 step=",
         "RC DUO TAP hosts=",
         "RCDuoTRODummyUnlink",
         "RCDuoTRODummyReinsert",
         "RC DUO TRO dummy-unlink",
         "RC DUO TRO dummy-reinsert",
-        "akamugi_react_",
+        "akamugi_bubble_",
+        "RCDuoBubbleFrameX",
         "imageWithContentsOfFile",
         "setAnimationImages:",
         "arrayWithObjects:count:",
@@ -122,19 +124,21 @@ def main() -> None:
         "cells=133",
         "RC DUO FX",
         "akamugi_fx_",
+        "RC DUO REACT",
+        "akamugi_react_",
     ):
         assert forbidden not in duo, f"forbidden in duo_milestone.m: {forbidden}"
     for value in ("0xfffffe000b7c8840", "0xfffffe000b87f948"):
         assert value in offsets
 
-    # v7.2: atlas + 84 reaction sticker PNGs replace the v7.0 18 FX PNGs.
-    expected_react = [
-        f"akamugi_react_{name}_{f}.png"
-        for name in ("sit", "wave", "beg", "tilt", "scratch", "belly")
+    # v7.8: atlas + 84 speech-bubble PNGs (6 phrases x 14 frames).
+    expected_bubble = [
+        f"akamugi_bubble_{name}_{f}.png"
+        for name in ("hello", "mad", "pet", "bark", "hungry", "sleepy")
         for f in range(14)
     ]
-    expected_pngs = ["akamugi_film.png"] + expected_react
-    assert len(expected_react) == 84
+    expected_pngs = ["akamugi_film.png"] + expected_bubble
+    assert len(expected_bubble) == 84
     assert len(expected_pngs) == 85
     for name in expected_pngs:
         assert project.count(f"/* {name} in Resources */") == 2, f"missing resource {name}"
@@ -145,11 +149,12 @@ def main() -> None:
     assert film_png.is_file(), "missing akamugi_film.png"
     assert png_size(film_png) == (3072, 1920), "akamugi_film.png must be 3072x1920"
 
-    react_pngs = sorted(APP.glob("akamugi_react_*.png"))
-    assert len(react_pngs) == 84, f"expected 84 akamugi_react PNGs, got {len(react_pngs)}"
-    assert sorted(p.name for p in react_pngs) == sorted(expected_react)
-    for react in react_pngs:
-        assert png_size(react) == (192, 192), f"{react.name} must be 192x192"
+    bubble_pngs = sorted(APP.glob("akamugi_bubble_*.png"))
+    assert len(bubble_pngs) == 84, f"expected 84 akamugi_bubble PNGs, got {len(bubble_pngs)}"
+    assert sorted(p.name for p in bubble_pngs) == sorted(expected_bubble)
+    for bubble in bubble_pngs:
+        assert png_size(bubble) == (216, 78), f"{bubble.name} must be 216x78"
+    assert not sorted(APP.glob("akamugi_react_*.png")), "stale akamugi_react PNGs in app"
 
     fx_pngs = sorted(APP.glob("akamugi_fx_*.png"))
     assert not fx_pngs, f"stale akamugi_fx PNGs in app: {[p.name for p in fx_pngs]}"
@@ -173,12 +178,14 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.7;" in project
-    assert "CURRENT_PROJECT_VERSION = 77;" in project
-    assert project.count("MARKETING_VERSION = 7.7;") == 2
-    assert project.count("CURRENT_PROJECT_VERSION = 77;") == 2
+    assert "MARKETING_VERSION = 7.8;" in project
+    assert "CURRENT_PROJECT_VERSION = 78;" in project
+    assert project.count("MARKETING_VERSION = 7.8;") == 2
+    assert project.count("CURRENT_PROJECT_VERSION = 78;") == 2
     assert "RCDuoTRODummyRelink" not in duo
     assert "RC DUO TRO dummy-relink" not in duo
+    assert "MARKETING_VERSION = 7.7;" not in project
+    assert "CURRENT_PROJECT_VERSION = 77;" not in project
     assert "MARKETING_VERSION = 7.6;" not in project
     assert "CURRENT_PROJECT_VERSION = 76;" not in project
     assert "MARKETING_VERSION = 7.5;" not in project
@@ -217,7 +224,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.7"' in view
+    assert '"7.8"' in view
+    assert '"7.7"' not in view
     assert '"7.6"' not in view
     assert '"7.5"' not in view
     assert '"7.4"' not in view
@@ -225,7 +233,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"77"' in view
+    assert '"78"' in view
+    assert '"77"' not in view
     assert '"76"' not in view
     assert '"75"' not in view
     assert '"74"' not in view
@@ -234,7 +243,13 @@ def main() -> None:
     assert '"71"' not in view
     assert '"70"' not in view
     assert '"6.1"' not in view
-    assert "载入赤麦图集与物理影片" in view
+    assert "载入二狗图集与物理影片" in view
+    assert "二狗" in view
+    assert "麦麦" not in view
+    assert "赤麦" not in view
+    plist_text = read(APP / "info.plist")
+    assert "<string>二狗</string>" in plist_text
+    assert "麦麦" not in plist_text
     assert "载入阿卡姆吉矢量与身体动画" not in view
     for ui in ("实时日志", "LogStore", "MugiBadge", "DemoSetLogSink"):
         assert ui in view, f"missing in content_view.swift: {ui}"

@@ -936,3 +936,34 @@ v7.7:
 - Version 7.7 / build 77; audit updated (7.7/77 strings, `dummyLeftUnlinked`
   + session logs required, no direct `krw_kreadbuf(listHead` in the
   reinsert).
+
+## v7.8: speech-bubble taps (二狗 quips) + rename the pet to 二狗
+
+- **Tap reaction stickers removed; speech bubbles added**: the 84 v7.2
+  reaction-card PNGs (`akamugi_react_*`: cream card + dog action) are gone.
+  `tools/akamugi_bubble.py` now renders 84 speech-bubble PNGs
+  (`akamugi_bubble_<name>_<f>.png`, 216x78 px = 72x26 pt @3x, 14 frames
+  @12 fps: pop-in 2 / hold 8 / pop-out 2 / 2 transparent) for 6 quips:
+  `hello` 你好啊, `mad` 莫挨老子, `pet` 摸摸我嘛, `bark` 汪！汪！,
+  `hungry` 饿啦, `sleepy` 困困 (font: bundled OFL
+  `tools/fonts/ZCOOLKuaiLe-Regular.ttf`; tail tip at the bottom centre).
+  - `RCDuoBubble*` replaces `RCDuoReact*`: the same LCG picks 3 distinct
+    quips per install and assigns them to the 1/2/3-finger tap recognizers;
+    the log line is now `RC DUO BUBBLE b=files=1 presets=6 pick=… frames=14`
+    (failure: `RC DUO BUBBLE b=0 step=…`).
+  - the three `UIImageView`s sit at frame `(-4, -21, 72, 26)` inside the
+    64 pt container — above the dog's head (the container does not clip).
+  - **upright text under mirroring**: the bubble subviews inherit the
+    container's discrete `transform.scale.x` mirror track, so each bubble
+    layer receives the same ±1 track in the reveal transaction
+    (container × bubble = +1): the quip stays readable when the dog turns.
+  - pbxproj entries renamed (`akamugi_react_*` → `akamugi_bubble_*`, same
+    84 resource slots); audit/workflows now check `akamugi_bubble` names,
+    the 216x78 size and the `RC DUO BUBBLE` strings.
+- **App display name is now 二狗 everywhere**: all user-visible strings in
+  `content_view.swift` (header "二狗", "把二狗放到桌面上", "放二狗出去",
+  "收走二狗", status/step titles "搭建二狗窗口" / "载入二狗图集与物理影片" /
+  "收起二狗并移除互动", live-log session titles, footer "二狗桌面柴犬", the
+  tap feature copy "轻点二狗：头顶冒一句俏皮话（三指各一套）") and
+  `info.plist` `CFBundleDisplayName` = 二狗.
+- Version 7.8 / build 78.

@@ -32,7 +32,7 @@ final class LogStore: ObservableObject {
     private var flushScheduled = false
     private var nextID = 1
 
-    /// Clears the console and writes a session header, e.g. "── 放麦麦出去 ──".
+    /// Clears the console and writes a session header, e.g. "── 放二狗出去 ──".
     func begin(_ title: String) {
         lock.lock()
         pending.removeAll()
@@ -174,8 +174,8 @@ struct ContentView: View {
         Step(number: 3, title: "查找 SpringBoard 进程"),
         Step(number: 4, title: "接管 SpringBoard 线程"),
         Step(number: 5, title: "远程调用测试"),
-        Step(number: 6, title: "搭建麦麦窗口"),
-        Step(number: 7, title: "载入赤麦图集与物理影片"),
+        Step(number: 6, title: "搭建二狗窗口"),
+        Step(number: 7, title: "载入二狗图集与物理影片"),
         Step(number: 8, title: "植入点击互动"),
         Step(number: 9, title: "恢复现场并完成"),
     ]
@@ -184,7 +184,7 @@ struct ContentView: View {
         Step(number: 1, title: "查找 SpringBoard 进程"),
         Step(number: 2, title: "接管 SpringBoard 线程"),
         Step(number: 3, title: "远程调用测试"),
-        Step(number: 4, title: "收起麦麦并移除互动"),
+        Step(number: 4, title: "收起二狗并移除互动"),
         Step(number: 5, title: "恢复现场并完成"),
     ]
 
@@ -194,7 +194,7 @@ struct ContentView: View {
         Feature(icon: "sparkles",
                 text: "图标大小，90 秒随机巡遍整块屏幕"),
         Feature(icon: "hand.tap.fill",
-                text: "轻点狗子：随机弹出一枚动作贴纸（三指各一套）"),
+                text: "轻点二狗：头顶冒一句俏皮话（三指各一套）"),
         Feature(icon: "iphone.slash",
                 text: "住进 SpringBoard，关掉 App 也不停"),
     ]
@@ -203,10 +203,10 @@ struct ContentView: View {
 
     private static let appVersion: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
-            as? String ?? "7.7"
+            as? String ?? "7.8"
     private static let buildNumber: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")
-            as? String ?? "77"
+            as? String ?? "78"
 
     @AppStorage("mugi.pet.running") private var petRunning = false
     @AppStorage("mugi.pet.boot") private var petBoot: Double = 0
@@ -239,8 +239,8 @@ struct ContentView: View {
         case .find: return "正在查找 SpringBoard…"
         case .takeOver: return "正在接管 SpringBoard 线程…"
         case .remoteTest: return "正在远程调用测试…"
-        case .window: return "正在搭建麦麦窗口…"
-        case .image: return "正在准备赤麦图集与素材…"
+        case .window: return "正在搭建二狗窗口…"
+        case .image: return "正在准备二狗图集与素材…"
         case .animation: return "正在写入行为与互动…"
         case .restore: return "正在恢复现场…"
         default: return "准备中…"
@@ -255,8 +255,8 @@ struct ContentView: View {
     }
 
     private var statusText: String {
-        if stopping { return "正在收走麦麦…" }
-        if isRunningSteps { return "正在把麦麦送出去…" }
+        if stopping { return "正在收走二狗…" }
+        if isRunningSteps { return "正在把二狗送出去…" }
         if stopFailed { return "收走没成功，可以再试一次" }
         if phase == .failed { return "这次没成功，建议重启后再试" }
         if petRunning { return "正在桌面上自由活动" }
@@ -351,7 +351,7 @@ struct ContentView: View {
             MugiBadge(size: 78)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
-                    Text("麦麦 · Mugi")
+                    Text("二狗")
                         .font(.title2.weight(.bold))
                         .foregroundColor(headerForeground)
                     Text("v\(Self.appVersion)")
@@ -426,7 +426,7 @@ struct ContentView: View {
     }
 
     private var footer: some View {
-        Text("Mugi 桌面柴犬 · v\(Self.appVersion) (\(Self.buildNumber))")
+        Text("二狗桌面柴犬 · v\(Self.appVersion) (\(Self.buildNumber))")
             .font(.caption2)
             .foregroundColor(.secondary)
             .frame(maxWidth: .infinity)
@@ -518,16 +518,16 @@ struct ContentView: View {
         VStack(spacing: 16) {
             card {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("把麦麦放到桌面上")
+                    Text("把二狗放到桌面上")
                         .font(.headline)
-                    Text("Mugi 同款卡通柴犬，直接住进 SpringBoard，不靠 App 驱动，关掉 App 也会继续玩。")
+                    Text("二狗是一只卡通柴犬，直接住进 SpringBoard，不靠 App 驱动，关掉 App 也会继续玩。")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             featureGrid
-            primaryButton(title: "放麦麦出去", icon: "pawprint.fill") { run() }
+            primaryButton(title: "放二狗出去", icon: "pawprint.fill") { run() }
                 .disabled(petRunning || isRunningSteps)
         }
     }
@@ -559,7 +559,7 @@ struct ContentView: View {
     private var activeSection: some View {
         VStack(spacing: 16) {
             featureGrid
-            primaryButton(title: "收走麦麦", icon: "tray.and.arrow.down.fill") {
+            primaryButton(title: "收走二狗", icon: "tray.and.arrow.down.fill") {
                 stop()
             }
             .disabled(stopping)
@@ -606,7 +606,7 @@ struct ContentView: View {
             .padding(.vertical, 12)
         }
         .background(Color(uiColor: .systemGroupedBackground))
-        .navigationTitle("麦麦")
+        .navigationTitle("二狗")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             DemoSetLogSink { line in
@@ -663,7 +663,7 @@ struct ContentView: View {
         phase = .kaslr
         lastStep = 1
         stopFailed = false
-        log.begin("放麦麦出去")
+        log.begin("放二狗出去")
         log.step("步骤 1/9 · " + Self.steps[0].title)
         UIApplication.shared.isIdleTimerDisabled = true
         RemoteCallRun { newPhase in
@@ -701,7 +701,7 @@ struct ContentView: View {
         stopping = true
         stopFailed = false
         stopStep = 1
-        log.begin("收走麦麦")
+        log.begin("收走二狗")
         log.step("步骤 1/5 · " + Self.stopSteps[0].title)
         UIApplication.shared.isIdleTimerDisabled = true
         RemoteCallStop({ step in

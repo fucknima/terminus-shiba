@@ -9697,43 +9697,54 @@ static BOOL RCDuoSetViewStruct(
  *   - contentsRect flips through the 16x10 atlas cell table (2700 slots);
  *   - a 1351-point position path walks the dog across the whole screen;
  *   - a discrete transform.scale.x track mirrors it at every turnaround.
- * The atlas (akamugi_film.png) and 3 of the 6 reaction sticker sets
- * (akamugi_react_<preset>_<f>.png, 14 frames each, picked by a host-side
- * LCG) load from the app bundle; three UIImageViews hold those sticker
- * animations, driven by 1/2/3 finger tap recognizers mounted on every
- * visible SpringBoard window (up to RCDuoPetMaxHosts).  All three tracks
- * are added in the same transaction as setHidden:NO, followed by the 0.4 s
- * mugi-phase-3-checkin pause.
+ * The atlas (akamugi_film.png) and 3 of the 6 speech-bubble sets
+ * (akamugi_bubble_<name>_<f>.png, 14 frames each, picked by a host-side
+ * LCG) load from the app bundle; three UIImageViews hold those bubble
+ * animations (frame -4,-21,72,26 relative to the container: above the dog's
+ * head; their layers carry a counter-mirror track so the text stays upright
+ * when the container's transform.scale.x mirrors), driven by 1/2/3 finger
+ * tap recognizers mounted on every visible SpringBoard window (up to
+ * RCDuoPetMaxHosts).  All tracks are added in the same transaction as
+ * setHidden:NO, followed by the 0.4 s mugi-phase-3-checkin pause.
  */
 
 enum {
     RCDuoPetTag = 0x53484942,           /* 'SHIB' */
     RCDuoPetMaxHosts = 8,
     RCDuoPetMaxRecognizers = 32,
-    RCDuoReactPresets = 6,
-    RCDuoReactFrames = 14,
-    RCDuoReactPick = 3,
+    RCDuoBubblePresets = 6,
+    RCDuoBubbleFrames = 14,
+    RCDuoBubblePick = 3,
 };
-static const char *const RCDuoReactNames[RCDuoReactPresets] = {
-    "sit", "wave", "beg", "tilt", "scratch", "belly",
+/* v7.8: tap quips (tools/akamugi_bubble.py renders "hello" 你好啊, "mad"
+ * 莫挨老子, "pet" 摸摸我嘛, "bark" 汪！汪！, "hungry" 饿啦, "sleepy" 困困). */
+static const char *const RCDuoBubbleNames[RCDuoBubblePresets] = {
+    "hello", "mad", "pet", "bark", "hungry", "sleepy",
 };
+/* Bubble view frame inside the 64 pt container (pt, origin top-left): the
+ * speech bubble sits above the dog's head; its tail tip lands at container
+ * (32, 5), i.e. the top centre of the dog box. */
+static const double RCDuoBubbleFrameX = -4.0;
+static const double RCDuoBubbleFrameY = -21.0;
+static const double RCDuoBubbleFrameW = 72.0;
+static const double RCDuoBubbleFrameH = 26.0;
 static const uint64_t RCDuoPetAssocKey = 0x53484942ULL;
 static const double RCDuoMugiPetSize = 64.0;   /* about one home screen icon */
 
-/* Host-side LCG + Fisher-Yates: pick RCDuoReactPick distinct presets out of
- * RCDuoReactPresets.  pick[0..2] are the 1/2/3 finger reactions. */
-static void RCDuoPickReacts(uint32_t seed, unsigned pick[RCDuoReactPick]) {
-    unsigned order[RCDuoReactPresets];
-    for (unsigned i = 0; i < RCDuoReactPresets; ++i) order[i] = i;
+/* Host-side LCG + Fisher-Yates: pick RCDuoBubblePick distinct presets out of
+ * RCDuoBubblePresets.  pick[0..2] are the 1/2/3 finger bubbles. */
+static void RCDuoPickBubbles(uint32_t seed, unsigned pick[RCDuoBubblePick]) {
+    unsigned order[RCDuoBubblePresets];
+    for (unsigned i = 0; i < RCDuoBubblePresets; ++i) order[i] = i;
     uint32_t state = seed ? seed : 0x9e3779b9u;
-    for (unsigned i = RCDuoReactPresets; i > 1; --i) {
+    for (unsigned i = RCDuoBubblePresets; i > 1; --i) {
         state = state * 1664525u + 1013904223u;
         unsigned j = (unsigned)((state >> 16) % i);
         unsigned tmp = order[i - 1];
         order[i - 1] = order[j];
         order[j] = tmp;
     }
-    for (unsigned r = 0; r < RCDuoReactPick; ++r) pick[r] = order[r];
+    for (unsigned r = 0; r < RCDuoBubblePick; ++r) pick[r] = order[r];
 }
 
 typedef struct {
@@ -10255,7 +10266,7 @@ static BOOL RCDuoRunOverlay(
     size_t offsetFilmSeconds, offsetHuge;
     size_t offsetContentsRect, offsetContentsScale;
     size_t offsetCalculationMode, offsetDiscrete, offsetScaleX;
-    size_t offsetReactSeconds;
+    size_t offsetBubbleSeconds;
     size_t offsetOne, offsetMinusOne, offsetZero;
     char table[RCDuoOverlayTableMax] = {0};
     size_t length = 0;
@@ -10280,26 +10291,26 @@ static BOOL RCDuoRunOverlay(
     RC_PET_TEXT(offsetCheckin, "0.40");
     RC_PET_TEXT(offsetFilmSeconds, "90.0");
     RC_PET_TEXT(offsetHuge, "1000000000.0");
-    RC_PET_TEXT(offsetReactSeconds, "1.1667");
+    RC_PET_TEXT(offsetBubbleSeconds, "1.1667");
     RC_PET_TEXT(offsetOne, "1.0");
     RC_PET_TEXT(offsetMinusOne, "-1.0");
     RC_PET_TEXT(offsetZero, "0.0");
 #undef RC_PET_TEXT
 
     size_t atlasPathOffset = 0;
-    size_t reactPathOffsets[RCDuoReactPick][RCDuoReactFrames];
-    unsigned reactPick[RCDuoReactPick] = {0};
-    BOOL reactOK = YES;
-    const char *reactStep = "path";
+    size_t bubblePathOffsets[RCDuoBubblePick][RCDuoBubbleFrames];
+    unsigned bubblePick[RCDuoBubblePick] = {0};
+    BOOL bubbleOK = YES;
+    const char *bubbleStep = "path";
     /* (uint32_t)(CFAbsoluteTime * 1000) saturates to 0xFFFFFFFF on arm64,
      * so fold the clock through 64 bits once; the film reuses seedClock and
-     * the reaction pick mixes its own constant into the same fold. */
+     * the bubble pick mixes its own constant into the same fold. */
     uint64_t seedClock = (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
     {
-        uint32_t reactSeed =
+        uint32_t bubbleSeed =
             (uint32_t)(seedClock ^ (seedClock >> 32)) ^ 0x7f4a7c15u;
-        if (!reactSeed) reactSeed = 0x85ebca6bu;
-        RCDuoPickReacts(reactSeed, reactPick);
+        if (!bubbleSeed) bubbleSeed = 0x85ebca6bu;
+        RCDuoPickBubbles(bubbleSeed, bubblePick);
     }
 #define RC_PET_PATH(variable, pathObject) do { \
     const char *_rep = [(pathObject) fileSystemRepresentation]; \
@@ -10324,32 +10335,32 @@ static BOOL RCDuoRunOverlay(
         }
         RC_PET_PATH(atlasPathOffset, path);
     }
-    /* 3 picked presets x 14 sticker PNGs: a missing sticker only degrades
-     * the reaction overlay (the film keeps playing), so record the step and
+    /* 3 picked phrases x 14 bubble PNGs: a missing bubble only degrades
+     * the tap bubble overlay (the film keeps playing), so record the step and
      * stop filling the table instead of failing the whole run. */
-    for (unsigned r = 0; reactOK && r < RCDuoReactPick; ++r) {
-        const char *preset = RCDuoReactNames[reactPick[r]];
-        for (unsigned f = 0; f < RCDuoReactFrames; ++f) {
+    for (unsigned r = 0; bubbleOK && r < RCDuoBubblePick; ++r) {
+        const char *preset = RCDuoBubbleNames[bubblePick[r]];
+        for (unsigned f = 0; f < RCDuoBubbleFrames; ++f) {
             char name[48];
-            int n = snprintf(name, sizeof(name), "akamugi_react_%s_%u",
+            int n = snprintf(name, sizeof(name), "akamugi_bubble_%s_%u",
                 preset, f);
             NSString *resource = (n > 0 && n < (int)sizeof(name)) ?
                 [NSString stringWithUTF8String:name] : nil;
             NSString *path = resource ?
                 [bundle pathForResource:resource ofType:@"png"] : nil;
             if (!path.length) {
-                reactOK = NO;
-                reactStep = "path";
+                bubbleOK = NO;
+                bubbleStep = "path";
                 break;
             }
             const char *rep = [path fileSystemRepresentation];
             size_t len = strlen(rep) + 1;
             if (length + len > sizeof(table)) {
-                reactOK = NO;
-                reactStep = "path";
+                bubbleOK = NO;
+                bubbleStep = "path";
                 break;
             }
-            reactPathOffsets[r][f] = length;
+            bubblePathOffsets[r][f] = length;
             memcpy(table + length, rep, len);
             length += len;
         }
@@ -10554,7 +10565,7 @@ static BOOL RCDuoRunOverlay(
         return NO;
     }
 
-    /* ---- the window, the film view and the three reaction views ---- */
+    /* ---- the window, the film view and the three speech-bubble views ---- */
     uint64_t app = 0, windows = 0, firstWindow = 0, scene = 0;
     if (!RCDuoMugiMsg(&setup, setup.appClass, "sharedApplication", 0, 0, 0, 0,
             0, &app) || !app ||
@@ -10666,63 +10677,73 @@ static BOOL RCDuoRunOverlay(
                 scaleNumber, keyContentsScale, 0, 0, NULL)) return NO;
     }
 
-    uint64_t reactViews[RCDuoReactPick] = {0};
+    uint64_t bubbleViews[RCDuoBubblePick] = {0};
+    uint64_t bubbleLayers[RCDuoBubblePick] = {0};
     {
-        if (reactOK && (!imageClass || !imageViewClass)) {
-            reactOK = NO;
-            reactStep = "symbols";
+        if (bubbleOK && (!imageClass || !imageViewClass)) {
+            bubbleOK = NO;
+            bubbleStep = "symbols";
         }
         void *savedErrorRef = setup.errorRef;
         setup.errorRef = NULL;
-        for (unsigned r = 0; reactOK && r < RCDuoReactPick; ++r) {
-            uint64_t imagePtrs[RCDuoReactFrames] = {0};
+        for (unsigned r = 0; bubbleOK && r < RCDuoBubblePick; ++r) {
+            uint64_t imagePtrs[RCDuoBubbleFrames] = {0};
             uint64_t view = 0, imageArray = 0;
-            for (unsigned f = 0; f < RCDuoReactFrames && reactOK; ++f) {
+            for (unsigned f = 0; f < RCDuoBubbleFrames && bubbleOK; ++f) {
                 uint64_t pathString = 0, image = 0;
-                if (!RCDuoMugiString(&setup, reactPathOffsets[r][f],
+                if (!RCDuoMugiString(&setup, bubblePathOffsets[r][f],
                         &pathString)) {
-                    reactStep = "path"; reactOK = NO; break;
+                    bubbleStep = "path"; bubbleOK = NO; break;
                 }
                 if (!RCDuoMugiMsg(&setup, imageClass,
                         "imageWithContentsOfFile:", 1, pathString, 0, 0, 0,
                         &image) || !image) {
-                    reactStep = "image"; reactOK = NO; break;
+                    bubbleStep = "image"; bubbleOK = NO; break;
                 }
                 imagePtrs[f] = image;
             }
-            if (!reactOK) break;
+            if (!bubbleOK) break;
             if (!RCDuoMugiArrayFromObjects(&setup, arrayBuffer, imagePtrs,
-                    RCDuoReactFrames, @"amakugi-react-images", &imageArray) ||
+                    RCDuoBubbleFrames, @"amakugi-bubble-images", &imageArray) ||
                 !imageArray) {
-                reactStep = "array"; reactOK = NO; break;
+                bubbleStep = "array"; bubbleOK = NO; break;
             }
             if (!RCDuoMugiMsg(&setup, imageViewClass, "alloc", 0, 0, 0, 0, 0,
                     &view) || !view ||
                 !RCDuoMugiMsg(&setup, view, "init", 0, 0, 0, 0, 0, &view) ||
                 !view ||
-                !RCDuoMugiSetViewRect(&setup, view, 0.0, 0.0, petSize,
-                    petSize) ||
+                !RCDuoMugiSetViewRect(&setup, view, RCDuoBubbleFrameX,
+                    RCDuoBubbleFrameY, RCDuoBubbleFrameW,
+                    RCDuoBubbleFrameH) ||
                 !RCDuoMugiMsg(&setup, view, "setContentMode:", 1, 1, 0, 0, 0,
                     NULL) ||
                 !RCDuoMugiMsg(&setup, view, "setAnimationImages:", 1,
                     imageArray, 0, 0, 0, NULL) ||
                 !RCDuoMugiSetDouble(&setup, view, "setAnimationDuration:",
-                    offsetReactSeconds) ||
+                    offsetBubbleSeconds) ||
                 !RCDuoMugiMsg(&setup, view, "setAnimationRepeatCount:", 1, 1,
                     0, 0, 0, NULL) ||
                 !RCDuoMugiMsg(&setup, container, "addSubview:", 1, view, 0, 0,
                     0, NULL)) {
-                reactStep = "view"; reactOK = NO; break;
+                bubbleStep = "view"; bubbleOK = NO; break;
             }
-            reactViews[r] = view;
+            {
+                uint64_t viewLayer = 0;
+                if (!RCDuoMugiMsg(&setup, view, "layer", 0, 0, 0, 0, 0,
+                        &viewLayer) || !viewLayer) {
+                    bubbleStep = "view"; bubbleOK = NO; break;
+                }
+                bubbleLayers[r] = viewLayer;
+            }
+            bubbleViews[r] = view;
         }
         setup.errorRef = savedErrorRef;
-        if (reactOK)
+        if (bubbleOK)
             RCLog(logger,
-                @"RC DUO REACT b=files=1 presets=6 pick=%d,%d,%d frames=14",
-                (int)reactPick[0], (int)reactPick[1], (int)reactPick[2]);
+                @"RC DUO BUBBLE b=files=1 presets=6 pick=%d,%d,%d frames=14",
+                (int)bubblePick[0], (int)bubblePick[1], (int)bubblePick[2]);
         else
-            RCLog(logger, @"RC DUO REACT b=0 step=%s", reactStep);
+            RCLog(logger, @"RC DUO BUBBLE b=0 step=%s", bubbleStep);
     }
 
     if (!RCDuoMugiMsg(&setup, window, "addSubview:", 1, container, 0, 0, 0,
@@ -10739,7 +10760,7 @@ static BOOL RCDuoRunOverlay(
             setup.buffer + offsetPause, atofFn, runLoopFn, runLoopMode,
             logger, error, @"mugi-phase-2")) return NO;
 
-    if (reactViews[0] && reactViews[1] && reactViews[2]) {
+    if (bubbleViews[0] && bubbleViews[1] && bubbleViews[2]) {
         uint64_t startAnimatingSelector = RCDuoSelector(signer,
                                                         "startAnimating");
         if (!startAnimatingSelector || !tapClass) return NO;
@@ -10788,13 +10809,13 @@ static BOOL RCDuoRunOverlay(
         uint64_t recPtrs[RCDuoPetMaxRecognizers] = {0};
         unsigned recCount = 0;
         for (unsigned h = 0; h < hostCount; ++h) {
-            for (unsigned r = 0; r < RCDuoReactPick; ++r) {
+            for (unsigned r = 0; r < RCDuoBubblePick; ++r) {
                 uint64_t recognizer = 0;
                 if (recCount >= RCDuoPetMaxRecognizers ||
                     !RCDuoMugiMsg(&setup, tapClass, "alloc", 0, 0, 0, 0, 0,
                         &recognizer) ||
                     !RCDuoMugiMsg(&setup, recognizer,
-                        "initWithTarget:action:", 2, reactViews[r],
+                        "initWithTarget:action:", 2, bubbleViews[r],
                         startAnimatingSelector, 0, 0, &recognizer) ||
                     !recognizer ||
                     !RCDuoMugiMsg(&setup, recognizer,
@@ -10840,8 +10861,17 @@ static BOOL RCDuoRunOverlay(
         !RCDuoMugiMsg(&setup, containerLayer, "addAnimation:forKey:", 2,
             moveAnimation, keyPosition, 0, 0, NULL) ||
         !RCDuoMugiMsg(&setup, containerLayer, "addAnimation:forKey:", 2,
-            mirrorAnimation, keyScaleX, 0, 0, NULL) ||
-        !RCDuoMugiMsg(&setup, window, "setHidden:", 1, 0, 0, 0, 0, NULL))
+            mirrorAnimation, keyScaleX, 0, 0, NULL)) return NO;
+    /* v7.8: the bubble subviews inherit the container's mirror; giving each
+     * bubble layer the same +/-1 scale.x track makes container * bubble = 1
+     * so the quip stays upright while the dog turns around. */
+    for (unsigned r = 0; bubbleOK && r < RCDuoBubblePick; ++r) {
+        if (!bubbleLayers[r]) continue;
+        if (!RCDuoMugiMsg(&setup, bubbleLayers[r],
+                "addAnimation:forKey:", 2, mirrorAnimation, keyScaleX, 0, 0,
+                NULL)) return NO;
+    }
+    if (!RCDuoMugiMsg(&setup, window, "setHidden:", 1, 0, 0, 0, 0, NULL))
         return NO;
     gRCDuoOverlayWindow = window;
 

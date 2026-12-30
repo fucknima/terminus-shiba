@@ -1,0 +1,461 @@
+{
+ "schema": 1,
+ "cell": [
+  216,
+  78
+ ],
+ "frames": 14,
+ "fps": 12,
+ "phrases": {
+  "hello": {
+   "phrase": "你好啊",
+   "frames": [
+    {
+     "file": "akamugi_bubble_hello_0.png",
+     "bytes": 5298,
+     "sha256": "cccbf70c1a26a99414ba0354b05d5df85fe8209ff622388ce537170a3c95152d"
+    },
+    {
+     "file": "akamugi_bubble_hello_1.png",
+     "bytes": 8597,
+     "sha256": "3d8aa40cea08d595ed9d4bacecbb9cb5903125b3863b02321c19e9092a115b41"
+    },
+    {
+     "file": "akamugi_bubble_hello_2.png",
+     "bytes": 10950,
+     "sha256": "a723e7614386cc0984649edae75f265e4f16317534122a3b205842759e278dbc"
+    },
+    {
+     "file": "akamugi_bubble_hello_3.png",
+     "bytes": 10950,
+     "sha256": "a723e7614386cc0984649edae75f265e4f16317534122a3b205842759e278dbc"
+    },
+    {
+     "file": "akamugi_bubble_hello_4.png",
+     "bytes": 10950,
+     "sha256": "a723e7614386cc0984649edae75f265e4f16317534122a3b205842759e278dbc"
+    },
+    {
+     "file": "akamugi_bubble_hello_5.png",
+     "bytes": 10950,
+     "sha256": "a723e7614386cc0984649edae75f265e4f16317534122a3b205842759e278dbc"
+    },
+    {
+     "file": "akamugi_bubble_hello_6.png",
+     "bytes": 10950,
+     "sha256": "a723e7614386cc0984649edae75f265e4f16317534122a3b205842759e278dbc"
+    },
+    {
+     "file": "akamugi_bubble_hello_7.png",
+     "bytes": 10950,
+     "sha256": "a723e7614386cc0984649edae75f265e4f16317534122a3b205842759e278dbc"
+    },
+    {
+     "file": "akamugi_bubble_hello_8.png",
+     "bytes": 10950,
+     "sha256": "a723e7614386cc0984649edae75f265e4f16317534122a3b205842759e278dbc"
+    },
+    {
+     "file": "akamugi_bubble_hello_9.png",
+     "bytes": 10950,
+     "sha256": "a723e7614386cc0984649edae75f265e4f16317534122a3b205842759e278dbc"
+    },
+    {
+     "file": "akamugi_bubble_hello_10.png",
+     "bytes": 8706,
+     "sha256": "50b3dba25789e96dbdf4e0867754b25b7f798c616b42e2eda7baf33c4f751d55"
+    },
+    {
+     "file": "akamugi_bubble_hello_11.png",
+     "bytes": 5253,
+     "sha256": "b2f1dd1eafb1ea78d3a7727b31f252f892920f0bab1425681b4adb1a155edb6e"
+    },
+    {
+     "file": "akamugi_bubble_hello_12.png",
+     "bytes": 145,
+     "sha256": "f326e98afb6d4b3ca6a7a500348b0e83d1abf51216b9ef139b1a984f3c5f2124"
+    },
+    {
+     "file": "akamugi_bubble_hello_13.png",
+     "bytes": 145,
+     "sha256": "f326e98afb6d4b3ca6a7a500348b0e83d1abf51216b9ef139b1a984f3c5f2124"
+    }
+   ]
+  },
+  "mad": {
+   "phrase": "莫挨老子",
+   "frames": [
+    {
+     "file": "akamugi_bubble_mad_0.png",
+     "bytes": 6084,
+     "sha256": "1f4e730fa2bbd07475e850f22d00319a91d1634680209eb118126c6d8fea7c65"
+    },
+    {
+     "file": "akamugi_bubble_mad_1.png",
+     "bytes": 9796,
+     "sha256": "c5175289a9d743f8d8aedf30fc3c0a1bfbc07113c012c217b3e6d6a1d1c4c83d"
+    },
+    {
+     "file": "akamugi_bubble_mad_2.png",
+     "bytes": 12333,
+     "sha256": "f94932c92330915c4d8f9a575c24051e5be8ba69521a8abd9b70b1a177c68ce2"
+    },
+    {
+     "file": "akamugi_bubble_mad_3.png",
+     "bytes": 12333,
+     "sha256": "f94932c92330915c4d8f9a575c24051e5be8ba69521a8abd9b70b1a177c68ce2"
+    },
+    {
+     "file": "akamugi_bubble_mad_4.png",
+     "bytes": 12333,
+     "sha256": "f94932c92330915c4d8f9a575c24051e5be8ba69521a8abd9b70b1a177c68ce2"
+    },
+    {
+     "file": "akamugi_bubble_mad_5.png",
+     "bytes": 12333,
+     "sha256": "f94932c92330915c4d8f9a575c24051e5be8ba69521a8abd9b70b1a177c68ce2"
+    },
+    {
+     "file": "akamugi_bubble_mad_6.png",
+     "bytes": 12333,
+     "sha256": "f94932c92330915c4d8f9a575c24051e5be8ba69521a8abd9b70b1a177c68ce2"
+    },
+    {
+     "file": "akamugi_bubble_mad_7.png",
+     "bytes": 12333,
+     "sha256": "f94932c92330915c4d8f9a575c24051e5be8ba69521a8abd9b70b1a177c68ce2"
+    },
+    {
+     "file": "akamugi_bubble_mad_8.png",
+     "bytes": 12333,
+     "sha256": "f94932c92330915c4d8f9a575c24051e5be8ba69521a8abd9b70b1a177c68ce2"
+    },
+    {
+     "file": "akamugi_bubble_mad_9.png",
+     "bytes": 12333,
+     "sha256": "f94932c92330915c4d8f9a575c24051e5be8ba69521a8abd9b70b1a177c68ce2"
+    },
+    {
+     "file": "akamugi_bubble_mad_10.png",
+     "bytes": 9943,
+     "sha256": "210eab24360ba2d4adcaffa562a196000971182885b7d77f0cd0b0c4c10eb391"
+    },
+    {
+     "file": "akamugi_bubble_mad_11.png",
+     "bytes": 6092,
+     "sha256": "6fecfcc0a955f3ca75cfdc2eb41985bc9444c5001acadb4a7ec360f40e28ff80"
+    },
+    {
+     "file": "akamugi_bubble_mad_12.png",
+     "bytes": 145,
+     "sha256": "f326e98afb6d4b3ca6a7a500348b0e83d1abf51216b9ef139b1a984f3c5f2124"
+    },
+    {
+     "file": "akamugi_bubble_mad_13.png",
+     "bytes": 145,
+     "sha256": "f326e98afb6d4b3ca6a7a500348b0e83d1abf51216b9ef139b1a984f3c5f2124"
+    }
+   ]
+  },
+  "pet": {
+   "phrase": "摸摸我嘛",
+   "frames": [
+    {
+     "file": "akamugi_bubble_pet_0.png",
+     "bytes": 6561,
+     "sha256": "19b8e1129dafb52a0db551a9a8559dbd886f234b64aac0c0e67d382d89c90b7c"
+    },
+    {
+     "file": "akamugi_bubble_pet_1.png",
+     "bytes": 10829,
+     "sha256": "17f0bd133bc302f4a561460b88d10d5f8834d307c00834d6b99c7089718e9bbd"
+    },
+    {
+     "file": "akamugi_bubble_pet_2.png",
+     "bytes": 14021,
+     "sha256": "75e7d9364559d3aae09175c69544febd6c29adfebff2112a7009d9d746ff4f71"
+    },
+    {
+     "file": "akamugi_bubble_pet_3.png",
+     "bytes": 14021,
+     "sha256": "75e7d9364559d3aae09175c69544febd6c29adfebff2112a7009d9d746ff4f71"
+    },
+    {
+     "file": "akamugi_bubble_pet_4.png",
+     "bytes": 14021,
+     "sha256": "75e7d9364559d3aae09175c69544febd6c29adfebff2112a7009d9d746ff4f71"
+    },
+    {
+     "file": "akamugi_bubble_pet_5.png",
+     "bytes": 14021,
+     "sha256": "75e7d9364559d3aae09175c69544febd6c29adfebff2112a7009d9d746ff4f71"
+    },
+    {
+     "file": "akamugi_bubble_pet_6.png",
+     "bytes": 14021,
+     "sha256": "75e7d9364559d3aae09175c69544febd6c29adfebff2112a7009d9d746ff4f71"
+    },
+    {
+     "file": "akamugi_bubble_pet_7.png",
+     "bytes": 14021,
+     "sha256": "75e7d9364559d3aae09175c69544febd6c29adfebff2112a7009d9d746ff4f71"
+    },
+    {
+     "file": "akamugi_bubble_pet_8.png",
+     "bytes": 14021,
+     "sha256": "75e7d9364559d3aae09175c69544febd6c29adfebff2112a7009d9d746ff4f71"
+    },
+    {
+     "file": "akamugi_bubble_pet_9.png",
+     "bytes": 14021,
+     "sha256": "75e7d9364559d3aae09175c69544febd6c29adfebff2112a7009d9d746ff4f71"
+    },
+    {
+     "file": "akamugi_bubble_pet_10.png",
+     "bytes": 10679,
+     "sha256": "59ae63b58bfdb370a367ee9bcbda5a3293b6bd99939963a17197b3025af8e7fc"
+    },
+    {
+     "file": "akamugi_bubble_pet_11.png",
+     "bytes": 6507,
+     "sha256": "e03abc64124e9da830f1fb5cfedd9560000e09ffd43db361bd5061a08d188c5e"
+    },
+    {
+     "file": "akamugi_bubble_pet_12.png",
+     "bytes": 145,
+     "sha256": "f326e98afb6d4b3ca6a7a500348b0e83d1abf51216b9ef139b1a984f3c5f2124"
+    },
+    {
+     "file": "akamugi_bubble_pet_13.png",
+     "bytes": 145,
+     "sha256": "f326e98afb6d4b3ca6a7a500348b0e83d1abf51216b9ef139b1a984f3c5f2124"
+    }
+   ]
+  },
+  "bark": {
+   "phrase": "汪！汪！",
+   "frames": [
+    {
+     "file": "akamugi_bubble_bark_0.png",
+     "bytes": 5038,
+     "sha256": "1a2ce3eec787fa251ebdb66a5c391cae3c38e552a9ef9032c00ef84dffad2d50"
+    },
+    {
+     "file": "akamugi_bubble_bark_1.png",
+     "bytes": 7764,
+     "sha256": "c17c16fbbc19545b92adf2085c0148c79b494b6b51dc33f40ace34b23020b7e8"
+    },
+    {
+     "file": "akamugi_bubble_bark_2.png",
+     "bytes": 9567,
+     "sha256": "f5b3d325a8d22ca36455dfe3e4836dc9864e9a0fff88419f6a7728369a9be13d"
+    },
+    {
+     "file": "akamugi_bubble_bark_3.png",
+     "bytes": 9567,
+     "sha256": "f5b3d325a8d22ca36455dfe3e4836dc9864e9a0fff88419f6a7728369a9be13d"
+    },
+    {
+     "file": "akamugi_bubble_bark_4.png",
+     "bytes": 9567,
+     "sha256": "f5b3d325a8d22ca36455dfe3e4836dc9864e9a0fff88419f6a7728369a9be13d"
+    },
+    {
+     "file": "akamugi_bubble_bark_5.png",
+     "bytes": 9567,
+     "sha256": "f5b3d325a8d22ca36455dfe3e4836dc9864e9a0fff88419f6a7728369a9be13d"
+    },
+    {
+     "file": "akamugi_bubble_bark_6.png",
+     "bytes": 9567,
+     "sha256": "f5b3d325a8d22ca36455dfe3e4836dc9864e9a0fff88419f6a7728369a9be13d"
+    },
+    {
+     "file": "akamugi_bubble_bark_7.png",
+     "bytes": 9567,
+     "sha256": "f5b3d325a8d22ca36455dfe3e4836dc9864e9a0fff88419f6a7728369a9be13d"
+    },
+    {
+     "file": "akamugi_bubble_bark_8.png",
+     "bytes": 9567,
+     "sha256": "f5b3d325a8d22ca36455dfe3e4836dc9864e9a0fff88419f6a7728369a9be13d"
+    },
+    {
+     "file": "akamugi_bubble_bark_9.png",
+     "bytes": 9567,
+     "sha256": "f5b3d325a8d22ca36455dfe3e4836dc9864e9a0fff88419f6a7728369a9be13d"
+    },
+    {
+     "file": "akamugi_bubble_bark_10.png",
+     "bytes": 7492,
+     "sha256": "5d9dba719a370409b4e4474cffa96306959d22a03deda86e3d1eb83b6391f18a"
+    },
+    {
+     "file": "akamugi_bubble_bark_11.png",
+     "bytes": 4730,
+     "sha256": "09e148479cc3c15335d0572601a83474d59fa33ce9ae3294e3502e6351d3dd55"
+    },
+    {
+     "file": "akamugi_bubble_bark_12.png",
+     "bytes": 145,
+     "sha256": "f326e98afb6d4b3ca6a7a500348b0e83d1abf51216b9ef139b1a984f3c5f2124"
+    },
+    {
+     "file": "akamugi_bubble_bark_13.png",
+     "bytes": 145,
+     "sha256": "f326e98afb6d4b3ca6a7a500348b0e83d1abf51216b9ef139b1a984f3c5f2124"
+    }
+   ]
+  },
+  "hungry": {
+   "phrase": "饿啦",
+   "frames": [
+    {
+     "file": "akamugi_bubble_hungry_0.png",
+     "bytes": 4557,
+     "sha256": "9c9f85e60d8e4e377c1be913991553822f52e442baf342c393a0cc4ec17c9868"
+    },
+    {
+     "file": "akamugi_bubble_hungry_1.png",
+     "bytes": 7292,
+     "sha256": "6a1c0b90929edc873b489d7eff983fa2d560c56a2f806ebd7e84276bada7f696"
+    },
+    {
+     "file": "akamugi_bubble_hungry_2.png",
+     "bytes": 9290,
+     "sha256": "3b56f49e71834e3ab2b08c859ecd91120b0b48a8426487515d836cded0728353"
+    },
+    {
+     "file": "akamugi_bubble_hungry_3.png",
+     "bytes": 9290,
+     "sha256": "3b56f49e71834e3ab2b08c859ecd91120b0b48a8426487515d836cded0728353"
+    },
+    {
+     "file": "akamugi_bubble_hungry_4.png",
+     "bytes": 9290,
+     "sha256": "3b56f49e71834e3ab2b08c859ecd91120b0b48a8426487515d836cded0728353"
+    },
+    {
+     "file": "akamugi_bubble_hungry_5.png",
+     "bytes": 9290,
+     "sha256": "3b56f49e71834e3ab2b08c859ecd91120b0b48a8426487515d836cded0728353"
+    },
+    {
+     "file": "akamugi_bubble_hungry_6.png",
+     "bytes": 9290,
+     "sha256": "3b56f49e71834e3ab2b08c859ecd91120b0b48a8426487515d836cded0728353"
+    },
+    {
+     "file": "akamugi_bubble_hungry_7.png",
+     "bytes": 9290,
+     "sha256": "3b56f49e71834e3ab2b08c859ecd91120b0b48a8426487515d836cded0728353"
+    },
+    {
+     "file": "akamugi_bubble_hungry_8.png",
+     "bytes": 9290,
+     "sha256": "3b56f49e71834e3ab2b08c859ecd91120b0b48a8426487515d836cded0728353"
+    },
+    {
+     "file": "akamugi_bubble_hungry_9.png",
+     "bytes": 9290,
+     "sha256": "3b56f49e71834e3ab2b08c859ecd91120b0b48a8426487515d836cded0728353"
+    },
+    {
+     "file": "akamugi_bubble_hungry_10.png",
+     "bytes": 7434,
+     "sha256": "5d55b947e9528bbff77d83d39de3983350becafcfe62dd7670f9cfe01ce20ee6"
+    },
+    {
+     "file": "akamugi_bubble_hungry_11.png",
+     "bytes": 4530,
+     "sha256": "d1c2affc98e9e71fe2921d1d2686c5f493469dd6f1c1eb136f932b4a9c9e2781"
+    },
+    {
+     "file": "akamugi_bubble_hungry_12.png",
+     "bytes": 145,
+     "sha256": "f326e98afb6d4b3ca6a7a500348b0e83d1abf51216b9ef139b1a984f3c5f2124"
+    },
+    {
+     "file": "akamugi_bubble_hungry_13.png",
+     "bytes": 145,
+     "sha256": "f326e98afb6d4b3ca6a7a500348b0e83d1abf51216b9ef139b1a984f3c5f2124"
+    }
+   ]
+  },
+  "sleepy": {
+   "phrase": "困困",
+   "frames": [
+    {
+     "file": "akamugi_bubble_sleepy_0.png",
+     "bytes": 4268,
+     "sha256": "4e7518502bdceb20e0242d205e09750b9fc20d239df9be39e3e24543c3adb345"
+    },
+    {
+     "file": "akamugi_bubble_sleepy_1.png",
+     "bytes": 6657,
+     "sha256": "dcad24865ec1b4d29d1aafe5002a9b84fbf756ae6b64b3f216d19197583595d9"
+    },
+    {
+     "file": "akamugi_bubble_sleepy_2.png",
+     "bytes": 8156,
+     "sha256": "6e71233e2ab138eb14a8308fe93fe50b17985294461755c716d7257744f70724"
+    },
+    {
+     "file": "akamugi_bubble_sleepy_3.png",
+     "bytes": 8156,
+     "sha256": "6e71233e2ab138eb14a8308fe93fe50b17985294461755c716d7257744f70724"
+    },
+    {
+     "file": "akamugi_bubble_sleepy_4.png",
+     "bytes": 8156,
+     "sha256": "6e71233e2ab138eb14a8308fe93fe50b17985294461755c716d7257744f70724"
+    },
+    {
+     "file": "akamugi_bubble_sleepy_5.png",
+     "bytes": 8156,
+     "sha256": "6e71233e2ab138eb14a8308fe93fe50b17985294461755c716d7257744f70724"
+    },
+    {
+     "file": "akamugi_bubble_sleepy_6.png",
+     "bytes": 8156,
+     "sha256": "6e71233e2ab138eb14a8308fe93fe50b17985294461755c716d7257744f70724"
+    },
+    {
+     "file": "akamugi_bubble_sleepy_7.png",
+     "bytes": 8156,
+     "sha256": "6e71233e2ab138eb14a8308fe93fe50b17985294461755c716d7257744f70724"
+    },
+    {
+     "file": "akamugi_bubble_sleepy_8.png",
+     "bytes": 8156,
+     "sha256": "6e71233e2ab138eb14a8308fe93fe50b17985294461755c716d7257744f70724"
+    },
+    {
+     "file": "akamugi_bubble_sleepy_9.png",
+     "bytes": 8156,
+     "sha256": "6e71233e2ab138eb14a8308fe93fe50b17985294461755c716d7257744f70724"
+    },
+    {
+     "file": "akamugi_bubble_sleepy_10.png",
+     "bytes": 6444,
+     "sha256": "3c55a1ec8ffb58fab3dcf07659e04a1f3bf95ceed4f9e28a65da7cf65aa696ef"
+    },
+    {
+     "file": "akamugi_bubble_sleepy_11.png",
+     "bytes": 4061,
+     "sha256": "5cca6cb077505b5fcd567ca3b6065a803d35b3fcd64b4f8ecc8c435d2b4e4f7f"
+    },
+    {
+     "file": "akamugi_bubble_sleepy_12.png",
+     "bytes": 145,
+     "sha256": "f326e98afb6d4b3ca6a7a500348b0e83d1abf51216b9ef139b1a984f3c5f2124"
+    },
+    {
+     "file": "akamugi_bubble_sleepy_13.png",
+     "bytes": 145,
+     "sha256": "f326e98afb6d4b3ca6a7a500348b0e83d1abf51216b9ef139b1a984f3c5f2124"
+    }
+   ]
+  }
+ }
+}
