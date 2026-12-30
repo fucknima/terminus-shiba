@@ -12,6 +12,12 @@
 #import <dlfcn.h>
 #import <unistd.h>
 
+static int32_t DemoSpringBoardPIDFallback(void)
+{
+    pid_t known = RCDuoLastKnownSpringBoardPID();
+    return known > 1 ? (int32_t)known : -1;
+}
+
 int32_t DemoCurrentSpringBoardPID(void)
 {
     static void *handle;
@@ -21,18 +27,18 @@ int32_t DemoCurrentSpringBoardPID(void)
             "/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices",
             RTLD_NOW);
     });
-    if (!handle) return -1;
+    if (!handle) return DemoSpringBoardPIDFallback();
     typedef BOOL (*LookupFn)(CFStringRef, pid_t *);
     LookupFn lookup =
         (LookupFn)dlsym(handle, "SBSProcessIDForDisplayIdentifier");
-    if (!lookup) return -1;
+    if (!lookup) return DemoSpringBoardPIDFallback();
     pid_t pid = 0;
     BOOL ok = lookup(CFSTR("com.apple.springboard"), &pid);
     if ((!ok || pid <= 1) &&
         !lookup(CFSTR("com.apple.SpringBoard"), &pid)) {
-        return -1;
+        return DemoSpringBoardPIDFallback();
     }
-    return pid > 1 ? (int32_t)pid : -1;
+    return pid > 1 ? (int32_t)pid : DemoSpringBoardPIDFallback();
 }
 
 static NSLock *gDemoLogSinkLock;
@@ -140,6 +146,15 @@ static BOOL RunDuo(void (^report)(DemoPhase))
     return passed;
 }
 
+static void DemoAdoptCachedSpringBoardPID(void)
+{
+    NSInteger cached = [[NSUserDefaults standardUserDefaults]
+        integerForKey:@"mugi.pet.sbpid"];
+    if (cached > 1 && cached <= INT32_MAX) {
+        RCDuoSetCachedSpringBoardPID((pid_t)cached);
+    }
+}
+
 static BOOL RunDuoStopOnce(void (^progress)(NSInteger step))
 {
     DemoLog(@"[Stop] begin");
@@ -226,6 +241,7 @@ void RemoteCallStop(void (^progress)(NSInteger step), void (^done)(BOOL))
             }
         }
         if (stepBlock) stepBlock(1);
+        DemoAdoptCachedSpringBoardPID();
         BOOL passed = RunDuoStop(stepBlock);
         ReleaseKRW();
         report(passed);
@@ -309,8 +325,16 @@ void RemoteCallRun(void (^phase)(DemoPhase))
         report(DemoPhaseFind);
         BOOL x1RemoteCall = target == RCDemoTargetDuo24A94425 ||
             target == RCDemoTargetX1Phone24A446;
+        if (x1RemoteCall) DemoAdoptCachedSpringBoardPID();
         BOOL passed = x1RemoteCall ? RunDuo(report) :
             RunLegacy(info, report);
+        if (passed && x1RemoteCall) {
+            pid_t known = RCDuoLastKnownSpringBoardPID();
+            if (known > 1) {
+                [[NSUserDefaults standardUserDefaults]
+                    setInteger:(NSInteger)known forKey:@"mugi.pet.sbpid"];
+            }
+        }
         /* The pet's animations and gesture recognisers live inside
          * SpringBoard; KRW is no longer needed once the session restored. */
         ReleaseKRW();

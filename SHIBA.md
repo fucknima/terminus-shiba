@@ -1085,3 +1085,68 @@ v7.7:
   资源/扩展/清单检查同步更新；workflow 额外验证
   `PlugIns/DemoWidgets.appex`、扩展 Info.plist 版本与 NSExtensionPointIdentifier、
   App Info.plist 的 `NSSupportsLiveActivities`。
+
+## v7.11: host-statistics cache count gate (fix 7.10 WeChat kernel panic)
+
+- **Root cause**: v7.10 attempted run panicked with `bug_type 210` (WeChat pid
+  823 tid 42503, kernel data abort `far=0` pc offset `+0x8f34b8` in the
+  kernel's memmove).  The stack/register signature is byte-for-byte identical
+  to the v7.7 WeChat panic (same slide-relative pc/backtrace/registers).
+  Disassembly of the exact 24A446 kernelcache (`/root/work/kernel.bin`, same
+  `com.apple.kernel` UUID 99771081-…) identified the cache layout:
+  `host_statistics64` caches per-flavor records in a 0x28-byte-stride array at
+  static `0xfffffe000b740100` (slot 1 = HOST_VM_INFO64, slot 2 =
+  HOST_EXTMOD_INFO64, slot 7 = HOST_CPU_LOAD_INFO / flavor 3).  Each record
+  holds `+0x00` timestamp, `+0x08` counter, `+0x10` limit, `+0x18` data
+  pointer, `+0x20` 32-bit copyout count.  The fast path does
+  `len = min(requested_count, record->count) * 4; memmove(out,
+  record->data, len)`.  `_bulk.control + 0x18` is slot 7's data pointer and
+  the panic's `x8` register is slot 7 (`0xfffffe00528c4218` − KernelCache
+  slide `0x47184000` = `0xfffffe000b740218`).  The old bulk retarget used
+  `composedWrite64AtAddress` (zero then max) on that pointer; between the two
+  ANE model loads the pointer was 0, and another process calling
+  `host_statistics64(HOST_CPU_LOAD_INFO)` did `memmove(out, NULL, 16)`.
+  Finding `x8`/`pc` also confirmed `KernelCache slide` (`0x47184000`) — not
+  `Kernel slide` (`0x4718c000`, which differs by the 0x8000 image header) —
+  is the right slide for static addresses in the outer fileset kernelcache.
+- **Count gate** (`krw_bulk.m`, `krw_internal.h`, `krw_ane_write.m`):
+  - `KRWBulkSessionState` gains `primaryCount`/`primaryCountGateClosed` and
+    `ackCount`/`ackCountGateClosed` plus `lowerRetargetCount`/
+    `monotonicRetargetCount`.
+  - After the ack cache is redirected to the primary pointer field, its
+    48-byte copyout doubles as an observer of the primary control record:
+    word 0..1 = primary pointer, word 2 = cached count at `control+0x20`.
+  - `setBulkReadDataPointer` monotonic max stores stay ungated (old/new
+    pointers are both valid).  Every lowering/uncertain composed retarget now
+    runs `closePrimaryCacheCountGate` → `zero64AtAddress(control+0x20)` →
+    poll `observePrimaryCacheCount` until zero (3 s budget) → 1 ms grace for
+    in-flight count→pointer readers → `composedWrite64AtAddress` on the
+    pointer → `waitForBulkReadDataPointer` confirms the new pointer while the
+    count is still zero → `openPrimaryCacheCountGate`
+    (`write64MaxAtAddress(control+0x20, primaryCount)` + poll until the
+    count reads back).  A concurrent `host_statistics64` caller therefore
+    always copies `min(requested, 0) == 0` words (the kernel memmove returns
+    before touching a NULL source for length 0; verified in the disassembly).
+  - The ack cache pointer redirect/restore at session begin/teardown uses the
+    same gate for `ackControl+0x20` (original count 12): gate close →
+    zero+max pointer → 1.2 s two-map visibility bound → count restore/verify
+    via a flavor-5 probe.  Teardown lowers to the original ack pointer only
+    under that gate; monotonic restores keep the max-only path.
+  - `krw_ane_write.m` guards `zero64AtAddress` and `composedWrite64AtAddress`:
+    any write overlapping `hostVMInfo64ControlBase+0x18`,
+    `bulkReadAckControlBase+0x18` or `bulkReadControlBase+0x18` is rejected
+    (`code 90`) unless the matching count gate is closed (and for the primary
+    pointer, the ack observer is ready).
+  - Visibility waits bumped from 1.5 s to 3 s; teardown emits
+    `KRW bulk cache restored lower=N monotonic=N primary_count=N` for device
+    diagnostics.
+- **Discovery PID cache** (`duo_milestone.m/.h`, `demo_run.m`,
+  `content_view.swift`): `RCDuoSetCachedSpringBoardPID` /
+  `RCDuoLastKnownSpringBoardPID`; `DemoAdoptCachedSpringBoardPID` reads
+  `mugi.pet.sbpid` from UserDefaults before 放/收 so warm sessions resolve
+  SpringBoard via the PID hash (`RC DUO DISCOVERY source=cached`) instead of
+  the allproc walk.  Successful runs write the kernel-discovered PID back to
+  UserDefaults; `DemoCurrentSpringBoardPID` falls back to the last known PID
+  when the SpringBoardServices lookup returns -1 (it did on this device).
+- Version 7.11 / build 81; audit_static.py checks the new gate/guard/PID
+  tokens and version strings.

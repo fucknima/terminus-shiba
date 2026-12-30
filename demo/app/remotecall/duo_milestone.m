@@ -233,6 +233,16 @@ static uint64_t gRCDuoOverlayWindow;
  * stop session so it does not repeat the kernel process-list walk.  Every use
  * is re-validated against the kernel p_comm and cleared on mismatch. */
 static pid_t gRCDuoLastSpringBoardPID = -1;
+
+void RCDuoSetCachedSpringBoardPID(pid_t pid) {
+    if (pid > 1) {
+        gRCDuoLastSpringBoardPID = pid;
+    }
+}
+
+pid_t RCDuoLastKnownSpringBoardPID(void) {
+    return gRCDuoLastSpringBoardPID;
+}
 /* Set only while krw_duo_remote_hide_overlay() runs its session. */
 static BOOL gRCDuoCleanupRequested;
 /* v5.7: the overlay session leaves its Mach exception action installed on

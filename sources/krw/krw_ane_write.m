@@ -44,6 +44,9 @@ static BOOL UsesH12Carrier(const KRWTarget *target) {
 - (BOOL)validateAlignedWriteAddress:(uint64_t)address
                               error:(NSError **)error;
 - (BOOL)validateMaxWriteAddress:(uint64_t)address error:(NSError **)error;
+- (BOOL)sharedHostCachePointerField:(uint64_t)address
+                              index:(NSInteger *)indexOut;
+- (BOOL)sharedHostCachePointerWriteAllowed:(uint64_t)address;
 - (BOOL)expectedFailResult:(KRWModelLoadResult *)result
                         op:(NSString *)op
                      error:(NSError **)error;
@@ -76,6 +79,54 @@ static BOOL UsesH12Carrier(const KRWTarget *target) {
             KRWHex64(address)] code:21 error:error];
     }
     return YES;
+}
+
+/* The host_statistics64 cache records (hostVMInfo64ControlBase, the ack
+ * control record and the primary bulk control record) each hold a data
+ * pointer at +0x18.  Bulk retargeting must never clear those fields unless
+ * the matching record's 32-bit copyout count at +0x20 has first been
+ * verified as zero: host_statistics64 computes min(requested, cached) and
+ * passes it to memmove, so a zero count turns a transient NULL pointer into
+ * a zero-length copy safe for every concurrent caller. */
+- (BOOL)sharedHostCachePointerField:(uint64_t)address
+                              index:(NSInteger *)indexOut {
+    if (!self.slide) return NO;
+    const uint64_t bases[3] = {
+        _target.hostVMInfo64ControlBase,
+        _target.bulkReadAckControlBase,
+        _target.bulkReadControlBase,
+    };
+    for (NSInteger i = 0; i < 3; ++i) {
+        if (!bases[i]) continue;
+        uint64_t base = 0;
+        uint64_t field = 0;
+        uint64_t fieldEnd = 0;
+        if (__builtin_add_overflow(bases[i], self.slide, &base) ||
+            __builtin_add_overflow(base, 0x18ULL, &field) ||
+            __builtin_add_overflow(field, 8ULL, &fieldEnd)) continue;
+        uint64_t addressEnd = 0;
+        if (__builtin_add_overflow(address, 8ULL, &addressEnd)) continue;
+        if (address < fieldEnd && addressEnd > field) {
+            if (indexOut) *indexOut = i;
+            return YES;
+        }
+    }
+    return NO;
+}
+
+- (BOOL)sharedHostCachePointerWriteAllowed:(uint64_t)address {
+    NSInteger index = -1;
+    if (![self sharedHostCachePointerField:address index:&index]) return YES;
+    if (!_bulk.active) return NO;
+    if (index == 1 && _bulk.ackCountGateClosed && _bulk.ackControl != 0 &&
+        address == _bulk.ackControl + 0x18) {
+        return YES;
+    }
+    if (index == 2 && _bulk.ackReady && _bulk.primaryCountGateClosed &&
+        _bulk.control != 0 && address == _bulk.control + 0x18) {
+        return YES;
+    }
+    return NO;
 }
 
 - (BOOL)expectedFailResult:(KRWModelLoadResult *)result
@@ -170,6 +221,10 @@ static BOOL UsesH12Carrier(const KRWTarget *target) {
                   error:(NSError **)error {
     if (loadResult) *loadResult = nil;
     if (![self validateAlignedWriteAddress:address error:error]) return NO;
+    if (![self sharedHostCachePointerWriteAllowed:address]) {
+        return [self fail:@"shared host-statistics cache pointer write requires a closed count gate"
+                     code:90 error:error];
+    }
     if (_target.zeroMapCount == 2 &&
         ![self prepareZeroRedirectScratchWithError:error]) return NO;
     if (_zeroTemplate.length != _target.zeroTemplateSize ||
@@ -356,6 +411,10 @@ static BOOL UsesH12Carrier(const KRWTarget *target) {
     if (zeroLoadResult) *zeroLoadResult = nil;
     if (maxLoadResult) *maxLoadResult = nil;
     if (![self validateAlignedWriteAddress:address error:error]) return NO;
+    if (![self sharedHostCachePointerWriteAllowed:address]) {
+        return [self fail:@"shared host-statistics cache pointer write requires a closed count gate"
+                     code:90 error:error];
+    }
     if (![self zero64AtAddress:address loadResult:zeroLoadResult
                          error:error]) return NO;
     if (value == 0) return YES;

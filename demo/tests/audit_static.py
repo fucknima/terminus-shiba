@@ -182,12 +182,40 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.10;" in project
-    assert "CURRENT_PROJECT_VERSION = 80;" in project
-    assert project.count("MARKETING_VERSION = 7.10;") == 4
-    assert project.count("CURRENT_PROJECT_VERSION = 80;") == 4
+    assert "MARKETING_VERSION = 7.11;" in project
+    assert "CURRENT_PROJECT_VERSION = 81;" in project
+    assert project.count("MARKETING_VERSION = 7.11;") == 4
+    assert project.count("CURRENT_PROJECT_VERSION = 81;") == 4
+    assert "MARKETING_VERSION = 7.10;" not in project
+    assert "CURRENT_PROJECT_VERSION = 80;" not in project
     assert "MARKETING_VERSION = 7.9;" not in project
     assert "CURRENT_PROJECT_VERSION = 79;" not in project
+    # v7.11: host_statistics64 cache count gate (no transient NULL pointer)
+    bulk_src = read(KRW / "krw_bulk.m")
+    for token in (
+        "closePrimaryCacheCountGate",
+        "openPrimaryCacheCountGate",
+        "closeAckCacheCountGate",
+        "openAckCacheCountGate",
+        "observePrimaryCacheCount",
+        "_bulk.control + 0x20",
+        "words[2]",
+        "KRW bulk cache restored lower=",
+    ):
+        assert token in bulk_src, f"missing in krw_bulk.m: {token}"
+    ane_write_src = read(KRW / "krw_ane_write.m")
+    assert "sharedHostCachePointerWriteAllowed" in ane_write_src
+    assert "shared host-statistics cache pointer write requires a closed count gate" in ane_write_src
+    internal_src = read(KRW / "krw_internal.h")
+    assert "primaryCountGateClosed" in internal_src
+    assert "ackCountGateClosed" in internal_src
+    assert "lowerRetargetCount" in internal_src
+    run_src = read(APP / "demo_run.m")
+    assert "DemoAdoptCachedSpringBoardPID" in run_src
+    assert "RCDuoLastKnownSpringBoardPID" in run_src
+    assert "mugi.pet.sbpid" in run_src
+    assert "RCDuoSetCachedSpringBoardPID(pid_t pid)" in duo
+    assert "RCDuoLastKnownSpringBoardPID(void)" in duo
     # v7.10: embedded WidgetKit extension for the Dynamic Island Live Activity
     assert "DemoWidgets.appex in Embed Foundation Extensions" in project
     assert 'productType = "com.apple.product-type.app-extension";' in project
@@ -261,7 +289,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.10"' in view
+    assert '"7.11"' in view
+    assert '"7.10"' not in view
     assert '"7.9"' not in view
     assert '"7.8"' not in view
     assert '"7.7"' not in view
@@ -272,7 +301,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"80"' in view
+    assert '"81"' in view
+    assert '"80"' not in view
     assert '"79"' not in view
     assert '"78"' not in view
     assert '"77"' not in view

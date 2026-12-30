@@ -865,7 +865,7 @@
 				ARCHS = arm64e;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 80;
+				CURRENT_PROJECT_VERSION = 81;
 				GENERATE_INFOPLIST_FILE = NO;
 				HEADER_SEARCH_PATHS = (
 					"$(SRCROOT)/App",
@@ -875,7 +875,7 @@
 					"$(SRCROOT)/../third_party/partial/include",
 				);
 				INFOPLIST_FILE = app/info.plist;
-				MARKETING_VERSION = 7.10;
+				MARKETING_VERSION = 7.11;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lcompression",
@@ -899,7 +899,7 @@
 				ARCHS = arm64e;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 80;
+				CURRENT_PROJECT_VERSION = 81;
 				GENERATE_INFOPLIST_FILE = NO;
 				HEADER_SEARCH_PATHS = (
 					"$(SRCROOT)/App",
@@ -909,7 +909,7 @@
 					"$(SRCROOT)/../third_party/partial/include",
 				);
 				INFOPLIST_FILE = app/info.plist;
-				MARKETING_VERSION = 7.10;
+				MARKETING_VERSION = 7.11;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lcompression",
@@ -934,7 +934,7 @@
 				ARCHS = arm64e;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 80;
+				CURRENT_PROJECT_VERSION = 81;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = app/widgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
@@ -943,7 +943,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 7.10;
+				MARKETING_VERSION = 7.11;
 				PRODUCT_BUNDLE_IDENTIFIER = com.forcequit.demo.widgets;
 				PRODUCT_NAME = DemoWidgets;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -962,7 +962,7 @@
 				ARCHS = arm64e;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 80;
+				CURRENT_PROJECT_VERSION = 81;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = app/widgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
@@ -971,7 +971,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 7.10;
+				MARKETING_VERSION = 7.11;
 				PRODUCT_BUNDLE_IDENTIFIER = com.forcequit.demo.widgets;
 				PRODUCT_NAME = DemoWidgets;
 				PROVISIONING_PROFILE_SPECIFIER = "";

@@ -169,6 +169,11 @@ typedef NS_ENUM(NSInteger, RCDuoProgressStage) {
 FOUNDATION_EXPORT void krw_duo_set_overlay_screen_size(double width,
                                                       double height);
 
+/// Seeds the discovery cache with the last known SpringBoard PID so warm
+/// sessions can resolve it through the PID hash instead of walking allproc.
+FOUNDATION_EXPORT void RCDuoSetCachedSpringBoardPID(pid_t pid);
+FOUNDATION_EXPORT pid_t RCDuoLastKnownSpringBoardPID(void);
+
 FOUNDATION_EXPORT BOOL krw_duo_remote_call(
     void (^ _Nullable progress)(NSInteger stage),
     krw_log_block_t _Nullable logger,

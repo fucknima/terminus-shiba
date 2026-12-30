@@ -56,6 +56,17 @@ typedef struct {
     uint64_t ackCurrentData;
     BOOL ackPointerUncertain;
     BOOL ackReady;
+    /* v7.11: host_statistics64 cache entries keep a 32-bit copyout count at
+     * control+0x20.  The primary and ack pointer fields are only ever cleared
+     * while their cache's count is verified zero (count gate), so another
+     * process calling host_statistics64 can never dereference a transient
+     * NULL pointer.  Counts below are the original values restored at open. */
+    uint32_t primaryCount;
+    BOOL primaryCountGateClosed;
+    uint32_t ackCount;
+    BOOL ackCountGateClosed;
+    uint64_t lowerRetargetCount;
+    uint64_t monotonicRetargetCount;
     NSUInteger windowCount;
     NSUInteger pointerPollCount;
     NSUInteger valuePollCount;
