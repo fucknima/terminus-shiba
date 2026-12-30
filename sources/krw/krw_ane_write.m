@@ -303,9 +303,14 @@ static BOOL UsesH12Carrier(const KRWTarget *target) {
                              code:23 error:error];
         }
     }
+    NSError *loadError = nil;
     KRWModelLoadResult *result = [_transport loadModelData:model
-        operation:KRWModelOperationZero error:error];
-    if (!result) return [self fail:@"zero64 transport failure" code:25 error:error];
+        operation:KRWModelOperationZero error:&loadError];
+    if (!result) {
+        return [self fail:[NSString stringWithFormat:
+            @"zero64 transport failure: %@",
+            loadError.localizedDescription ?: @"unknown"] code:25 error:error];
+    }
     // The native H12 runtime graph is structurally complete, so the parser
     // returns a live program after processing the malicious PlanarMap pair.
     // Pin that completion shape as tightly as the legacy post-store reject:
@@ -378,10 +383,15 @@ static BOOL UsesH12Carrier(const KRWTarget *target) {
         return [self fail:@"write64_max model patch failed"
                          code:26 error:error];
     }
+    NSError *loadError = nil;
     KRWModelLoadResult *result = [_transport loadModelData:model
         operation:KRWModelOperationMaximum
-        error:error];
-    if (!result) return [self fail:@"write64_max transport failure" code:27 error:error];
+        error:&loadError];
+    if (!result) {
+        return [self fail:[NSString stringWithFormat:
+            @"write64_max transport failure: %@",
+            loadError.localizedDescription ?: @"unknown"] code:27 error:error];
+    }
     BOOL redirectCompleted = _target.zeroMapCount == 2 &&
         !result.exceptionRaised && result.loaded && result.programHandle != 0 &&
         result.numInputs == 7 && result.numOutputs == 1;

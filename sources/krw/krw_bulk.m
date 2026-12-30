@@ -302,10 +302,15 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
             if (redirected) {
                 // A two-map carrier can report completion before its final
                 // mapped store is visible.  Keep the count at zero for the
-                // measured bound, then restore and verify the count.
+                // measured bound, then release the carrier slots and restore
+                // and verify the count.
                 if (_target.zeroMapCount == 2) {
                     usleep(1200 * 1000);
                 }
+                [self releaseObservedLoadResult:ackZeroResult];
+                [self releaseObservedLoadResult:ackMaxResult];
+                ackZeroResult = nil;
+                ackMaxResult = nil;
                 if (![self openAckCacheCountGate:&ackError]) {
                     redirected = NO;
                 }
@@ -555,9 +560,13 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
         return [self fail:@"primary cache count gate did not remain closed"
                          code:91 error:error];
     }
-    if (![self zero64AtAddress:_bulk.control + 0x20 error:error]) return NO;
+    KRWModelLoadResult *zeroResult = nil;
+    if (![self zero64AtAddress:_bulk.control + 0x20
+                    loadResult:&zeroResult error:error]) return NO;
     _bulk.primaryCountGateClosed = YES;
     if (![self waitForPrimaryCacheCount:0 error:error]) return NO;
+    // The zero store is visible; release its carrier slot immediately.
+    [self releaseObservedLoadResult:zeroResult];
     // Let any host_statistics64 caller that already loaded the old count
     // finish its short count->pointer sequence before the pointer is cleared.
     usleep(kBulkGateGraceMicroseconds);
@@ -572,9 +581,30 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
     }
     uint32_t restore = _bulk.primaryCount ?
         _bulk.primaryCount : _target.bulkReadCount;
+    KRWModelLoadResult *maxResult = nil;
     NSError *writeError = nil;
-    if (![self write64MaxAtAddress:_bulk.control + 0x20
-                             value:(uint64_t)restore error:&writeError]) {
+    BOOL wrote = [self write64MaxAtAddress:_bulk.control + 0x20
+                                     value:(uint64_t)restore
+                                loadResult:&maxResult
+                                     error:&writeError];
+    if (!wrote) {
+        // A transient ANE model-creation/load hiccup can be retried; an
+        // admission failure (pending unload high-water or failed unloads) is
+        // left to the caller so we do not stall behind the 30 s timeout.
+        NSString *description = writeError.localizedDescription ?: @"";
+        if ([description rangeOfString:@"admission"
+                               options:NSCaseInsensitiveSearch].location ==
+            NSNotFound) {
+            usleep(150 * 1000);
+            writeError = nil;
+            maxResult = nil;
+            wrote = [self write64MaxAtAddress:_bulk.control + 0x20
+                                         value:(uint64_t)restore
+                                    loadResult:&maxResult
+                                         error:&writeError];
+        }
+    }
+    if (!wrote) {
         return [self fail:[NSString stringWithFormat:
             @"primary cache count gate restore failed: %@",
             writeError.localizedDescription ?: @"unknown"]
@@ -587,6 +617,7 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
             waitError.localizedDescription ?: @"unknown"]
                          code:91 error:error];
     }
+    [self releaseObservedLoadResult:maxResult];
     _bulk.primaryCountGateClosed = NO;
     return YES;
 }
@@ -633,19 +664,23 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
         return [self fail:@"ack cache count gate did not remain closed"
                          code:92 error:error];
     }
-    if (![self zero64AtAddress:_bulk.ackControl + 0x20 error:error]) return NO;
+    KRWModelLoadResult *zeroResult = nil;
+    if (![self zero64AtAddress:_bulk.ackControl + 0x20
+                    loadResult:&zeroResult error:error]) return NO;
     _bulk.ackCountGateClosed = YES;
     NSError *waitError = nil;
-    if (![self waitForHostStatsFlavor:_target.bulkReadAckFlavor
-                           inputCount:_target.bulkReadAckCount
-                        returnedCount:0
-                                label:@"ack cache count gate"
-                                error:&waitError]) {
+    BOOL observedZero = [self waitForHostStatsFlavor:_target.bulkReadAckFlavor
+                                          inputCount:_target.bulkReadAckCount
+                                       returnedCount:0
+                                               label:@"ack cache count gate"
+                                               error:&waitError];
+    if (!observedZero) {
         // The two-map carrier can report completion before its mapped zero is
         // visible.  Hold the gate closed for the measured visibility bound.
         if (_target.zeroMapCount == 2) usleep(1200 * 1000);
         else usleep(50 * 1000);
     }
+    [self releaseObservedLoadResult:zeroResult];
     usleep(kBulkGateGraceMicroseconds);
     return YES;
 }
@@ -658,9 +693,27 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
     }
     uint32_t restore = _bulk.ackCount ?
         _bulk.ackCount : _target.bulkReadAckCount;
+    KRWModelLoadResult *maxResult = nil;
     NSError *writeError = nil;
-    if (![self write64MaxAtAddress:_bulk.ackControl + 0x20
-                             value:(uint64_t)restore error:&writeError]) {
+    BOOL wrote = [self write64MaxAtAddress:_bulk.ackControl + 0x20
+                                     value:(uint64_t)restore
+                                loadResult:&maxResult
+                                     error:&writeError];
+    if (!wrote) {
+        NSString *description = writeError.localizedDescription ?: @"";
+        if ([description rangeOfString:@"admission"
+                               options:NSCaseInsensitiveSearch].location ==
+            NSNotFound) {
+            usleep(150 * 1000);
+            writeError = nil;
+            maxResult = nil;
+            wrote = [self write64MaxAtAddress:_bulk.ackControl + 0x20
+                                         value:(uint64_t)restore
+                                    loadResult:&maxResult
+                                         error:&writeError];
+        }
+    }
+    if (!wrote) {
         return [self fail:[NSString stringWithFormat:
             @"ack cache count gate restore failed: %@",
             writeError.localizedDescription ?: @"unknown"]
@@ -677,6 +730,7 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
             waitError.localizedDescription ?: @"unknown"]
                          code:92 error:error];
     }
+    [self releaseObservedLoadResult:maxResult];
     _bulk.ackCountGateClosed = NO;
     return YES;
 }
@@ -768,13 +822,16 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
     if (![self waitForBulkReadDataPointer:value error:error]) {
         return NO;
     }
+    // The pointer store is visible; release the carrier slots before the
+    // count-restore load so the transport stays below its unload high-water
+    // mark.
+    [self releaseObservedLoadResult:zeroResult];
+    [self releaseObservedLoadResult:maxResult];
     if (composed) {
         if (![self openPrimaryCacheCountGate:error]) {
             return NO;
         }
     }
-    [self releaseObservedLoadResult:zeroResult];
-    [self releaseObservedLoadResult:maxResult];
     _bulk.currentData = value;
     _bulk.pointerUncertain = NO;
     ++_bulk.lowerRetargetCount;
@@ -1291,6 +1348,10 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
                                                        error:&restoreError];
                 if (ackRestored) {
                     if (_target.zeroMapCount == 2) usleep(1200 * 1000);
+                    [self releaseObservedLoadResult:ackRestoreZero];
+                    [self releaseObservedLoadResult:ackRestoreMax];
+                    ackRestoreZero = nil;
+                    ackRestoreMax = nil;
                     if (![self openAckCacheCountGate:&restoreError]) {
                         ackRestored = NO;
                     }

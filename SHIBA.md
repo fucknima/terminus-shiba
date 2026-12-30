@@ -1150,3 +1150,31 @@ v7.7:
   when the SpringBoardServices lookup returns -1 (it did on this device).
 - Version 7.11 / build 81; audit_static.py checks the new gate/guard/PID
   tokens and version strings.
+
+## v7.12: count-gate carrier release + inner transport error diagnostics
+
+- v7.11 device log reached the allproc walk under the new count gate but the
+  count-restore max write failed with the opaque `write64_max transport
+  failure` (every other load, including the gate zero and the composed
+  pointer max, succeeded immediately before it).
+- v7.12:
+  - `zero64AtAddress` / `write64MaxAtAddress` now preserve the underlying
+    `loadModelData` error text (`zero64 transport failure: …` /
+    `write64_max transport failure: …`) instead of overwriting it with the
+    generic code-25/27 message, so the next device log shows whether the
+    carrier hit admission high-water, a failed unload, model creation, or a
+    file write failure.
+  - Gate writes now capture their `KRWModelLoadResult` and acknowledge
+    (`releaseObservedLoadResult`) the carrier slot as soon as the store is
+    verified visible (primary/ack count zero store after the count poll, max
+    restore after the count-readback poll).  `setBulkReadDataPointer` releases
+    the composed zero+max results after `waitForBulkReadDataPointer` and
+    before `openPrimaryCacheCountGate`; the begin ack redirect and teardown
+    ack restore release their max result after the two-map 1.2 s bound and
+    before the count-restore max load.  This keeps the transport below its
+    4-slot pending-unload high-water mark when the extra count-restore load
+    is issued.
+  - `openPrimaryCacheCountGate` / `openAckCacheCountGate` retry the max
+    restore once after 150 ms when the failure is not an admission failure
+    (e.g., transient `_ANEModel` creation/load hiccup).
+- Version 7.12 / build 82.
