@@ -243,6 +243,19 @@ void RCDuoSetCachedSpringBoardPID(pid_t pid) {
 pid_t RCDuoLastKnownSpringBoardPID(void) {
     return gRCDuoLastSpringBoardPID;
 }
+
+/* Periodic target run-loop check-in state (set by RCDuoRunOverlay once the
+ * overlay string table is live in the target).  Long remote-call sequences
+ * keep SpringBoard's main thread inside our exception cycle; every N
+ * dispatches we execute a short CFRunLoop slice so watchdogd receives the
+ * main-thread check-in instead of killing SpringBoard mid-install. */
+static BOOL gRCDuoPeriodicCheckinReady;
+static uint64_t gRCDuoPeriodicCheckinSecondsAddress;
+static uint64_t gRCDuoPeriodicCheckinAtOfFn;
+static uint64_t gRCDuoPeriodicCheckinRunLoopFn;
+static uint64_t gRCDuoPeriodicCheckinRunLoopMode;
+static unsigned gRCDuoDispatchSinceCheckin;
+static BOOL gRCDuoPeriodicCheckinBusy;
 /* Set only while krw_duo_remote_hide_overlay() runs its session. */
 static BOOL gRCDuoCleanupRequested;
 /* v5.7: the overlay session leaves its Mach exception action installed on
@@ -6549,6 +6562,12 @@ static BOOL RCPrepareCrossProcessExceptionReply(
             @"target was already handling a Mach exception before arming");
         return NO;
     }
+    pid_t liveSpringBoard = gRCDuoLastSpringBoardPID;
+    if (liveSpringBoard > 1 &&
+        !RCVerifyLiveSpringBoardIdentity(liveSpringBoard, NULL, error,
+                                         phase)) {
+        return NO;
+    }
     if (!RCWrite64(kernelThread + o->thread_options, originalOptions,
                    error, [phase stringByAppendingString:
                        @" TH_IN_MACH_EXCEPTION clear"]) ||
@@ -9347,6 +9366,14 @@ static BOOL RCDuoWaitExceptionBounded(mach_port_t port,
     }
 }
 
+static BOOL RCDuoRemotePhasePauseString(
+    RCDuoPACSigner *signer, uint64_t targetThread,
+    uint64_t targetOriginalOptions, mach_port_t exceptionPort,
+    RCDuoExceptionMessage *pending, BOOL *pendingActive,
+    uint64_t secondsStringAddress, uint64_t atofFn, uint64_t runLoopFn,
+    uint64_t runLoopMode, krw_log_block_t logger, NSError **error,
+    NSString *phase);
+
 static BOOL RCDuoRemoteDispatch(
     RCDuoPACSigner *signer, uint64_t targetThread,
     uint64_t targetOriginalOptions, mach_port_t exceptionPort,
@@ -9360,6 +9387,31 @@ static BOOL RCDuoRemoteDispatch(
         if (error) *error = RCError(160,
             [NSString stringWithFormat:@"invalid remote dispatch %@", label]);
         return NO;
+    }
+    // Never touch the cached targetThread (or its exception port) after
+    // SpringBoard has exited/restarted: the thread allocation may already be
+    // freed and re-tagged, which would turn a stale read into an MTE panic.
+    pid_t liveSpringBoard = gRCDuoLastSpringBoardPID;
+    if (liveSpringBoard > 1 &&
+        !RCVerifyLiveSpringBoardIdentity(liveSpringBoard, NULL, error,
+                                         label)) {
+        return NO;
+    }
+    if (gRCDuoPeriodicCheckinReady && !gRCDuoPeriodicCheckinBusy) {
+        if (++gRCDuoDispatchSinceCheckin >= 48U) {
+            gRCDuoDispatchSinceCheckin = 0;
+            gRCDuoPeriodicCheckinBusy = YES;
+            BOOL checkinOK = RCDuoRemotePhasePauseString(
+                signer, targetThread, targetOriginalOptions, exceptionPort,
+                pending, pendingActive,
+                gRCDuoPeriodicCheckinSecondsAddress,
+                gRCDuoPeriodicCheckinAtOfFn,
+                gRCDuoPeriodicCheckinRunLoopFn,
+                gRCDuoPeriodicCheckinRunLoopMode, logger, error,
+                @"watchdog-checkin");
+            gRCDuoPeriodicCheckinBusy = NO;
+            if (!checkinOK) return NO;
+        }
     }
 
     uint64_t targetFunction = 0;
@@ -10239,6 +10291,9 @@ static BOOL RCDuoRunOverlay(
     RCDuoExceptionMessage *pending, BOOL *pendingActive,
     void (^progress)(NSInteger), krw_log_block_t logger, NSError **error) {
     CFAbsoluteTime overlayStarted = CFAbsoluteTimeGetCurrent();
+    gRCDuoPeriodicCheckinReady = NO;
+    gRCDuoPeriodicCheckinBusy = NO;
+    gRCDuoDispatchSinceCheckin = 0;
     uint64_t objcMsgSend = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
                                                          "objc_msgSend");
     uint64_t mallocFn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT, "malloc");
@@ -10422,6 +10477,12 @@ static BOOL RCDuoRunOverlay(
     if (!RCDuoRemoteWriteBytes(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, setjmpFn, setup.buffer,
             table, length, logger, error, @"mugi-table")) return NO;
+    gRCDuoPeriodicCheckinSecondsAddress = setup.buffer + offsetPause;
+    gRCDuoPeriodicCheckinAtOfFn = atofFn;
+    gRCDuoPeriodicCheckinRunLoopFn = runLoopFn;
+    gRCDuoPeriodicCheckinRunLoopMode = runLoopMode;
+    gRCDuoDispatchSinceCheckin = 0;
+    gRCDuoPeriodicCheckinReady = YES;
 
     arguments[0] = 0x100;
     if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
@@ -11658,6 +11719,8 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
             &pacSigner, targetThread, targetOriginalOptions, exceptionPort,
             &returnException, &pendingActive, progress, logger,
             &operationError);
+        gRCDuoPeriodicCheckinReady = NO;
+        gRCDuoPeriodicCheckinBusy = NO;
     } else if (gRCDuoCleanupRequested && validReturnTrap &&
                observedPID == springBoardPID) {
         if (progress) progress(3);

@@ -182,10 +182,12 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.13;" in project
-    assert "CURRENT_PROJECT_VERSION = 83;" in project
-    assert project.count("MARKETING_VERSION = 7.13;") == 4
-    assert project.count("CURRENT_PROJECT_VERSION = 83;") == 4
+    assert "MARKETING_VERSION = 7.14;" in project
+    assert "CURRENT_PROJECT_VERSION = 84;" in project
+    assert project.count("MARKETING_VERSION = 7.14;") == 4
+    assert project.count("CURRENT_PROJECT_VERSION = 84;") == 4
+    assert "MARKETING_VERSION = 7.13;" not in project
+    assert "CURRENT_PROJECT_VERSION = 83;" not in project
     assert "MARKETING_VERSION = 7.12;" not in project
     assert "CURRENT_PROJECT_VERSION = 82;" not in project
     assert "MARKETING_VERSION = 7.11;" not in project
@@ -217,6 +219,9 @@ def main() -> None:
     assert "primaryCountGateClosed" in internal_src
     assert "ackCountGateClosed" in internal_src
     assert "lowerRetargetCount" in internal_src
+    for token in ("gRCDuoPeriodicCheckinReady", "watchdog-checkin",
+                  "RCVerifyLiveSpringBoardIdentity(liveSpringBoard"):
+        assert token in duo, f"missing in duo_milestone.m: {token}"
     run_src = read(APP / "demo_run.m")
     assert "DemoAdoptCachedSpringBoardPID" in run_src
     assert "RCDuoLastKnownSpringBoardPID" in run_src
@@ -296,7 +301,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.13"' in view
+    assert '"7.14"' in view
+    assert '"7.13"' not in view
     assert '"7.12"' not in view
     assert '"7.11"' not in view
     assert '"7.10"' not in view
@@ -310,7 +316,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"83"' in view
+    assert '"84"' in view
+    assert '"83"' not in view
     assert '"82"' not in view
     assert '"81"' not in view
     assert '"80"' not in view
@@ -349,6 +356,10 @@ def main() -> None:
     assert "adoptBackgroundEvents" in app_swift
     assert "NSSupportsLiveActivities" in plist_text
     assert "<key>NSSupportsLiveActivities</key>" in plist_text
+    assert "<key>UIBackgroundModes</key>" in plist_text
+    assert "<string>audio</string>" in plist_text
+    assert "BackgroundAudioKeepAlive" in view
+    assert "import AVFoundation" in view
     assert (APP / "MugiVector" / "MugiVector.h").is_file()
     assert (APP / "MugiVector" / "MugiVectorData.h").is_file()
 

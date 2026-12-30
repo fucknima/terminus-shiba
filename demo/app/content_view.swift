@@ -3,6 +3,7 @@ import UIKit
 import UniformTypeIdentifiers
 import CryptoKit
 import ActivityKit
+import AVFoundation
 import Darwin
 
 // MARK: - Live log store
@@ -173,6 +174,87 @@ final class BackgroundTaskKeeper: ObservableObject {
             UIApplication.shared.endBackgroundTask(id)
             task = .invalid
         }
+    }
+}
+
+// MARK: - Silent-audio background keep-alive
+
+/// Keeps the whole process running while the user leaves the app during a
+/// long operation (kernelcache download or the 放/收 SpringBoard remote call).
+/// The app declares UIBackgroundModes=audio and plays a one-second silent PCM
+/// loop with .mixWithOthers, so the remote-call exception cycle with
+/// SpringBoard keeps running and the Dynamic Island progress keeps updating.
+final class BackgroundAudioKeepAlive {
+    static let shared = BackgroundAudioKeepAlive()
+    private var player: AVAudioPlayer?
+    private var active = false
+
+    func start() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if self.active {
+                if self.player?.isPlaying != true { self.player?.play() }
+                return
+            }
+            do {
+                let session = AVAudioSession.sharedInstance()
+                try session.setCategory(.playback, mode: .default,
+                                        options: [.mixWithOthers])
+                try session.setActive(true)
+                if self.player == nil {
+                    let url = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("shiba-keepalive.wav")
+                    try Self.writeSilentWAV(to: url)
+                    let p = try AVAudioPlayer(contentsOf: url)
+                    p.numberOfLoops = -1
+                    p.volume = 1.0
+                    p.prepareToPlay()
+                    self.player = p
+                }
+                self.player?.play()
+                self.active = true
+            } catch {
+                self.active = false
+            }
+        }
+    }
+
+    func stop() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.player?.stop()
+            self.active = false
+            try? AVAudioSession.sharedInstance().setActive(
+                false, options: [.notifyOthersOnDeactivation])
+        }
+    }
+
+    private static func writeSilentWAV(to url: URL) throws {
+        let sampleRate: UInt32 = 8000
+        let dataSize: UInt32 = sampleRate
+        func le16(_ v: UInt16) -> Data {
+            Data([UInt8(v & 0xff), UInt8((v >> 8) & 0xff)])
+        }
+        func le32(_ v: UInt32) -> Data {
+            Data([UInt8(v & 0xff), UInt8((v >> 8) & 0xff),
+                  UInt8((v >> 16) & 0xff), UInt8((v >> 24) & 0xff)])
+        }
+        var data = Data()
+        data.append("RIFF".data(using: .ascii) ?? Data())
+        data.append(le32(36 + dataSize))
+        data.append("WAVE".data(using: .ascii) ?? Data())
+        data.append("fmt ".data(using: .ascii) ?? Data())
+        data.append(le32(16))
+        data.append(le16(1))
+        data.append(le16(1))
+        data.append(le32(sampleRate))
+        data.append(le32(sampleRate))
+        data.append(le16(1))
+        data.append(le16(8))
+        data.append("data".data(using: .ascii) ?? Data())
+        data.append(le32(dataSize))
+        data.append(Data(repeating: 0x80, count: Int(dataSize)))
+        try data.write(to: url, options: .atomic)
     }
 }
 
@@ -415,6 +497,7 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
         }
         state = .matching
         bg.begin("shiba-kernel-manifest")
+        BackgroundAudioKeepAlive.shared.start()
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 20
         config.timeoutIntervalForResource = 60
@@ -428,6 +511,7 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
             if let error = error {
                 DispatchQueue.main.async {
                     self.bg.end()
+                    BackgroundAudioKeepAlive.shared.stop()
                     self.state = .failed("获取缓存清单失败：\(error.localizedDescription)。\(hint)")
                 }
                 return
@@ -436,6 +520,7 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
             if status != 200 {
                 DispatchQueue.main.async {
                     self.bg.end()
+                    BackgroundAudioKeepAlive.shared.stop()
                     self.state = .failed("获取缓存清单失败（HTTP \(status)）。\(hint)")
                 }
                 return
@@ -445,6 +530,7 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
             else {
                 DispatchQueue.main.async {
                     self.bg.end()
+                    BackgroundAudioKeepAlive.shared.stop()
                     self.state = .failed("缓存清单格式无效。\(hint)")
                 }
                 return
@@ -454,6 +540,7 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
             }) else {
                 DispatchQueue.main.async {
                     self.bg.end()
+                    BackgroundAudioKeepAlive.shared.stop()
                     self.state = .unavailable(
                         "清单里暂时没有 \(machine) / \(build) 的内核缓存，请自行寻找 kernelcache.\(machine)-\(build) 文件，然后用“从文件导入”选中它。")
                 }
@@ -540,6 +627,8 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
             DispatchQueue.main.async {
                 self.pendingEntry = nil
                 Self.savePending(nil)
+                self.bg.end()
+                BackgroundAudioKeepAlive.shared.stop()
                 self.state = .failed("内核缓存文件无效")
                 self.finishLiveActivity(status: "失败", detail: "内核缓存文件无效")
             }
@@ -554,6 +643,8 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
                 DispatchQueue.main.async {
                     self.pendingEntry = nil
                     Self.savePending(nil)
+                    self.bg.end()
+                    BackgroundAudioKeepAlive.shared.stop()
                     self.state = .failed("SHA-256 不匹配：文件损坏或不是当前机型/版本的内核缓存，请重新下载或自行寻找正确文件导入")
                     self.finishLiveActivity(status: "校验失败", detail: "SHA-256 不匹配")
                 }
@@ -564,6 +655,7 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
             self.pendingEntry = nil
             Self.savePending(nil)
             self.bg.end()
+            BackgroundAudioKeepAlive.shared.stop()
             self.state = .ready(size)
             self.finishLiveActivity(status: "下载完成",
                                     detail: "内核缓存已就绪（\(ShibaActivity.mbText(size))）")
@@ -672,6 +764,8 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
                     didFinishDownloadingTo location: URL) {
         guard let dest = Self.destinationURL else {
             DispatchQueue.main.async {
+                self.bg.end()
+                BackgroundAudioKeepAlive.shared.stop()
                 self.state = .failed("找不到 Documents 目录")
                 self.finishLiveActivity(status: "失败", detail: "找不到 Documents 目录")
             }
@@ -685,6 +779,8 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
             DispatchQueue.main.async {
                 self.pendingEntry = nil
                 Self.savePending(nil)
+                self.bg.end()
+                BackgroundAudioKeepAlive.shared.stop()
                 self.state = .failed("保存内核缓存失败：\(error.localizedDescription)")
                 self.finishLiveActivity(status: "失败", detail: "保存内核缓存失败")
             }
@@ -700,6 +796,7 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
                 self.pendingEntry = nil
                 Self.savePending(nil)
                 self.bg.end()
+                BackgroundAudioKeepAlive.shared.stop()
                 self.state = .failed("下载失败：\(error.localizedDescription)。可重试，或自行寻找 kernelcache.\(Self.deviceMachine)-\(Self.deviceBuild) 后用“从文件导入”。")
                 self.finishLiveActivity(status: "下载失败", detail: "可回到 App 重试")
             }
@@ -874,10 +971,10 @@ struct ContentView: View {
 
     private static let appVersion: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
-            as? String ?? "7.13"
+            as? String ?? "7.14"
     private static let buildNumber: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")
-            as? String ?? "83"
+            as? String ?? "84"
 
     @AppStorage("mugi.pet.running") private var petRunning = false
     @AppStorage("mugi.pet.boot") private var petBoot: Double = 0
@@ -1483,6 +1580,7 @@ struct ContentView: View {
         log.step("步骤 1/9 · " + Self.steps[0].title)
         UIApplication.shared.isIdleTimerDisabled = true
         taskKeeper.begin("shiba-run")
+        BackgroundAudioKeepAlive.shared.start()
         petActivity.start(title: "二狗 · 放二狗出去",
                           progress: 1.0 / 9.0,
                           status: "放二狗出去",
@@ -1493,6 +1591,7 @@ struct ContentView: View {
                     if mapped == .done {
                         UIApplication.shared.isIdleTimerDisabled = false
                         taskKeeper.end()
+                        BackgroundAudioKeepAlive.shared.stop()
                         petActivity.end(status: "放二狗出去完成",
                                         detail: "二狗已在桌面上")
                         petBoot = currentBootTime()
@@ -1505,6 +1604,7 @@ struct ContentView: View {
                     if mapped == .failed {
                         UIApplication.shared.isIdleTimerDisabled = false
                         taskKeeper.end()
+                        BackgroundAudioKeepAlive.shared.stop()
                         petActivity.end(status: "放二狗出去失败",
                                         detail: "回到 App 点“再试一次”")
                         phase = .failed
@@ -1535,6 +1635,7 @@ struct ContentView: View {
         log.step("步骤 1/5 · " + Self.stopSteps[0].title)
         UIApplication.shared.isIdleTimerDisabled = true
         taskKeeper.begin("shiba-stop")
+        BackgroundAudioKeepAlive.shared.start()
         petActivity.start(title: "二狗 · 收走二狗",
                           progress: 1.0 / 5.0,
                           status: "收走二狗",
@@ -1558,6 +1659,7 @@ struct ContentView: View {
             DispatchQueue.main.async {
                 UIApplication.shared.isIdleTimerDisabled = false
                 taskKeeper.end()
+                BackgroundAudioKeepAlive.shared.stop()
                 stopping = false
                 if ok {
                     petActivity.end(status: "收走二狗完成",

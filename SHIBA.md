@@ -1207,3 +1207,46 @@ v7.7:
     count 12).  This repairs the state left by a crashed or aborted previous
     session without needing a device reboot.
 - Version 7.13 / build 83.
+
+## v7.14: background execution + periodic SpringBoard check-in + stale-thread guard
+
+- v7.13 device run got past recovery, discovery, TRO takeover and the whole
+  film setup (the count-gate logs show `lower=203 monotonic=90` in the
+  discovery session, then small TRO sessions, all restoring `primary_count=4`),
+  and reached `amakugi-path-points-bytes` call 61/271.  Then the device
+  panicked with a **kernel tag check fault** in `host_statistics64` memmove:
+  `x1=0xf6fffe2eb5444930` (tag `f6`) vs expected tagged address
+  `0xf9fffe2eb5444930` — i.e. `targetThread+0xC0` (the window used for the
+  per-call `thread_options` observed write) now belonged to a freed/re-tagged
+  allocation.  The panic log's process table shows SpringBoard pid **1969**
+  while the log's target was pid **1812**: SpringBoard had been killed and
+  respawned mid-run.  The Demo app had only `beginBackgroundTask` (~30 s);
+  when the app was backgrounded during the long remote-call loop the process
+  was suspended, SpringBoard's main thread stayed parked in our exception
+  wait, watchdogd restarted SpringBoard, and the next foregrounded
+  `thread_options` write read the stale tagged thread.
+- v7.14:
+  - **Whole-process background execution** (`BackgroundAudioKeepAlive` in
+    `content_view.swift` + `UIBackgroundModes=audio` in `info.plist`): while
+    a kernelcache download or the 放/收 remote call is active it plays a
+    one-second silent 8 kHz PCM WAV loop with
+    `AVAudioSession.Category.playback` + `.mixWithOthers`, keeping the app
+    running in the background so the remote-call exception cycle and the
+    Live Activity keep going instead of being suspended after ~30 s.
+    Started/stopped in `ContentView.run()`/`stop()` and
+    `KernelCacheStore.startDownload()`/every terminal download path.
+  - **Stale-target guard before every remote access**:
+    `RCDuoRemoteDispatch` and `RCPrepareCrossProcessExceptionReply` verify
+    `RCVerifyLiveSpringBoardIdentity(gRCDuoLastSpringBoardPID, …)` before
+    touching `targetThread+thread_options` or replying; if SpringBoard has
+    exited/restarted the session aborts cleanly instead of reading a freed
+    MTE-tagged thread allocation (no kernel panic).
+  - **Periodic SpringBoard run-loop check-in** (`watchdog-checkin`):
+    after the overlay string table is live in the target, every 48 remote
+    dispatches run a short `CFRunLoopRunInMode` slice on SpringBoard's main
+    thread (same mechanism as the phase pauses, 0.25 s) so watchdogd receives
+    its main-thread check-in during long byte-write loops (film array 270
+    spills, path points 271 spills) even if a phase pause did not land on the
+    checkin timer.  Recursion guarded; liveness checked; state cleared on
+    leaving the overlay call.
+- Version 7.14 / build 84.
