@@ -772,3 +772,34 @@ Fix (`duo_milestone.m`, inside `RCSetExceptionPortWithTRODance`):
   before the unlink could still lock it, but that snapshot-to-lock span is
   milliseconds instead of the multi-second forged window.
 - Version 7.3 / build 73.
+
+## v7.4: make the takeover dummy-unlink actually engage (XNU queue_head_t layout)
+
+v7.3 device logs: setup and hide both passed (TRO seq=950 completed, overlay
+`setup_ms=7511`, `RC DUO REACT pick=1,3,5`, `RC DUO TAP hosts=8 recognizers=24`,
+hide `reuse=1 skipping_tro=1`, `gestures_removed=24`), but the log shows
+`RC DUO TRO dummy-unlink skipped=1` — the guard never engaged, so that run
+was still the old unprotected dance and only got lucky.
+
+Cause: v7.3 validated a LIST-style layout (back-pointer slots).  XNU's
+`task->threads` is a circular `queue_head_t`: each thread's
+`thread_task_threads` next (+0x418) / prev (+8) hold **thread pointers**, the
+sentinel is the queue head itself (`task + task_threads`; its next at +0,
+its prev at +8), and a middle node's prev is the previous thread, not a slot
+address.  So `*(prev)` read a thread struct instead of the dummy and the
+validation always bailed out.
+
+- `RCDuoTRODummyUnlink` now resolves the two link slots for the queue layout:
+  `prev->next` is `listHead` when prev is the head else `prev + 0x418`;
+  `next->prev` is `listHead + 8` when next is the head else
+  `next + 0x420`.  Both slots must currently point at the dummy (tag-masked
+  compare, `RCDuoTROSameNode`) before anything is written; then
+  `prev->next = rawNext`, `next->prev = rawPrev`.  Skip log now carries the
+  raw `prev/next/head` values (`dummy-unlink skipped=1 prev=… next=… head=…`).
+- `RCDuoTRODummyRelink(dummy, RCDuoTROHiddenLinks)` checks that both slots
+  still hold the values the unlink left (`slotA/expectA`, `slotB/expectB`)
+  and writes the dummy back into both; otherwise leaves the list untouched
+  (`dummy-relink failed=1`).
+- Offline circular-queue simulation covers head/middle/tail unlink → walk →
+  relink with backlink integrity; helper syntax + block syntax + audit pass.
+- Version 7.4 / build 74.

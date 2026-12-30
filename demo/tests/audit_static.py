@@ -173,10 +173,12 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.3;" in project
-    assert "CURRENT_PROJECT_VERSION = 73;" in project
-    assert project.count("MARKETING_VERSION = 7.3;") == 2
-    assert project.count("CURRENT_PROJECT_VERSION = 73;") == 2
+    assert "MARKETING_VERSION = 7.4;" in project
+    assert "CURRENT_PROJECT_VERSION = 74;" in project
+    assert project.count("MARKETING_VERSION = 7.4;") == 2
+    assert project.count("CURRENT_PROJECT_VERSION = 74;") == 2
+    assert "MARKETING_VERSION = 7.3;" not in project
+    assert "CURRENT_PROJECT_VERSION = 73;" not in project
     assert "MARKETING_VERSION = 7.2;" not in project
     assert "CURRENT_PROJECT_VERSION = 72;" not in project
     assert "MARKETING_VERSION = 7.1;" not in project
@@ -188,11 +190,13 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.3"' in view
+    assert '"7.4"' in view
+    assert '"7.3"' not in view
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"73"' in view
+    assert '"74"' in view
+    assert '"73"' not in view
     assert '"72"' not in view
     assert '"71"' not in view
     assert '"70"' not in view
