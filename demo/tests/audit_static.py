@@ -144,6 +144,10 @@ def main() -> None:
         assert project.count(f"/* {name} in Resources */") == 2, f"missing resource {name}"
         assert project.count(f"/* {name} */") == 3, f"missing file reference {name}"
     assert "akamugi_fx_" not in project, "stale akamugi_fx_ entries in project.pbxproj"
+    assert "kernelcache.iphone19,2-24A446" not in project, "kernelcache must not be bundled"
+    assert not (APP / "kernelcache.iphone19,2-24A446").exists(), "kernelcache must not be in app"
+    krw = read(KRW / "krw.m")
+    assert "documentsURL" in krw and "kernelcache.%@-%@.im4p" in krw
 
     film_png = APP / "akamugi_film.png"
     assert film_png.is_file(), "missing akamugi_film.png"
@@ -178,12 +182,14 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.8;" in project
-    assert "CURRENT_PROJECT_VERSION = 78;" in project
-    assert project.count("MARKETING_VERSION = 7.8;") == 2
-    assert project.count("CURRENT_PROJECT_VERSION = 78;") == 2
+    assert "MARKETING_VERSION = 7.9;" in project
+    assert "CURRENT_PROJECT_VERSION = 79;" in project
+    assert project.count("MARKETING_VERSION = 7.9;") == 2
+    assert project.count("CURRENT_PROJECT_VERSION = 79;") == 2
     assert "RCDuoTRODummyRelink" not in duo
     assert "RC DUO TRO dummy-relink" not in duo
+    assert "MARKETING_VERSION = 7.8;" not in project
+    assert "CURRENT_PROJECT_VERSION = 78;" not in project
     assert "MARKETING_VERSION = 7.7;" not in project
     assert "CURRENT_PROJECT_VERSION = 77;" not in project
     assert "MARKETING_VERSION = 7.6;" not in project
@@ -224,7 +230,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.8"' in view
+    assert '"7.9"' in view
+    assert '"7.8"' not in view
     assert '"7.7"' not in view
     assert '"7.6"' not in view
     assert '"7.5"' not in view
@@ -233,7 +240,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"78"' in view
+    assert '"79"' in view
+    assert '"78"' not in view
     assert '"77"' not in view
     assert '"76"' not in view
     assert '"75"' not in view
@@ -253,6 +261,11 @@ def main() -> None:
     assert "载入阿卡姆吉矢量与身体动画" not in view
     for ui in ("实时日志", "LogStore", "MugiBadge", "DemoSetLogSink"):
         assert ui in view, f"missing in content_view.swift: {ui}"
+    for ui in ("KernelCacheStore", "KernelFilePicker", "kernelcache-24A446"):
+        assert ui in view, f"missing in content_view.swift: {ui}"
+    app_swift = read(APP / "demo_app.swift")
+    assert "handleEventsForBackgroundURLSession" in app_swift
+    assert "KernelCacheStore" in app_swift
     assert (APP / "MugiVector" / "MugiVector.h").is_file()
     assert (APP / "MugiVector" / "MugiVectorData.h").is_file()
 

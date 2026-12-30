@@ -1,5 +1,7 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
+import CryptoKit
 
 // MARK: - Live log store
 
@@ -132,6 +134,210 @@ final class LogStore: ObservableObject {
     }
 }
 
+
+// MARK: - Kernel cache store (v7.9)
+
+/// The exact-build kernelcache (~23 MB) is no longer bundled in the IPA.
+/// The app downloads it from the GitHub release (background URLSession) or
+/// the user imports a copy; both land in Documents, where the KRW/KASLR code
+/// looks for kernelcache.<machine>-<build>.
+final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
+    static let shared = KernelCacheStore()
+    static let fileName = "kernelcache.iPhone19,2-24A446"
+    static let remoteURL = URL(string:
+        "https://github.com/fucknima/terminus-shiba/releases/download/kernelcache-24A446/kernelcache.iPhone19.2-24A446")!
+    static let expectedSHA256 =
+        "ce84f1d4f833d8a92a08f82f24f1d89d990d6f380870f08b60627ef45f7f6b33"
+    static let sessionIdentifier = "com.forcequit.demo.kernelcache"
+    static let minimumBytes: Int64 = 1 << 20
+
+    enum State: Equatable {
+        case missing
+        case downloading(Double)
+        case ready(Int64)
+        case failed(String)
+    }
+
+    @Published private(set) var state: State = .missing
+    var backgroundCompletionHandler: (() -> Void)?
+
+    private var session: URLSession?
+    private var task: URLSessionDownloadTask?
+
+    var isReady: Bool {
+        if case .ready = state { return true }
+        return false
+    }
+
+    static var destinationURL: URL? {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
+            .first?.appendingPathComponent(fileName)
+    }
+
+    override init() {
+        super.init()
+        refresh()
+    }
+
+    private func ensureSession() {
+        if session != nil { return }
+        let config = URLSessionConfiguration.background(
+            withIdentifier: Self.sessionIdentifier)
+        config.sessionSendsLaunchEvents = true
+        config.isDiscretionary = false
+        config.allowsCellularAccess = true
+        session = URLSession(configuration: config, delegate: self,
+                             delegateQueue: nil)
+    }
+
+    /// Called from the app delegate's background-session relaunch hook so the
+    /// same URLSession (same identifier) picks up the pending events.
+    func adoptBackgroundEvents() {
+        ensureSession()
+    }
+
+    func refresh() {
+        guard let dest = Self.destinationURL else { return }
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: dest.path),
+           let size = (attrs[.size] as? NSNumber)?.int64Value,
+           size >= Self.minimumBytes {
+            if case .downloading = state { return }
+            state = .ready(size)
+            return
+        }
+        if case .downloading = state { return }
+        state = .missing
+    }
+
+    func startDownload() {
+        if case .downloading = state { return }
+        ensureSession()
+        task?.cancel()
+        state = .downloading(0)
+        let newTask = session?.downloadTask(with: Self.remoteURL)
+        task = newTask
+        newTask?.resume()
+    }
+
+    func importFile(from url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let dest = Self.destinationURL else {
+            state = .failed("找不到 Documents 目录")
+            return
+        }
+        do {
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            guard data.count >= Int(Self.minimumBytes) else {
+                state = .failed("文件太小，不是内核缓存")
+                return
+            }
+            try data.write(to: dest, options: .atomic)
+            publish(destination: dest)
+        } catch {
+            state = .failed(error.localizedDescription)
+        }
+    }
+
+    private func publish(destination: URL) {
+        guard let attrs = try? FileManager.default.attributesOfItem(
+                atPath: destination.path),
+              let size = (attrs[.size] as? NSNumber)?.int64Value,
+              size >= Self.minimumBytes else {
+            state = .failed("内核缓存文件无效")
+            return
+        }
+        if let data = try? Data(contentsOf: destination, options: .mappedIfSafe) {
+            let digest = SHA256.hash(data: data)
+            let hex = digest.map { String(format: "%02x", $0) }.joined()
+            if hex != Self.expectedSHA256 {
+                try? FileManager.default.removeItem(at: destination)
+                state = .failed("SHA-256 不匹配：不是 iPhone19,2 / 24A446 的内核缓存")
+                return
+            }
+        }
+        DispatchQueue.main.async { [weak self] in
+            self?.state = .ready(size)
+        }
+    }
+
+    // MARK: URLSessionDownloadDelegate
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didWriteData bytesWritten: Int64,
+                    totalBytesWritten: Int64,
+                    totalBytesExpectedToWrite: Int64) {
+        guard totalBytesExpectedToWrite > 0 else { return }
+        let progress = min(1.0, max(0.0,
+            Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)))
+        DispatchQueue.main.async { [weak self] in
+            if case .some(.downloading) = self?.state {
+                self?.state = .downloading(progress)
+            }
+        }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didFinishDownloadingTo location: URL) {
+        guard let dest = Self.destinationURL else {
+            DispatchQueue.main.async { self.state = .failed("找不到 Documents 目录") }
+            return
+        }
+        do {
+            try? FileManager.default.removeItem(at: dest)
+            try FileManager.default.moveItem(at: location, to: dest)
+            publish(destination: dest)
+        } catch {
+            DispatchQueue.main.async { self.state = .failed(error.localizedDescription) }
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    didCompleteWithError error: Error?) {
+        if let error = error {
+            if case .downloading = state {
+                DispatchQueue.main.async { [weak self] in
+                    self?.state = .failed(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        guard let handler = backgroundCompletionHandler else { return }
+        backgroundCompletionHandler = nil
+        DispatchQueue.main.async { handler() }
+    }
+}
+
+struct KernelFilePicker: UIViewControllerRepresentable {
+    let onPick: (URL) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    func makeUIViewController(context: Context)
+        -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(
+            forOpeningContentTypes: [.data], asCopy: true)
+        picker.delegate = context.coordinator
+        picker.allowsMultipleSelection = false
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController,
+                                context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (URL) -> Void
+        init(onPick: @escaping (URL) -> Void) { self.onPick = onPick }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController,
+                            didPickDocumentsAt urls: [URL]) {
+            if let url = urls.first { onPick(url) }
+        }
+    }
+}
+
 struct ContentView: View {
     // Step numbers match DemoPhase in bridging_header.h.
     private enum Phase: Int {
@@ -203,10 +409,10 @@ struct ContentView: View {
 
     private static let appVersion: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
-            as? String ?? "7.8"
+            as? String ?? "7.9"
     private static let buildNumber: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")
-            as? String ?? "78"
+            as? String ?? "79"
 
     @AppStorage("mugi.pet.running") private var petRunning = false
     @AppStorage("mugi.pet.boot") private var petBoot: Double = 0
@@ -214,11 +420,13 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var log = LogStore()
+    @StateObject private var kernelCache = KernelCacheStore.shared
     @State private var phase: Phase = .idle
     @State private var lastStep: Int = 0
     @State private var stopStep: Int = 0
     @State private var stopping = false
     @State private var stopFailed = false
+    @State private var showKernelImporter = false
 
     // MARK: - Derived state
 
@@ -512,6 +720,90 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - Kernel cache card
+
+    private var kernelStatusText: String {
+        switch kernelCache.state {
+        case .missing: return "未就绪"
+        case .downloading: return "下载中"
+        case .ready: return "已就绪"
+        case .failed: return "失败"
+        }
+    }
+
+    private var kernelStatusColor: Color {
+        switch kernelCache.state {
+        case .missing: return .orange
+        case .downloading: return Self.accent
+        case .ready: return .green
+        case .failed: return .red
+        }
+    }
+
+    private var kernelCacheSection: some View {
+        card {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "internaldrive")
+                        .foregroundColor(Self.accent)
+                    Text("内核缓存")
+                        .font(.headline)
+                    Spacer(minLength: 0)
+                    HStack(spacing: 5) {
+                        Circle().fill(kernelStatusColor).frame(width: 7, height: 7)
+                        Text(kernelStatusText)
+                            .font(.caption.weight(.medium))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                Text("精确内核缓存（iPhone19,2 / 24A446，约 23 MB）不再打包进 App，首次使用前需下载或从“文件”导入。")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                switch kernelCache.state {
+                case .downloading(let progress):
+                    ProgressView(value: progress)
+                    Text(String(format: "正在下载… %d%%", Int(progress * 100)))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                case .ready(let size):
+                    Text(String(format: "内核缓存已就绪（%.1f MB）", Double(size) / 1048576.0))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                case .failed(let message):
+                    Text(message)
+                        .font(.caption)
+                        .foregroundColor(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                case .missing:
+                    Text("尚未下载。也可以把文件放进“文件”App → 我的 iPhone → 二狗，再点“从文件导入”。")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 10) {
+                    Button {
+                        kernelCache.startDownload()
+                    } label: {
+                        Label("下载内核缓存", systemImage: "arrow.down.circle")
+                            .font(.subheadline)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(kernelCache.state == .downloading)
+
+                    Button {
+                        showKernelImporter = true
+                    } label: {
+                        Label("从文件导入", systemImage: "doc.badge.plus")
+                            .font(.subheadline)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(kernelCache.state == .downloading)
+                }
+            }
+        }
+    }
+
     // MARK: - Sections
 
     private var launchSection: some View {
@@ -526,9 +818,15 @@ struct ContentView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            kernelCacheSection
             featureGrid
             primaryButton(title: "放二狗出去", icon: "pawprint.fill") { run() }
-                .disabled(petRunning || isRunningSteps)
+                .disabled(petRunning || isRunningSteps || !kernelCache.isReady)
+            if !kernelCache.isReady {
+                Text("内核缓存就绪后才能放二狗出去。")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
         }
     }
 
@@ -614,6 +912,7 @@ struct ContentView: View {
                     log.append(text)
                 }
             }
+            kernelCache.refresh()
             refreshPetState()
             if CommandLine.arguments.contains("--auto-run") && !petRunning {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -623,7 +922,14 @@ struct ContentView: View {
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
+                kernelCache.refresh()
                 refreshPetState()
+            }
+        }
+        .sheet(isPresented: $showKernelImporter) {
+            KernelFilePicker { url in
+                showKernelImporter = false
+                kernelCache.importFile(from: url)
             }
         }
     }

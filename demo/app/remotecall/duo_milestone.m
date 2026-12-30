@@ -9702,8 +9702,8 @@ static BOOL RCDuoSetViewStruct(
  * LCG) load from the app bundle; three UIImageViews hold those bubble
  * animations (frame -4,-21,72,26 relative to the container: above the dog's
  * head; their layers carry a counter-mirror track so the text stays upright
- * when the container's transform.scale.x mirrors), driven by 1/2/3 finger
- * tap recognizers mounted on every visible SpringBoard window (up to
+ * when the container's transform.scale.x mirrors), driven by single-tap and
+ * double-tap recognizers mounted on every visible SpringBoard window (up to
  * RCDuoPetMaxHosts).  All tracks are added in the same transaction as
  * setHidden:NO, followed by the 0.4 s mugi-phase-3-checkin pause.
  */
@@ -9714,7 +9714,7 @@ enum {
     RCDuoPetMaxRecognizers = 32,
     RCDuoBubblePresets = 6,
     RCDuoBubbleFrames = 14,
-    RCDuoBubblePick = 3,
+    RCDuoBubblePick = 2,
 };
 /* v7.8: tap quips (tools/akamugi_bubble.py renders "hello" 你好啊, "mad"
  * 莫挨老子, "pet" 摸摸我嘛, "bark" 汪！汪！, "hungry" 饿啦, "sleepy" 困困). */
@@ -9732,7 +9732,8 @@ static const uint64_t RCDuoPetAssocKey = 0x53484942ULL;
 static const double RCDuoMugiPetSize = 64.0;   /* about one home screen icon */
 
 /* Host-side LCG + Fisher-Yates: pick RCDuoBubblePick distinct presets out of
- * RCDuoBubblePresets.  pick[0..2] are the 1/2/3 finger bubbles. */
+ * RCDuoBubblePresets.  pick[0] is the single-tap quip, pick[1] the
+ * double-tap quip. */
 static void RCDuoPickBubbles(uint32_t seed, unsigned pick[RCDuoBubblePick]) {
     unsigned order[RCDuoBubblePresets];
     for (unsigned i = 0; i < RCDuoBubblePresets; ++i) order[i] = i;
@@ -10740,8 +10741,8 @@ static BOOL RCDuoRunOverlay(
         setup.errorRef = savedErrorRef;
         if (bubbleOK)
             RCLog(logger,
-                @"RC DUO BUBBLE b=files=1 presets=6 pick=%d,%d,%d frames=14",
-                (int)bubblePick[0], (int)bubblePick[1], (int)bubblePick[2]);
+                @"RC DUO BUBBLE b=files=1 presets=6 pick=%d,%d frames=14",
+                (int)bubblePick[0], (int)bubblePick[1]);
         else
             RCLog(logger, @"RC DUO BUBBLE b=0 step=%s", bubbleStep);
     }
@@ -10760,7 +10761,7 @@ static BOOL RCDuoRunOverlay(
             setup.buffer + offsetPause, atofFn, runLoopFn, runLoopMode,
             logger, error, @"mugi-phase-2")) return NO;
 
-    if (bubbleViews[0] && bubbleViews[1] && bubbleViews[2]) {
+    if (bubbleViews[0] && bubbleViews[1]) {
         uint64_t startAnimatingSelector = RCDuoSelector(signer,
                                                         "startAnimating");
         if (!startAnimatingSelector || !tapClass) return NO;
@@ -10809,6 +10810,7 @@ static BOOL RCDuoRunOverlay(
         uint64_t recPtrs[RCDuoPetMaxRecognizers] = {0};
         unsigned recCount = 0;
         for (unsigned h = 0; h < hostCount; ++h) {
+            uint64_t hostRecognizers[RCDuoBubblePick] = {0};
             for (unsigned r = 0; r < RCDuoBubblePick; ++r) {
                 uint64_t recognizer = 0;
                 if (recCount >= RCDuoPetMaxRecognizers ||
@@ -10818,9 +10820,9 @@ static BOOL RCDuoRunOverlay(
                         "initWithTarget:action:", 2, bubbleViews[r],
                         startAnimatingSelector, 0, 0, &recognizer) ||
                     !recognizer ||
-                    !RCDuoMugiMsg(&setup, recognizer,
-                        "setNumberOfTouchesRequired:", 1, r + 1, 0, 0, 0,
-                        NULL) ||
+                    (r > 0 && !RCDuoMugiMsg(&setup, recognizer,
+                        "setNumberOfTapsRequired:", 1, r + 1, 0, 0, 0,
+                        NULL)) ||
                     !RCDuoMugiMsg(&setup, recognizer,
                         "setCancelsTouchesInView:", 1, 0, 0, 0, 0, NULL) ||
                     !RCDuoMugiMsg(&setup, recognizer,
@@ -10829,8 +10831,17 @@ static BOOL RCDuoRunOverlay(
                         "setDelaysTouchesEnded:", 1, 0, 0, 0, 0, NULL) ||
                     !RCDuoMugiMsg(&setup, hosts[h], "addGestureRecognizer:",
                         1, recognizer, 0, 0, 0, NULL)) return NO;
+                hostRecognizers[r] = recognizer;
                 recPtrs[recCount++] = recognizer;
             }
+            /* v7.9: single tap (bubbleViews[0]) must wait for the double tap
+             * recognizer to fail, otherwise the first tap of a double tap
+             * would fire the single-tap bubble as well. */
+            if (RCDuoBubblePick >= 2 && hostRecognizers[0] &&
+                hostRecognizers[1] &&
+                !RCDuoMugiMsg(&setup, hostRecognizers[0],
+                    "requireGestureRecognizerToFail:", 1, hostRecognizers[1],
+                    0, 0, 0, NULL)) return NO;
         }
         if (hostCount > 0 && recCount > 0) {
             uint64_t recognizersArray = 0;

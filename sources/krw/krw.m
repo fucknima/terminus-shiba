@@ -386,11 +386,28 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         [NSString stringWithFormat:@"kernelcache.%@-%@", machine, build],
         [NSString stringWithFormat:@"kernelcache.%@-%@",
             machine.lowercaseString, build],
+        [NSString stringWithFormat:@"kernelcache.%@-%@.im4p", machine, build],
         @"kernelcache",
     ];
     for (NSString *name in names) {
         NSString *path = [NSBundle.mainBundle pathForResource:name ofType:nil];
         if (path.length) return path;
+    }
+    /* The exact-build kernelcache is no longer bundled in the app (it made
+     * the IPA ~24 MB bigger).  The app downloads it on first open or the user
+     * imports it; both land in Documents, which is also File Sharing visible.
+     * Library/Caches/Kernelcaches is the libgrabkernel2 download location. */
+    NSString *documents = self.documentsURL.path;
+    if (documents.length) {
+        for (NSString *name in names) {
+            NSString *path = [documents stringByAppendingPathComponent:name];
+            if ([NSFileManager.defaultManager fileExistsAtPath:path]) return path;
+        }
+    }
+    NSURL *cacheURL = [self kernelcacheCacheURLForMachine:machine build:build];
+    if (cacheURL.path.length &&
+        [NSFileManager.defaultManager fileExistsAtPath:cacheURL.path]) {
+        return cacheURL.path;
     }
     return nil;
 }

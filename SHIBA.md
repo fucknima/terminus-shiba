@@ -967,3 +967,41 @@ v7.7:
   tap feature copy "轻点二狗：头顶冒一句俏皮话（三指各一套）") and
   `info.plist` `CFBundleDisplayName` = 二狗.
 - Version 7.8 / build 78.
+
+## v7.9: single/double tap bubbles + kernelcache off the IPA (GitHub download / import)
+
+- **Tap vocabulary**: 1/2/3-finger recognizers are gone (two/three fingers
+  never landed on device).  Each SpringBoard tap host now gets a
+  **single-tap** recognizer (bubble[0]) and a **double-tap** recognizer
+  (bubble[1], `setNumberOfTapsRequired:2`); the single-tap recognizer gets
+  `requireGestureRecognizerToFail:` on the double-tap one so the first touch
+  of a double tap does not also fire the single-tap bubble.  The per-install
+  LCG now picks 2 of the 6 quips (`RCDuoBubblePick = 2`).
+  Log: `RC DUO BUBBLE b=files=1 presets=6 pick=%d,%d frames=14`,
+  `RC DUO TAP hosts=%u recognizers=%u` (16 recognizers on 8 hosts).
+  (`numberOfTouchesRequired` calls are dropped; single tap uses defaults.)
+- **Kernelcache no longer bundled**: `demo/app/kernelcache.iphone19,2-24A446`
+  (23.8 MB) is removed from the app + pbxproj; the IPA shrinks by ~24 MB.
+  The exact file now lives in its own GitHub release:
+  `kernelcache-24A446` asset `kernelcache.iPhone19.2-24A446`
+  (sha256 ce84f1d4f833d8a92a08f82f24f1d89d990d6f380870f08b60627ef45f7f6b33,
+  23,847,493 bytes).
+  `sources/krw/krw.m` `bundledKernelcachePathForMachine:build:` now also
+  searches Documents (`kernelcache.<machine>-<build>[.im4p]` / `kernelcache`)
+  and the `Library/Caches/Kernelcaches/kernelcache.<machine>-<build>.im4p`
+  location before giving up (bundle search kept for compatibility).
+- **In-app download / import** (`content_view.swift`, `demo_app.swift`):
+  new `KernelCacheStore` (`URLSession` background configuration with
+  identifier `com.forcequit.demo.kernelcache`, progress via
+  `didWriteData`, destination `Documents/kernelcache.iPhone19,2-24A446`,
+  SHA-256 check against the expected kernelcache, removes a mismatched
+  file) + `DemoAppDelegate` (`handleEventsForBackgroundURLSession` /
+  `urlSessionDidFinishEvents` so background downloads finish while the app
+  is suspended/relaunched).  `KernelFilePicker` (UIDocumentPicker, `.data`,
+  asCopy) imports a manually provided kernelcache; files dropped into the
+  app's Documents folder via the Files app work as well.
+  New "内核缓存" card on the launch screen: status badge
+  (未就绪/下载中/已就绪/失败), 下载内核缓存 / 从文件导入 buttons, download
+  progress; 放二狗出去 is disabled until the cache is ready.
+  `kernelCache.refresh()` runs on appear / scene active.
+- Version 7.9 / build 79.
