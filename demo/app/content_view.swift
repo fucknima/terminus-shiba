@@ -169,6 +169,11 @@ final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDele
         return false
     }
 
+    var isDownloading: Bool {
+        if case .downloading = state { return true }
+        return false
+    }
+
     static var destinationURL: URL? {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
             .first?.appendingPathComponent(fileName)
@@ -789,7 +794,7 @@ struct ContentView: View {
                             .font(.subheadline)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(kernelCache.state == .downloading)
+                    .disabled(kernelCache.isDownloading)
 
                     Button {
                         showKernelImporter = true
@@ -798,7 +803,7 @@ struct ContentView: View {
                             .font(.subheadline)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(kernelCache.state == .downloading)
+                    .disabled(kernelCache.isDownloading)
                 }
             }
         }
