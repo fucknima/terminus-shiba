@@ -842,3 +842,51 @@ v7.5:
   first=… head=…` or `dummy-reinsert failed=1 step=…`.
 - audit strings updated (`RCDuoTRODummyReinsert`, `RC DUO TRO dummy-reinsert`;
   old relink strings forbidden).  Version 7.5 / build 75.
+
+## v7.6: takeover stability hardening + dog UI (live log console, adaptive icon)
+
+Stability only (no speed work), per the review plan:
+
+- **Thread-list surgery (unlink)**: `RCDuoTRODummyUnlink` now rolls back the
+  first write (`dummy unlink rollback prev->next`) if the second link write
+  fails, so the queue is never left half-spliced.  `RCSetExceptionPortWithTRODance`
+  retries the unlink up to 3 times; if it still cannot be proven it **aborts
+  before the mutex forge** (`RC DUO TRO dummy-unlink failed=1 abort=1`,
+  `RCError 172`) instead of running the old exposed dance.
+- **Thread-list surgery (reinsert)**: the helper pthread is joined first
+  (`pthread_join` once `gRCDuoHelperExited` is set) so its `pthread_exit` has
+  finished unlinking before the dummy is spliced in.  `RCDuoTRODummyReinsert`
+  retries with a fresh head snapshot, accepts an already-spliced head only if
+  the full link readback holds, and verifies the four links afterwards
+  (`RCDuoTRODummyReinsertVerify`, `dummy-reinsert failed=1 step=verify-*`).
+  A failed reinsert returns through the new `dummyReinsertFailed` out-param:
+  cleanup then **never calls `thread_terminate`** on an unlinked dummy
+  (`RC DUO CLEANUP dummy_quarantined=1 reason=dummy-reinsert-unproven`).
+- **Bounded exception waits**: `RCDuoWaitExceptionBounded` (5 s slices,
+  20 s total budget, liveness re-check through `RCVerifyLiveSpringBoardIdentity`
+  after each timed-out slice) replaces the two `MACH_MSG_TIMEOUT_NONE` waits
+  (`RCDuoRemoteDispatch` and the getpid return): a dead or wedged target can no
+  longer hang the app in "接管中" forever.
+- **Window reuse**: the overlay reuses the newest leftover tagged pet window
+  (hidden, stale subviews removed with `removeFromSuperview`, duplicates
+  hidden) instead of allocating a fresh `UIWindow` per install; the 64-window
+  scan cap can no longer hide the wrong window.  Log: `RC DUO WINDOW reuse=1
+  window=0x…`.
+- **UI rebuilt around the current dog**: header/badge use the Akamugi `sit`
+  frame 120 art (`MugiBadge` imageset generated from `MugiVectorData.h` via
+  `tools/akamugi_render.py`), not the `dog.fill` SF Symbol; header gradient
+  and foreground colours follow the colour scheme.
+- **App icon re-rendered from the current art**: `tools/gen_app_icon.py` now
+  renders the same vector pose with `akamugi_frames.c` (the old script read
+  `mugi_stand.png`, deleted in v5.9) and writes `appicon-1024.png`,
+  `appicon-dark-1024.png`, `appicon-tinted-1024.png` plus the three
+  `MugiBadge` images; `AppIcon` `Contents.json` lists the dark/tinted
+  appearance entries (iOS 18+).
+- **Live log console**: `DemoSetLogSink` (bridging header + `demo_run.m`)
+  streams every `DemoLog` line to the app; `LogStore`/`LogRow` in
+  `content_view.swift` render it in a "实时日志" console below the step list
+  for both 放麦麦出去 and 收走麦麦 (also after a failure), collapsing the
+  repeated `RC DUO CALL call=…` / `RC DUO STATE_REPLY phase=…` lines into one
+  row with `×N`, with a 复制 button and per-step `▸ 步骤 n/9 …` markers.
+- Audit updated (7.6 / 76, new duo/UI invariants, 7.5 strings forbidden).
+  Version 7.6 / build 76.

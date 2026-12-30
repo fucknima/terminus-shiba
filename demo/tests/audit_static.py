@@ -173,12 +173,14 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.5;" in project
-    assert "CURRENT_PROJECT_VERSION = 75;" in project
-    assert project.count("MARKETING_VERSION = 7.5;") == 2
-    assert project.count("CURRENT_PROJECT_VERSION = 75;") == 2
+    assert "MARKETING_VERSION = 7.6;" in project
+    assert "CURRENT_PROJECT_VERSION = 76;" in project
+    assert project.count("MARKETING_VERSION = 7.6;") == 2
+    assert project.count("CURRENT_PROJECT_VERSION = 76;") == 2
     assert "RCDuoTRODummyRelink" not in duo
     assert "RC DUO TRO dummy-relink" not in duo
+    assert "MARKETING_VERSION = 7.5;" not in project
+    assert "CURRENT_PROJECT_VERSION = 75;" not in project
     assert "MARKETING_VERSION = 7.4;" not in project
     assert "CURRENT_PROJECT_VERSION = 74;" not in project
     assert "MARKETING_VERSION = 7.3;" not in project
@@ -192,15 +194,32 @@ def main() -> None:
     assert "MARKETING_VERSION = 6.1;" not in project
     assert "CURRENT_PROJECT_VERSION = 61;" not in project
 
+    for invariant in (
+        "RCDuoTRODummyReinsertVerify",
+        "RC DUO TRO dummy-unlink failed=1 abort=1",
+        "dummy-reinsert failed=1 step=verify-head",
+        "RCDuoWaitExceptionBounded",
+        "RC DUO WINDOW reuse=1",
+        "dummy-reinsert-unproven",
+    ):
+        assert invariant in duo, f"missing in duo_milestone.m: {invariant}"
+
+    bridge = read(APP / "bridging_header.h")
+    assert "DemoSetLogSink" in bridge
+    assert "DemoSetLogSink" in runner
+    assert "gDemoLogSink" in runner
+
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.5"' in view
+    assert '"7.6"' in view
+    assert '"7.5"' not in view
     assert '"7.4"' not in view
     assert '"7.3"' not in view
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"75"' in view
+    assert '"76"' in view
+    assert '"75"' not in view
     assert '"74"' not in view
     assert '"73"' not in view
     assert '"72"' not in view
@@ -209,6 +228,8 @@ def main() -> None:
     assert '"6.1"' not in view
     assert "载入赤麦图集与物理影片" in view
     assert "载入阿卡姆吉矢量与身体动画" not in view
+    for ui in ("实时日志", "LogStore", "MugiBadge", "DemoSetLogSink"):
+        assert ui in view, f"missing in content_view.swift: {ui}"
     assert (APP / "MugiVector" / "MugiVector.h").is_file()
     assert (APP / "MugiVector" / "MugiVectorData.h").is_file()
 

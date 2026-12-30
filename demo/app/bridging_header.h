@@ -31,3 +31,8 @@ void RemoteCallStop(void (^progress)(NSInteger step), void (^done)(BOOL ok));
 /// Current SpringBoard PID from SpringBoardServices (no kernel access needed).
 /// Used by the UI to clear stale pet state after a respring or reboot.
 int32_t DemoCurrentSpringBoardPID(void);
+
+/// Installs a sink for the live log lines (called on arbitrary threads, in the
+/// same order they are appended to Documents/Demo.log).  Pass nil to remove.
+/// The UI uses this to stream every step into the on-screen console.
+void DemoSetLogSink(void (^sink)(NSString *line));

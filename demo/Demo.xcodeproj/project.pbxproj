@@ -770,7 +770,7 @@
 				ARCHS = arm64e;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 75;
+				CURRENT_PROJECT_VERSION = 76;
 				GENERATE_INFOPLIST_FILE = NO;
 				HEADER_SEARCH_PATHS = (
 					"$(SRCROOT)/App",
@@ -780,7 +780,7 @@
 					"$(SRCROOT)/../third_party/partial/include",
 				);
 				INFOPLIST_FILE = app/info.plist;
-				MARKETING_VERSION = 7.5;
+				MARKETING_VERSION = 7.6;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lcompression",
@@ -804,7 +804,7 @@
 				ARCHS = arm64e;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 75;
+				CURRENT_PROJECT_VERSION = 76;
 				GENERATE_INFOPLIST_FILE = NO;
 				HEADER_SEARCH_PATHS = (
 					"$(SRCROOT)/App",
@@ -814,7 +814,7 @@
 					"$(SRCROOT)/../third_party/partial/include",
 				);
 				INFOPLIST_FILE = app/info.plist;
-				MARKETING_VERSION = 7.5;
+				MARKETING_VERSION = 7.6;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lcompression",

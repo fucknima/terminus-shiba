@@ -35,6 +35,20 @@ int32_t DemoCurrentSpringBoardPID(void)
     return pid > 1 ? (int32_t)pid : -1;
 }
 
+static NSLock *gDemoLogSinkLock;
+static void (^gDemoLogSink)(NSString *);
+static dispatch_once_t gDemoLogSinkOnce;
+
+void DemoSetLogSink(void (^sink)(NSString *))
+{
+    dispatch_once(&gDemoLogSinkOnce, ^{
+        gDemoLogSinkLock = [NSLock new];
+    });
+    [gDemoLogSinkLock lock];
+    gDemoLogSink = [sink copy];
+    [gDemoLogSinkLock unlock];
+}
+
 static void DemoLog(NSString *line)
 {
     NSLog(@"[Demo] %@", line);
@@ -57,6 +71,17 @@ static void DemoLog(NSString *line)
         fsync(handle.fileDescriptor);
     } @catch (__unused NSException *exception) {
     }
+    /* Stream the same line to the in-app console (v7.6).  The block is
+     * called outside the lock so a slow consumer can never deadlock a
+     * logging thread. */
+    dispatch_once(&gDemoLogSinkOnce, ^{
+        gDemoLogSinkLock = [NSLock new];
+    });
+    void (^sink)(NSString *) = nil;
+    [gDemoLogSinkLock lock];
+    sink = gDemoLogSink;
+    [gDemoLogSinkLock unlock];
+    if (sink) sink(line);
 }
 
 static void ReportRemoteCallStage(void (^report)(DemoPhase), NSInteger stage)

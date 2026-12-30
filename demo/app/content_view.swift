@@ -1,6 +1,137 @@
 import SwiftUI
 import UIKit
 
+// MARK: - Live log store
+
+/// One row of the on-screen log.  Consecutive RC-call lines that share the
+/// same call name (the overlay build issues well over a thousand of them)
+/// collapse into a single row with a count, so the console stays readable
+/// while every distinct step remains visible.
+struct LogRow: Identifiable {
+    enum Kind {
+        case header
+        case step
+        case normal
+        case dim
+        case success
+        case failure
+    }
+
+    let id: Int
+    var text: String
+    var count: Int
+    var kind: Kind
+    var group: String?
+}
+
+final class LogStore: ObservableObject {
+    @Published private(set) var rows: [LogRow] = []
+
+    private let lock = NSLock()
+    private var pending: [String] = []
+    private var flushScheduled = false
+    private var nextID = 1
+
+    /// Clears the console and writes a session header, e.g. "── 放麦麦出去 ──".
+    func begin(_ title: String) {
+        lock.lock()
+        pending.removeAll()
+        flushScheduled = false
+        lock.unlock()
+        rows = [LogRow(id: nextID, text: "── \(title) ──", count: 1,
+                       kind: .header, group: nil)]
+        nextID += 1
+    }
+
+    /// Appends a log line from any thread; lines are merged on the main queue.
+    func append(_ line: String) {
+        let clean = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        lock.lock()
+        pending.append(clean)
+        let schedule = !flushScheduled
+        if schedule { flushScheduled = true }
+        lock.unlock()
+        if schedule {
+            DispatchQueue.main.async { [weak self] in self?.flush() }
+        }
+    }
+
+    /// Synthetic progress marker for one step of the current session.
+    func step(_ text: String) {
+        append("▸ " + text)
+    }
+
+    func plainText() -> String {
+        rows.map { row in
+            row.count > 1 ? "\(row.text)  ×\(row.count)" : row.text
+        }.joined(separator: "\n")
+    }
+
+    private func flush() {
+        lock.lock()
+        let batch = pending
+        pending.removeAll()
+        flushScheduled = false
+        lock.unlock()
+        guard !batch.isEmpty else { return }
+        var copy = rows
+        for line in batch {
+            Self.merge(line, into: &copy, nextID: &nextID)
+        }
+        if copy.count > 700 {
+            copy.removeFirst(copy.count - 700)
+        }
+        rows = copy
+    }
+
+    private static func classify(_ line: String)
+        -> (kind: LogRow.Kind, group: String?, text: String) {
+        if line.hasPrefix("▸ ") {
+            return (.step, nil, line)
+        }
+        if let range = line.range(of: "RC DUO CALL call=") {
+            let rest = line[range.upperBound...]
+            let name = rest.split(separator: " ").first.map(String.init) ?? ""
+            if !name.isEmpty {
+                return (.dim, "call:" + name,
+                        "RC DUO CALL call=" + name)
+            }
+        }
+        if let range = line.range(of: "RC DUO STATE_REPLY phase=") {
+            let rest = line[range.upperBound...]
+            let name = rest.split(separator: " ").first.map(String.init) ?? ""
+            if !name.isEmpty {
+                return (.dim, "state:" + name,
+                        "RC DUO STATE_REPLY phase=" + name)
+            }
+        }
+        let upper = line.uppercased()
+        if upper.contains("FAIL") || line.contains("failed=") ||
+            line.contains("error=") {
+            return (.failure, nil, line)
+        }
+        if upper.contains("PASS") || upper.contains("COMPLETE") ||
+            line.contains("verified=1") {
+            return (.success, nil, line)
+        }
+        return (.normal, nil, line)
+    }
+
+    private static func merge(_ line: String, into rows: inout [LogRow],
+                              nextID: inout Int) {
+        let info = classify(line)
+        if let group = info.group, let last = rows.last,
+           last.group == group, last.kind == info.kind {
+            rows[rows.count - 1].count += 1
+            return
+        }
+        rows.append(LogRow(id: nextID, text: info.text, count: 1,
+                           kind: info.kind, group: info.group))
+        nextID += 1
+    }
+}
+
 struct ContentView: View {
     // Step numbers match DemoPhase in bridging_header.h.
     private enum Phase: Int {
@@ -72,15 +203,17 @@ struct ContentView: View {
 
     private static let appVersion: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
-            as? String ?? "7.5"
+            as? String ?? "7.6"
     private static let buildNumber: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")
-            as? String ?? "75"
+            as? String ?? "76"
 
     @AppStorage("mugi.pet.running") private var petRunning = false
     @AppStorage("mugi.pet.boot") private var petBoot: Double = 0
     @AppStorage("mugi.pet.sbpid") private var petSBPID: Int = 0
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
+    @StateObject private var log = LogStore()
     @State private var phase: Phase = .idle
     @State private var lastStep: Int = 0
     @State private var stopStep: Int = 0
@@ -147,6 +280,28 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - Theme
+
+    private var headerBackground: [Color] {
+        if colorScheme == .dark {
+            return [Color(red: 0.25, green: 0.18, blue: 0.12),
+                    Color(red: 0.14, green: 0.09, blue: 0.06)]
+        }
+        return [MugiBadge.creamTop, MugiBadge.creamBottom]
+    }
+
+    private var headerForeground: Color {
+        colorScheme == .dark
+            ? Color(red: 1.0, green: 0.94, blue: 0.86)
+            : Color(red: 0.24, green: 0.12, blue: 0.05)
+    }
+
+    private var headerSecondary: Color {
+        colorScheme == .dark
+            ? Color(red: 1.0, green: 0.85, blue: 0.68)
+            : Color(red: 0.52, green: 0.32, blue: 0.16)
+    }
+
     // MARK: - Building blocks
 
     private func card<Content: View>(@ViewBuilder content: () -> Content)
@@ -198,30 +353,36 @@ struct ContentView: View {
                 HStack(spacing: 8) {
                     Text("麦麦 · Mugi")
                         .font(.title2.weight(.bold))
+                        .foregroundColor(headerForeground)
                     Text("v\(Self.appVersion)")
                         .font(.caption.weight(.semibold))
                         .foregroundColor(Self.accent)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Self.accent.opacity(0.14))
+                        .background(Self.accent.opacity(0.16))
                         .clipShape(Capsule())
                 }
                 HStack(spacing: 6) {
                     Circle().fill(statusColor).frame(width: 8, height: 8)
                     Text(statusText)
                         .font(.subheadline.weight(.medium))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(headerSecondary)
                 }
             }
             Spacer(minLength: 0)
         }
         .padding(16)
         .background(
-            LinearGradient(
-                colors: [MugiBadge.creamTop, MugiBadge.creamBottom],
-                startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: headerBackground,
+                           startPoint: .topLeading,
+                           endPoint: .bottomTrailing)
         )
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .strokeBorder(Color.primary.opacity(colorScheme == .dark
+                                                   ? 0.22 : 0.06),
+                              lineWidth: 1))
     }
 
     private var featureGrid: some View {
@@ -270,6 +431,85 @@ struct ContentView: View {
             .foregroundColor(.secondary)
             .frame(maxWidth: .infinity)
             .padding(.top, 4)
+    }
+
+    // MARK: - Live log console
+
+    private var logConsole: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "terminal")
+                    .foregroundColor(Self.accent)
+                Text("实时日志")
+                    .font(.subheadline.weight(.semibold))
+                Spacer(minLength: 0)
+                Button {
+                    UIPasteboard.general.string = log.plainText()
+                } label: {
+                    Label("复制", systemImage: "doc.on.doc")
+                        .font(.caption)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(log.rows) { row in
+                            HStack(alignment: .firstTextBaseline,
+                                   spacing: 6) {
+                                Text(row.text)
+                                    .font(.system(size: 11,
+                                                  weight: row.kind == .step
+                                                      ? .semibold : .regular,
+                                                  design: .monospaced))
+                                    .foregroundColor(logColor(row.kind))
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false,
+                                               vertical: true)
+                                if row.count > 1 {
+                                    Text("×\(row.count)")
+                                        .font(.system(size: 10,
+                                                      weight: .semibold,
+                                                      design: .monospaced))
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .id(row.id)
+                        }
+                    }
+                    .padding(10)
+                }
+                .frame(height: 280)
+                .background(Color(uiColor: .systemBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 14,
+                                            style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.08),
+                                      lineWidth: 1))
+                .onChange(of: log.rows.last?.id) { _, newID in
+                    guard let newID = newID else { return }
+                    proxy.scrollTo(newID, anchor: .bottom)
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func logColor(_ kind: LogRow.Kind) -> Color {
+        switch kind {
+        case .header: return Self.accent
+        case .step: return Self.accent
+        case .success: return .green
+        case .failure: return .red
+        case .dim: return .secondary
+        case .normal: return .primary
+        }
     }
 
     // MARK: - Sections
@@ -357,6 +597,9 @@ struct ContentView: View {
                 } else {
                     launchSection
                 }
+                if !log.rows.isEmpty {
+                    logConsole
+                }
                 footer
             }
             .padding(.horizontal, 16)
@@ -366,6 +609,9 @@ struct ContentView: View {
         .navigationTitle("麦麦")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            DemoSetLogSink { line in
+                log.append(line)
+            }
             refreshPetState()
             if CommandLine.arguments.contains("--auto-run") && !petRunning {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -415,6 +661,7 @@ struct ContentView: View {
         phase = .kaslr
         lastStep = 1
         stopFailed = false
+        log.begin("放麦麦出去")
         UIApplication.shared.isIdleTimerDisabled = true
         RemoteCallRun { newPhase in
             DispatchQueue.main.async {
@@ -434,6 +681,10 @@ struct ContentView: View {
                         return
                     }
                     if mapped.rawValue >= 1 && mapped.rawValue <= 9 {
+                        if mapped.rawValue != lastStep {
+                            log.step("步骤 \(mapped.rawValue)/9 · " +
+                                Self.steps[mapped.rawValue - 1].title)
+                        }
                         lastStep = mapped.rawValue
                     }
                     phase = mapped
@@ -447,15 +698,22 @@ struct ContentView: View {
         stopping = true
         stopFailed = false
         stopStep = 1
+        log.begin("收走麦麦")
+        UIApplication.shared.isIdleTimerDisabled = true
         RemoteCallStop({ step in
             DispatchQueue.main.async {
                 let value = Int(step)
                 if value >= 1 && value <= Self.stopSteps.count {
+                    if value != stopStep {
+                        log.step("步骤 \(value)/5 · " +
+                            Self.stopSteps[value - 1].title)
+                    }
                     stopStep = value
                 }
             }
         }, { ok in
             DispatchQueue.main.async {
+                UIApplication.shared.isIdleTimerDisabled = false
                 stopping = false
                 if ok {
                     petRunning = false
@@ -475,25 +733,29 @@ private struct MugiBadge: View {
     static let creamTop = Color(red: 1.0, green: 0.97, blue: 0.90)
     static let creamBottom = Color(red: 1.0, green: 0.88, blue: 0.72)
 
+    @Environment(\.colorScheme) private var colorScheme
     var size: CGFloat = 78
 
     var body: some View {
         let corner = size * 0.24
+        let fill = colorScheme == .dark
+            ? [Color(red: 0.34, green: 0.24, blue: 0.16),
+               Color(red: 0.18, green: 0.12, blue: 0.08)]
+            : [Self.creamTop, Self.creamBottom]
         ZStack {
             RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .fill(LinearGradient(
-                    colors: [Self.creamTop, Self.creamBottom],
-                    startPoint: .top, endPoint: .bottom))
-            Image(systemName: "dog.fill")
+                .fill(LinearGradient(colors: fill,
+                                     startPoint: .top, endPoint: .bottom))
+            Image("MugiBadge")
                 .resizable()
                 .scaledToFit()
-                .foregroundStyle(Color(red: 0.886, green: 0.518, blue: 0.220))
-                .frame(width: size * 0.62, height: size * 0.62)
+                .frame(width: size * 0.92, height: size * 0.92)
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .stroke(Color.orange.opacity(0.25), lineWidth: 1))
+                .stroke(Color.orange.opacity(colorScheme == .dark
+                                            ? 0.35 : 0.25), lineWidth: 1))
     }
 }
