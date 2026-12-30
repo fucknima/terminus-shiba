@@ -803,3 +803,42 @@ validation always bailed out.
 - Offline circular-queue simulation covers head/middle/tail unlink → walk →
   relink with backlink integrity; helper syntax + block syntax + audit pass.
 - Version 7.4 / build 74.
+
+## v7.5: reinsert the dummy at the queue head with direct krw (fix v7.4 relink tag fault)
+
+v7.4 device run: the `dummy-unlink` **engaged** (`slotA=0xf4fffe29de8a7c28
+slotB=0xfcfffe29de4cdc70 prev=0xf4fffe29de8a7810 next=0xfcfffe29de4cd850
+head=0xfdfffe230c95ceb8`), the worker TRO completed (seq 733: `signature=PASS`
+→ retarget → handoff → phase 7/8/9 frames), `ARM method=queued-worker-tro
+script_pass=1`, `mutex-wake … released=1`, `ARM COMPLETE helper_result=0x0
+wait_ms=0`.  The hang is gone.  Then the kernel panicked:
+`Kernel tag check fault (expected tagged address: 0xf3fffe29de4cdc70) at pc …
+` in `aned` (AppleH16ANEInterface backtrace), far `0xfcfffe29de4cdc70` — the
+exact `slotB` address (helper thread + 0x420) we had saved.
+
+Cause: after `ARM COMPLETE` the helper pthread had already exited
+(`pthread_exit` from the trampoline) and its thread object was freed /
+MTE-re-tagged (tag f3, old pointer tag fc).  v7.4's `RCDuoTRODummyRelink`
+(1) read the saved neighbour slots — reading `slotB` through the ANE
+carrier touched the freed, re-tagged memory → tag check fault → panic;
+(2) also went through the worker RPC path while the worker script was
+waiting for the `Restore` command frame, which aborted the script (phase 9
+status -4).  The dummy's saved `next` neighbour is exactly the helper that
+exits by design, so the old-neighbour relink can never be safe.
+
+v7.5:
+- **`RCDuoTRODummyReinsert`** replaces the neighbour relink: after the forge
+  is gone it inserts the dummy at the **head** of `selfTask`'s circular
+  thread queue (validated against the live head: `head->next` must be a
+  kernel thread pointer whose `prev` points back to the head; empty queue
+  handled).  It writes dummy.next = first, dummy.prev = head, first.prev =
+  dummy, head.next = dummy.  No saved/freed neighbour is ever touched again.
+- The reinsert uses **direct `krw_kreadbuf` / `krw_kwrite64_exact`** (krw API
+  is independent of the worker socket), so the worker stays in its
+  Restore-wait command frame and the phase-9 restore proceeds normally.
+- `dummy-unlink` stays exactly as in 7.4 (it worked).  Cleanup calls
+  reinsert only when `success || !helperResumed`; skips otherwise
+  (`dummy-reinsert skipped=1`).  Logs: `RC DUO TRO dummy-reinsert at=head
+  first=… head=…` or `dummy-reinsert failed=1 step=…`.
+- audit strings updated (`RCDuoTRODummyReinsert`, `RC DUO TRO dummy-reinsert`;
+  old relink strings forbidden).  Version 7.5 / build 75.

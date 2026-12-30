@@ -79,9 +79,9 @@ def main() -> None:
         "RC DUO REACT b=files=1 presets=6",
         "RC DUO TAP hosts=",
         "RCDuoTRODummyUnlink",
-        "RCDuoTRODummyRelink",
+        "RCDuoTRODummyReinsert",
         "RC DUO TRO dummy-unlink",
-        "RC DUO TRO dummy-relink",
+        "RC DUO TRO dummy-reinsert",
         "akamugi_react_",
         "imageWithContentsOfFile",
         "setAnimationImages:",
@@ -173,10 +173,14 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.4;" in project
-    assert "CURRENT_PROJECT_VERSION = 74;" in project
-    assert project.count("MARKETING_VERSION = 7.4;") == 2
-    assert project.count("CURRENT_PROJECT_VERSION = 74;") == 2
+    assert "MARKETING_VERSION = 7.5;" in project
+    assert "CURRENT_PROJECT_VERSION = 75;" in project
+    assert project.count("MARKETING_VERSION = 7.5;") == 2
+    assert project.count("CURRENT_PROJECT_VERSION = 75;") == 2
+    assert "RCDuoTRODummyRelink" not in duo
+    assert "RC DUO TRO dummy-relink" not in duo
+    assert "MARKETING_VERSION = 7.4;" not in project
+    assert "CURRENT_PROJECT_VERSION = 74;" not in project
     assert "MARKETING_VERSION = 7.3;" not in project
     assert "CURRENT_PROJECT_VERSION = 73;" not in project
     assert "MARKETING_VERSION = 7.2;" not in project
@@ -190,12 +194,14 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.4"' in view
+    assert '"7.5"' in view
+    assert '"7.4"' not in view
     assert '"7.3"' not in view
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"74"' in view
+    assert '"75"' in view
+    assert '"74"' not in view
     assert '"73"' not in view
     assert '"72"' not in view
     assert '"71"' not in view
