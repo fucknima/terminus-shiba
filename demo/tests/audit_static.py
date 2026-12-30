@@ -182,10 +182,12 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.12;" in project
-    assert "CURRENT_PROJECT_VERSION = 82;" in project
-    assert project.count("MARKETING_VERSION = 7.12;") == 4
-    assert project.count("CURRENT_PROJECT_VERSION = 82;") == 4
+    assert "MARKETING_VERSION = 7.13;" in project
+    assert "CURRENT_PROJECT_VERSION = 83;" in project
+    assert project.count("MARKETING_VERSION = 7.13;") == 4
+    assert project.count("CURRENT_PROJECT_VERSION = 83;") == 4
+    assert "MARKETING_VERSION = 7.12;" not in project
+    assert "CURRENT_PROJECT_VERSION = 82;" not in project
     assert "MARKETING_VERSION = 7.11;" not in project
     assert "CURRENT_PROJECT_VERSION = 81;" not in project
     assert "MARKETING_VERSION = 7.10;" not in project
@@ -203,6 +205,9 @@ def main() -> None:
         "_bulk.control + 0x20",
         "words[2]",
         "KRW bulk cache restored lower=",
+        "repairHostStatsCountForControl",
+        "count-gate recovery pointer write failed",
+        "KRW bulk cache recovered",
     ):
         assert token in bulk_src, f"missing in krw_bulk.m: {token}"
     ane_write_src = read(KRW / "krw_ane_write.m")
@@ -291,7 +296,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.12"' in view
+    assert '"7.13"' in view
+    assert '"7.12"' not in view
     assert '"7.11"' not in view
     assert '"7.10"' not in view
     assert '"7.9"' not in view
@@ -304,7 +310,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"82"' in view
+    assert '"83"' in view
+    assert '"82"' not in view
     assert '"81"' not in view
     assert '"80"' not in view
     assert '"79"' not in view

@@ -1178,3 +1178,32 @@ v7.7:
     restore once after 150 ms when the failure is not an admission failure
     (e.g., transient `_ANEModel` creation/load hiccup).
 - Version 7.12 / build 82.
+
+## v7.13: recover a stale zero host-statistics count at session begin
+
+- v7.12 device log (same boot as the v7.11 failure): `bulk primary-cache
+  prime failed kr=0x0 count=0`.  The v7.11 failure left the primary cache's
+  copyout count at 0 in the kernel (the host cache lives in static kernel
+  data and persists across app relaunches until reboot), so every
+  `host_statistics64(flavor 3, count=4)` now returned success with count 0
+  and `beginBulkReadSession` failed at the prime step before any gate ran.
+- v7.13 adds `repairHostStatsCountForControl:dataField:flavor:inputCount:label:error:`
+  at the start of `beginBulkReadSessionWithError` (after the address
+  invariants, before priming):
+  - Probe the flavor once with the expected count.  A healthy cache
+    (including a fresh boot, where the kernel refresh path returns 4/12)
+    passes and skips all writes.
+  - If the probe returns a different count (e.g. 0) or fails:
+    1. max-write the cache's data pointer at `control+0x18` to the layout's
+       canonical backing store (a no-op when the leftover pointer is already
+       larger, e.g. a tagged kernel window; raises 0 to a valid address);
+    2. wait the two-map carrier visibility bound (1.2 s; 50 ms otherwise)
+       and release the carrier slot;
+    3. max-write the count at `control+0x20` to the expected value and poll
+       `waitForHostStatsFlavor` until the flavor reports the expected count
+       (retry after another 1.2 s bound if needed); release the slot;
+    4. emit `KRW bulk cache recovered <label> count=N`.
+  - Done for both the primary flavor (3 / count 4) and ack flavor (5 /
+    count 12).  This repairs the state left by a crashed or aborted previous
+    session without needing a device reboot.
+- Version 7.13 / build 83.
