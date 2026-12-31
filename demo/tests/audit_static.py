@@ -182,11 +182,11 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.22;" in project
-    assert "CURRENT_PROJECT_VERSION = 92;" in project
-    assert project.count("MARKETING_VERSION = 7.22;") == 4
-    assert project.count("CURRENT_PROJECT_VERSION = 92;") == 4
-    assert "MARKETING_VERSION = 7.21;" not in project
+    assert "MARKETING_VERSION = 7.23;" in project
+    assert "CURRENT_PROJECT_VERSION = 93;" in project
+    assert project.count("MARKETING_VERSION = 7.23;") == 4
+    assert project.count("CURRENT_PROJECT_VERSION = 93;") == 4
+    assert "MARKETING_VERSION = 7.22;" not in project
     assert "CURRENT_PROJECT_VERSION = 91;" not in project
     assert "CURRENT_PROJECT_VERSION = 90;" not in project
     assert "CURRENT_PROJECT_VERSION = 87;" not in project
@@ -312,8 +312,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.22"' in view
-    assert '"7.21"' not in view
+    assert '"7.23"' in view
+    assert '"7.22"' not in view
     assert '"7.20"' not in view
     assert '"7.19"' not in view
     assert '"7.16"' not in view
@@ -333,8 +333,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"92"' in view
-    assert '"91"' not in view
+    assert '"93"' in view
+    assert '"92"' not in view
     assert '"90"' not in view
     assert '"89"' not in view
     assert '"86"' not in view
@@ -529,6 +529,13 @@ def main() -> None:
         for rel in g["svg_files"]:
             assert (ROOT.parent / rel).is_file(), f"missing transition svg {rel}"
     assert "gen_transition_cells.mjs" in sorted(p.name for p in (ROOT.parent / "tools").iterdir())
+    # v7.23: planted-foot stride lock (walk 12/.62, trot 14/.46, run 16/.30 pt/cycle)
+    assert "12.0 / 0.62" in film_header
+    assert "14.0 / 0.46" in film_header
+    assert "16.0 / 0.30" in film_header
+    assert "4.5 + 1e-3" in film_header
+    assert "16.0 + 1e-3" in film_header
+    assert "12.0 / 0.62 / 16.0" in check_c
     print("PASS")
 
 

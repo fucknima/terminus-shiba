@@ -71,8 +71,8 @@ static const int g_cells[G_COUNT] = {
     4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
     2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
 };
-/* v7.2 gaits: stride 12/14/16 pt over 16/12/12 frame cycles (hold 1) */
-static const double g_stride[3] = { 12.0, 14.0, 16.0 };
+/* v7.23 gaits: stride locked to planted-foot travel over 16/12/12 frame cycles (hold 1) */
+static const double g_stride[3] = { 12.0 / 0.62, 14.0 / 0.46, 16.0 / 0.30 };
 static const int g_cycle[3] = { 16, 12, 12 };
 
 static int group_of(int cell) {
@@ -379,12 +379,12 @@ static void check_film(uint32_t seed, int w, int h,
                         group_of((int)slots[i].cell) == G_JUMP);
         if (bothJump) {
             if (d > maxJumpStep) maxJumpStep = d;
-            if (d > 12.0 + 1e-3)
-                err_msg(&errors, verbose, seed, w, h, "jump slot displacement > 12", i, d);
+            if (d > 16.0 + 1e-3)
+                err_msg(&errors, verbose, seed, w, h, "jump slot displacement > 16", i, d);
         } else {
             if (d > maxStep) maxStep = d;
-            if (d > 1.5 + 1e-3)
-                err_msg(&errors, verbose, seed, w, h, "non-jump slot displacement > 1.5", i, d);
+            if (d > 4.5 + 1e-3)
+                err_msg(&errors, verbose, seed, w, h, "non-jump slot displacement > 4.5", i, d);
         }
     }
 
@@ -736,8 +736,8 @@ int main(void) {
     4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
     2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
         };
-        static const double want_ratio[3] = { 0.75, 14.0 / 12.0, 16.0 / 12.0 };
-        static const double want_speed[3] = { 22.5, 35.0, 40.0 };
+        static const double want_ratio[3] = { 12.0 / 0.62 / 16.0, 14.0 / 0.46 / 12.0, 16.0 / 0.30 / 12.0 };
+        static const double want_speed[3] = { 12.0 / 0.62 * 30.0 / 16.0, 14.0 / 0.46 * 30.0 / 12.0, 16.0 / 0.30 * 30.0 / 12.0 };
         int k, bad = 0;
         if (AKA_CELLS_USED != 200) { printf("FAIL: AKA_CELLS_USED=%d != 200\n", AKA_CELLS_USED); errors++; bad = 1; }
         for (k = 0; k < G_COUNT; k++) {
@@ -776,7 +776,7 @@ int main(void) {
                AKA_CELL_BOW, AKA_BOW_CELLS, AKA_CELL_YAWN, AKA_YAWN_CELLS,
                bad ? " (BAD)" : "");
         printf("gait lock expected: walk=12/16=%.4f trot=14/12=%.4f run=16/12=%.4f "
-               "speed=22.5/35/40 pt/s thresholds walk<150 trot<=320 run>320\n",
+               "speed=36.3/76.1/133.3 pt/s thresholds walk<150 trot<=320 run>320\n",
                g_stride[0] / g_cycle[0], g_stride[1] / g_cycle[1], g_stride[2] / g_cycle[2]);
     }
 

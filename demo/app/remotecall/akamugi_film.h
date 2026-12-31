@@ -269,12 +269,16 @@ typedef struct {
     double stride;
 } AkaGaitDef;
 
-/* cycle = 各步态格数（hold 1），stride 12/14/16 pt
- * 名义速度 = stride * 30 / cycle = 22.5 / 35 / 40 pt/s */
+/* v7.23: stride is locked to the planted-foot travel of the source rig
+ * (2 * reach, over the stance fraction of the cycle):
+ *   walk reach 6 pt, stance .62 -> 12 / .62 = 19.3548 pt per 16-slot cycle
+ *   trot reach 7 pt, stance .46 -> 14 / .46 = 30.4348 pt per 12-slot cycle
+ *   run  reach 8 pt, stance .30 -> 16 / .30 = 53.3333 pt per 12-slot cycle
+ * so the paws no longer slide on the ground (speeds 36.3 / 76.1 / 133.3 pt/s). */
 static const AkaGaitDef aka_gait_def[3] = {
-    { AKA_CELL_WALK, AKA_WALK_CELLS, 16, 12.0 },
-    { AKA_CELL_TROT, AKA_TROT_CELLS, 12, 14.0 },
-    { AKA_CELL_RUN,  AKA_RUN_CELLS,  12, 16.0 }
+    { AKA_CELL_WALK, AKA_WALK_CELLS, 16, 12.0 / 0.62 },
+    { AKA_CELL_TROT, AKA_TROT_CELLS, 12, 14.0 / 0.46 },
+    { AKA_CELL_RUN,  AKA_RUN_CELLS,  12, 16.0 / 0.30 }
 };
 
 /* ------------------------------------------------------------------ */
@@ -1021,9 +1025,10 @@ static int aka_self_check(const AkaFilmSlot *slots, double W, double H,
         int pj = aka_cell_group((int)slots[i - 1].cell) == AKA_GRP_JUMP;
         int cj = aka_cell_group((int)slots[i].cell) == AKA_GRP_JUMP;
         if (pj && cj) {
-            if (d > 12.0 + 1e-3) return 0;
+            if (d > 16.0 + 1e-3) return 0;
         } else {
-            if (d > 1.5 + 1e-3) return 0;
+            /* v7.23: cruise run speed is 53.333 pt / 12 slots = 4.444 pt/slot */
+            if (d > 4.5 + 1e-3) return 0;
         }
     }
 
@@ -1375,12 +1380,15 @@ static int aka_build_fallback(double W, double H, double homex, double homey,
         aka_put(&b, cell, homex, homey);
     }
     aka_emit_stand(&b, AKA_SETTLE_SLOTS);
-    for (i = 0; i < 5; i++) {
-        int didJump = aka_emit_leg(&b, pts[i].x, pts[i].y, 1, (i == 0) ? 1 : 0);
-        (void)didJump;
-        aka_emit_stand(&b, AKA_SETTLE_SLOTS);
-        aka_emit_block(&b, kinds[i]);
-        aka_emit_stand(&b, AKA_SETTLE_SLOTS);
+    {
+        int jumped = 0;
+        for (i = 0; i < 5; i++) {
+            int didJump = aka_emit_leg(&b, pts[i].x, pts[i].y, 1, jumped ? 0 : 1);
+            jumped += didJump;
+            aka_emit_stand(&b, AKA_SETTLE_SLOTS);
+            aka_emit_block(&b, kinds[i]);
+            aka_emit_stand(&b, AKA_SETTLE_SLOTS);
+        }
     }
     if (!aka_finish_tail(&b, homex, homey)) {
         /* last resort: overwrite remaining with home lounge so array is valid */

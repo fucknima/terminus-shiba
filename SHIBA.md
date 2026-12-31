@@ -1550,3 +1550,29 @@ v7.7:
   - 自检/`akamugi_check.c`/`akamugi_dump.c` 支持新配方和 200 格，527 seeds ×
     3 尺寸全部通过；`akamugi_render.py --check` 通过；`audit_static.py` 通过。
 - 版本 7.22 / 92。
+
+## v7.23: 修走动时前爪（以及后爪）的滑步——步幅与源动画的落脚距离锁死
+
+- 问题：影片原先用 `stride = 12/14/16 pt` 每周期（速度 22.5/35/40 pt/s），但源
+  `motion.mjs` 里的腿 IK 在支撑期（stance）要把脚相对身体向后移动
+  `2 * reach`：
+  - walk: reach 6 pt, stance .62 → 支撑期脚相对移动 12 pt；原影片身体只前进
+    12 * .62 = 7.44 pt → 每步前爪（四爪）向后滑 ≈4.6 pt；
+  - trot: reach 7 pt, stance .46 → 相对 14 pt，身体 14*.46=6.44 pt → 滑 ≈7.6 pt；
+  - run: reach 8 pt, stance .30 → 相对 16 pt，身体 16*.30=4.8 pt → 滑 ≈11.2 pt。
+  这就是“走动时前腿/前爪看起来在滑/蹬不实”的原因。
+- 修复：`aka_gait_def` 的 stride 改成 `2*reach / stance`：
+  - walk `12.0 / 0.62` pt/cycle（36.3 pt/s）
+  - trot `14.0 / 0.46` pt/cycle（76.1 pt/s）
+  - run `16.0 / 0.30` pt/cycle（133.3 pt/s）
+  由于影片每槽位移 = stride * inc，而脚相对位移 = 2*reach * inc / stance，两者恒等
+  相反，支撑期爪子在屏幕上严格贴地（加速/减速斜坡也一样锁住，不只是巡航）。
+- 随之调整：
+  - `aka_self_check`/`akamugi_check.c` 的非跳跃单槽位移上限改为 4.5 pt（run 巡航
+    4.444 pt/slot），跳跃单槽上限 16 pt（水平 4.44 + 抬升）；
+  - `fallback` 的跳跃改为依次尝试各路直到有一个满足跳跃窗口（新速度下首个方向
+    可能越过屏幕顶部 92.2 限制）；
+  - `akamugi_check.c` 的 stride/speed 断言更新为 12/.62、14/.46、16/.30，
+    527 seeds × 3 尺寸全部通过；
+  - 路线/块数量/覆盖度在扫描中仍满足 legs 5–8、blocks 5–8、六区覆盖。
+- 版本 7.23 / 93。
