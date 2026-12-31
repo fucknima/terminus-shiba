@@ -1250,3 +1250,61 @@ v7.7:
     checkin timer.  Recursion guarded; liveness checked; state cleared on
     leaving the overlay call.
 - Version 7.14 / build 84.
+
+## v7.15: plan A — jinsb pump backend (kernel only at bootstrap; user-space calls)
+
+- **来源与许可**：移植 jinsb (34306, GPL-3.0 Terminus 衍生) 的调用通道层，
+  新增 `sources/kaslr/kpf.[ch]`（kernel patchfinder：从当前 kernelcache 推导
+  allproc/proc_ro/ucred/label 偏移、host_statistics64 cache、ANE plane 几何）、
+  `sources/krw/krw_ext.[hm]`（`krw_process_layout` / `krw_kzero64` /
+  socket-carrier 查询）、`sources/krw/sandbox_token.[hm]`（在既有 KRW 会话上
+  为 `/private/var`、`/` 签发并 consume 读写沙盒扩展），以及
+  `demo/app/remotecall/pump.[hm]`、`pump_kernel.[hm]`、`pump_inject.[hm]`
+  （call pump、bootstrap、Kernel 层）。原有 v7.11–v7.13 的 host_statistics64
+  计数门/恢复与 KRW 引擎保留为底座，不替换我们的 KRW 实现。
+- **共享缓存 slide 翻译（本 fork 补强）**：第三方签名 App 与 SpringBoard 的
+  Team ID 不同，dyld shared cache 属于不同的 shared region，slide 不同
+  （日志 `self_slide` vs `target_slide`）。`pump.m` 增加
+  `pump_target_addr/sel/class`：读取 SpringBoard task 的
+  `task_shared_region_slide`（偏移来自 `offsets_24a94425.h`，24A446/24A94425
+  同布局）算出 bias；所有从 App 侧传给 SpringBoard 的共享缓存函数/类/
+  selector 地址统一加 bias 后再签名或调用；非共享缓存指针不变。
+- **Bootstrap（只在 KRW 会话内做一次）**：
+  `RCDuoPumpSessionRun(inject_bootstrap)` 在既有 `krw_init` 会话里：
+  1. `krw_process_layout`（kpf 从 `Documents/kernelcache.<machine>-<build>`
+     或 Caches 里的 kernelcache 推导；24A446 实测得到 allproc=0xfffffe000b7c8840、
+     procPid=0x60、procRO=0x18、procROCred=0x30、credLabel=0x78、
+     labelSandbox=0x10、ANE redirect 237/93）；
+  2. `krw_sandbox_issue_tokens(@["/private/var", "/"])` 并 consume；
+  3. `krw_kread_bulk_session_begin`（ANE 载体加速 bootstrap 读）；
+  4. `find_proc` 定位本进程 proc/task；
+  5. `inject_bootstrap`：借 SpringBoard 的 A-key（jop_pid）签名、dummy 线程
+     exception-port swap、`EXC_GUARD` 触发、state reply 慢调用（约 40 次）
+     在 SpringBoard 主队列搭好 pump A、后台队列搭好 pump B；
+     之后结束 bulk session，内核不再参与。
+  6. 不安装 Hook 用的主线程 EXC_BAD_ACCESS port（plan A 没有常驻 hook 引擎），
+     不加载 Hook/Bridge/TweakRT/Script 那一层。
+- **覆盖层/收起改走 pump**：
+  - `RCDuoRemoteDispatch` 增加 pump 分支：每次“远程调用”变成一次 pump turn
+    （共享文件触发 → SpringBoard 主队列 `___invoking___`），签名用
+    `g_pump_sign`；`atof` 返回的 d0 由 `RCDuoPumpCall` 捕获并在紧接着的
+    无参数消息（`setDuration:`/`numberWithDouble:` 等）里放进 frame q0。
+  - `RCDuoRemoteWriteBytes` 的 setjmp/callee-saved 80 字节 spill 改为
+    pump scratch + 目标 `memcpy`（一次调用写任意 ≤64 KB，不再受 80 字节限制）。
+  - 所有跨 pump turn 的自动释放对象显式 retain（strings、NSValues、数组、
+    NSNumber、UIImage、UIApplication windows/firstWindow/windowScene/
+    keyWindow/subviews 等），因为 SpringBoard 主队列的自动释放池会在两次
+    pump turn 之间回收（jinsb Bridge 的同一经验）。
+  - 揭示动画改为 **一个 pump turn 内 4 个调用**（film/move/mirror 三个
+    addAnimation:forKey: + window setHidden:NO，`RCDuoPumpBatch`），避免主
+    循环在隐藏窗口动画与 unhide 之间 commit 导致动画被丢弃；气泡层的
+    counter-mirror 动画在窗口可见后追加。
+  - `RCDuoRemotePhasePause*` 与 watchdog check-in 在 pump 路径直接跳过
+    （主线程不再被停住，每次 pump turn 之间 SpringBoard 主循环正常运行）。
+  - 同一 App 进程内若上次 bootstrap 的 pump 仍有效且 SpringBoard PID 未变，
+    直接复用（`RC DUO PUMP REUSE`），收走二狗不再需要重新 bootstrap 或内核；
+    SpringBoard 重启/PID 变化时自动重建。`--legacy-tro` 启动参数可回退旧的
+    TRO 逐次内核写路径（排障用），默认走 pump。
+  - 游戏逻辑（akamugi film、bubble、tap recognizers、窗口复用）不变；二狗仍是
+    安装在 SpringBoard 里的 CA 动画/UIKit recognizer，关掉 Demo App 后继续玩。
+- **版本 7.15 / build 85**；audit/workflow 增加 pump 源文件/关键符号/版本检查。

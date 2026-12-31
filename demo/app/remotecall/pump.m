@@ -122,10 +122,13 @@ uint64_t pump_fn(const char *name) {
 uint64_t pump_invoking(void) {
     static uint64_t r; if (r) return r;
     const uint32_t *imp = (const uint32_t *)((uint64_t)class_getMethodImplementation(NSInvocation.class, NSSelectorFromString(@"invokeUsingIMP:")) & USTRIP);
+    uint64_t found = 0;
     for (int i = 0; i < 0x100; i++) { uint32_t w = imp[i]; if ((w & 0xfc000000) != 0x94000000) continue;
         int32_t off = (int32_t)(w << 6) >> 6; const uint32_t *t = imp + i + off;
-        if (t[0] == 0xd503237f && t[4] == 0xf90003e1) { if (r && r != (uint64_t)t) return 0; r = (uint64_t)t; } }
-    return r ? pump_target_addr(r) : 0;
+        if (t[0] == 0xd503237f && t[4] == 0xf90003e1) { if (found && found != (uint64_t)t) return 0; found = (uint64_t)t; } }
+    if (!found) return 0;
+    r = pump_target_addr(found);
+    return r;
 }
 
 int pump_local_create(Pump *p, const char *path, const char *name) {

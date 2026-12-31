@@ -11366,6 +11366,7 @@ static BOOL RCRunDuoPumpRemoteCall(BOOL runOverlay,
         return NO;
     }
     NSError *operationError = nil;
+    RCDuoPumpSetLogger(logger);
     if (progress) progress(0);
     RCLog(logger, @"RC DUO PUMP BEGIN mode=%@",
           runOverlay ? @"overlay" : @"hide");

@@ -49,8 +49,8 @@ jobs:
           echo "APP=${APP}"
           test -d "${APP}"
           test -d "${APP}/PlugIns/DemoWidgets.appex" || { echo "missing embedded DemoWidgets.appex"; exit 1; }
-          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "7.14"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "84"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "7.15"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "85"
           /usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "com.apple.widgetkit-extension"
           /usr/libexec/PlistBuddy -c "Print :NSSupportsLiveActivities" "${APP}/Info.plist" | grep -qx "true"
           test ! -e "${APP}/kernelcache.iphone19,2-24A446" || { echo "kernelcache must not be bundled"; exit 1; }
@@ -62,8 +62,10 @@ jobs:
           grep -aq "overlay=PASS mode=akamugi-film" "${APP}/Demo"
           grep -aq "akamugi=1 fx=1" "${APP}/Demo"
           grep -aq "RC DUO BUBBLE b=files=1 presets=6" "${APP}/Demo"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/Info.plist" | grep -qx "7.14"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/Info.plist" | grep -qx "84"
+          grep -aq "RC DUO PUMP BEGIN" "${APP}/Demo"
+          grep -aq "mugi-reveal" "${APP}/Demo"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/Info.plist" | grep -qx "7.15"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/Info.plist" | grep -qx "85"
           echo "APP=${APP}" >> "$GITHUB_ENV"
 
       - name: Package IPA

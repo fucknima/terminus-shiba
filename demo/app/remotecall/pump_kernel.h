@@ -9,6 +9,7 @@
 // session, find this app's proc/task, then hook(). Ends the bulk session and
 // returns 0 when hook() returned 0.  Does not call krw_init/krw_deinit.
 int RCDuoPumpSessionRun(int (*hook)(void), krw_log_block_t _Nullable logger);
+void RCDuoPumpSetLogger(krw_log_block_t _Nullable logger);
 
 int fc_kread(uint64_t address, void *out, uint32_t size);       // 0 = read
 int fc_kernel_39bit(void);                                      // 1 = 39-bit kernel addresses, 0 = 47-bit

@@ -22,6 +22,7 @@ void app_log(const char *line) {
     if (log) log(s);
     else NSLog(@"[pump] %@", s);
 }
+void RCDuoPumpSetLogger(krw_log_block_t logger) { gPumpLog = logger; }
 static void PKLog(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
 static void PKLog(NSString *format, ...) {
     va_list ap; va_start(ap, format);

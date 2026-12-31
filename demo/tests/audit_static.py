@@ -182,10 +182,12 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.14;" in project
-    assert "CURRENT_PROJECT_VERSION = 84;" in project
-    assert project.count("MARKETING_VERSION = 7.14;") == 4
-    assert project.count("CURRENT_PROJECT_VERSION = 84;") == 4
+    assert "MARKETING_VERSION = 7.15;" in project
+    assert "CURRENT_PROJECT_VERSION = 85;" in project
+    assert project.count("MARKETING_VERSION = 7.15;") == 4
+    assert project.count("CURRENT_PROJECT_VERSION = 85;") == 4
+    assert "MARKETING_VERSION = 7.14;" not in project
+    assert "CURRENT_PROJECT_VERSION = 84;" not in project
     assert "MARKETING_VERSION = 7.13;" not in project
     assert "CURRENT_PROJECT_VERSION = 83;" not in project
     assert "MARKETING_VERSION = 7.12;" not in project
@@ -301,7 +303,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.14"' in view
+    assert '"7.15"' in view
+    assert '"7.14"' not in view
     assert '"7.13"' not in view
     assert '"7.12"' not in view
     assert '"7.11"' not in view
@@ -316,7 +319,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"84"' in view
+    assert '"85"' in view
+    assert '"84"' not in view
     assert '"83"' not in view
     assert '"82"' not in view
     assert '"81"' not in view
@@ -363,6 +367,44 @@ def main() -> None:
     assert (APP / "MugiVector" / "MugiVector.h").is_file()
     assert (APP / "MugiVector" / "MugiVectorData.h").is_file()
 
+    # v7.15 (plan A): jinsb pump backend
+    for path in (
+        ROOT.parent / "sources" / "kaslr" / "kpf.c",
+        ROOT.parent / "sources" / "kaslr" / "kpf.h",
+        KRW / "krw_ext.m",
+        KRW / "krw_ext.h",
+        KRW / "sandbox_token.m",
+        KRW / "sandbox_token.h",
+        APP / "remotecall" / "pump.m",
+        APP / "remotecall" / "pump.h",
+        APP / "remotecall" / "pump_kernel.m",
+        APP / "remotecall" / "pump_kernel.h",
+        APP / "remotecall" / "pump_inject.m",
+        APP / "remotecall" / "pump_inject.h",
+    ):
+        assert path.is_file(), f"missing v7.15 pump file: {path}"
+    for token in (
+        "krw_ext.m in Sources", "sandbox_token.m in Sources", "kpf.c in Sources",
+        "pump.m in Sources", "pump_kernel.m in Sources", "pump_inject.m in Sources",
+    ):
+        assert token in project, f"missing pump source in project: {token}"
+    pump_inject = read(APP / "remotecall" / "pump_inject.m")
+    for token in ("pump_set_target_slide", "pump_build(&g_pumpB",
+                  "pump_local_create(&g_pumpA", "inject_bootstrap",
+                  "offsets_24a94425.h"):
+        assert token in pump_inject, f"missing in pump_inject.m: {token}"
+    assert "excport_setup" not in pump_inject, "plan A must not install the hook exception port"
+    pump_m = read(APP / "remotecall" / "pump.m")
+    for token in ("pump_target_addr", "pump_set_target_slide",
+                  "pump_target_sel", "pump_target_class", "pump_invoking"):
+        assert token in pump_m, f"missing in pump.m: {token}"
+    for token in (
+        "RCDuoPumpSessionRun(inject_bootstrap", "RCDuoPumpCall(", "RCDuoPumpBatch(",
+        "pump_target_addr", "RC DUO PUMP BEGIN", "RC DUO PUMP REUSE",
+        "RCDuoLegacyTROEnabled", "--legacy-tro", "mugi-reveal",
+    ):
+        assert token in duo, f"missing v7.15 pump token in duo_milestone.m: {token}"
+    assert "CATransaction" not in duo, "unexpected transaction dependency in duo_milestone.m"
     print("PASS")
 
 
