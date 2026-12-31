@@ -947,10 +947,10 @@ struct ContentView: View {
 
     private static let appVersion: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
-            as? String ?? "7.17"
+            as? String ?? "7.18"
     private static let buildNumber: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")
-            as? String ?? "87"
+            as? String ?? "88"
 
     @AppStorage("mugi.pet.running") private var petRunning = false
     @AppStorage("mugi.pet.boot") private var petBoot: Double = 0

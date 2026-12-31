@@ -37,4 +37,8 @@ typedef NS_ENUM(NSUInteger, KRWModelOperation) {
 
 @end
 
+// Removes the patched model copies aned keeps after a kernel session (#68,
+// jinsb 2.0.1).  Call once the KRW session is closed.
+NSUInteger KRWExtPurgeLoadedModels(void);
+
 NS_ASSUME_NONNULL_END

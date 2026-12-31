@@ -5,6 +5,7 @@
 #import "remotecall/duo_worker_io.h"
 #import "krw.h"
 #import "krw_private.h"
+#import "transport.h"
 #import "rc_compat.h"
 #import "remotecall.h"
 #import <UIKit/UIKit.h>
@@ -104,6 +105,30 @@ static void ReportRemoteCallStage(void (^report)(DemoPhase), NSInteger stage)
     }
 }
 
+/* aned keeps a patched copy of every ANE model the KRW transport loaded
+ * (System Data grows hundreds of MB per session).  Purge them after the
+ * kernel session is closed, off the main path. */
+static void DemoPurgeLoadedModels(void)
+{
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        queue = dispatch_queue_create("demo.krw.purge",
+            dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL,
+                                                    QOS_CLASS_UTILITY, 0));
+    });
+    dispatch_async(queue, ^{
+        double started = CFAbsoluteTimeGetCurrent();
+        NSUInteger removed = KRWExtPurgeLoadedModels();
+        if (removed > 0) {
+            DemoLog([NSString stringWithFormat:
+                @"[KRW] %lu model copies removed in %.1f s",
+                (unsigned long)removed,
+                CFAbsoluteTimeGetCurrent() - started]);
+        }
+    });
+}
+
 /* Terminus 3.x keeps a persistent socket carrier until krw_deinit().  Release
  * it whenever no RemoteCall session is running so killing the app can never
  * leave a kernel receive queue pointing at an app-backed page. */
@@ -113,6 +138,7 @@ static void ReleaseKRW(void)
     int status = krw_deinit();
     DemoLog([NSString stringWithFormat:@"[KRW] krw_deinit=%d error=%@",
         status, krw_last_error().length ? krw_last_error() : @"none"]);
+    DemoPurgeLoadedModels();
 }
 
 static BOOL RunDuo(void (^report)(DemoPhase))
@@ -236,6 +262,7 @@ void RemoteCallStop(void (^progress)(NSInteger step), void (^done)(BOOL))
             if (status != KRWStatusOK) {
                 DemoLog([NSString stringWithFormat:
                     @"[Stop] krw_init failed: %@", krw_last_error()]);
+                DemoPurgeLoadedModels();
                 report(NO);
                 return;
             }
@@ -314,6 +341,7 @@ void RemoteCallRun(void (^phase)(DemoPhase))
         if (status != KRWStatusOK) {
             DemoLog([NSString stringWithFormat:@"krw_init failed: %@",
                 krw_last_error()]);
+            DemoPurgeLoadedModels();
             report(DemoPhaseFailed);
             return;
         }

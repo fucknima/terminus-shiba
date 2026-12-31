@@ -1377,3 +1377,32 @@ v7.7:
   - 首页现在只剩：标题介绍卡片、内核缓存卡片、放二狗出去按钮、实时日志、
     页脚。
 - 版本 7.17 / build 87；audit 增加 window-level 捕获、retry 与 UI 删除断言。
+
+## v7.18: 清理 aned 保留的 ANE 模型副本（System Data 不再增长）
+
+- **上游 jinsb 2.0.1（4aa2e64f21）** 修复：aned 会把每个带
+  kANEFPerformanceStatsMask 加载的 ANE 模型编译副本保存在自己目录里
+  （以模型路径命名），unload 后也不删，一次内核会话会留下数百 MB 的
+  “系统数据”。上游现在记住本次会话创建的 `_ANEModel` / 编译器 clone 模型，
+  会话结束调用 `_ANEClient purgeCompiledModel:` 删除。
+- **我们的情况**：有同样问题。我们的 `sources/krw/transport.m` 是从
+  jinsb 旧版（2.0 之前）移植/同源的，创建模型的三个路径都没有记忆和清理：
+  1. `loadClonedModelData` 里 `compileModel`（`modelAtURL:key:mpsConstants:`
+     + `compileModel:options:qos:error:`）；
+  2. `loadClonedModelData` 里编译后 clone carrier 的 `model`；
+  3. `loadModelData` 直接加载路径的 `model`。
+  每次 `krw_init` / bulk 会话 / 写模型都会加载很多模型（一次放狗/bootstrap
+  几十到几百次 load），没清理就会留在系统数据里。
+- **v7.18 修复**（移植上游实现）：
+  - `transport.m` 新增 `KRWRememberModel(client, model)` 与
+    `KRWExtPurgeLoadedModels()`（`transport.h` 声明），在上述三个创建点全部
+    登记模型；清理时对 `_ANEClient` 逐个调用
+    `purgeCompiledModel:`（带 @try/@catch），返回清理数量。
+  - `demo_run.m` 新增 `DemoPurgeLoadedModels()`：在 `ReleaseKRW()` 的
+    `krw_deinit()` 之后，以及 `RemoteCallRun`/`RemoteCallStop` 的 `krw_init`
+    失败路径，异步（utility 队列）清理，不阻塞界面；日志：
+    `[KRW] N model copies removed in X.X s`。
+  - 同时保留我们已有的共享缓存 slide 偏差翻译（上游 2.0.1 用任务
+    shared region 字段为普通 App 做同样的事；我们只面向 SpringBoard，
+    现有 `task_shared_region_slide` bias 已验证）。
+- 版本 7.18 / build 88；audit 增加模型登记/清理断言。

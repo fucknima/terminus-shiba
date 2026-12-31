@@ -147,6 +147,34 @@ static BOOL KRWIsReadPostStoreReject(NSError *error) {
         [error.userInfo[@"_ANEErrorLoadStage"] unsignedIntValue] == 4;
 }
 
+// [ext] aned keeps a patched copy of every model it loads with a statistics
+// mask, in a directory of its own named after the model's path, and leaves it
+// there after the unload: hundreds of MB for one session. The models of a
+// session are remembered and purged once the kernel session is over.
+static NSMutableArray *gKRWLoadedModels; static id gKRWPurgeClient;
+static void KRWRememberModel(id client, id model) {
+    if (!model) return;
+    @synchronized (KRWModelLoadResult.class) {
+        if (!gKRWLoadedModels) gKRWLoadedModels = [NSMutableArray array];
+        gKRWPurgeClient = client;
+        [gKRWLoadedModels addObject:model];
+    }
+}
+NSUInteger KRWExtPurgeLoadedModels(void) {
+    NSArray *models = nil; id client = nil;
+    @synchronized (KRWModelLoadResult.class) {
+        models = gKRWLoadedModels; client = gKRWPurgeClient;
+        gKRWLoadedModels = nil; gKRWPurgeClient = nil;
+    }
+    SEL purge = NSSelectorFromString(@"purgeCompiledModel:");
+    if (![client respondsToSelector:purge]) return 0;
+    for (id model in models) @autoreleasepool {
+        @try { ((void (*)(id, SEL, id))objc_msgSend)(client, purge, model); }
+        @catch (__unused NSException *exception) { }
+    }
+    return models.count;
+}
+
 static void KRWRemoveHeldObject(NSMutableArray *objects, id object) {
     NSUInteger index = [objects indexOfObjectIdenticalTo:object];
     if (index != NSNotFound) [objects removeObjectAtIndex:index];
@@ -719,6 +747,7 @@ static BOOL KRWDirectLoadClonedModel(
                 25, @"failed to create compiler-clone model");
             continue;
         }
+        KRWRememberModel(_client, compileModel);  // [ext]
         compileError = nil;
         BOOL compiled = ((BOOL (*)(id, SEL, id, NSDictionary *,
                                    unsigned int, NSError **))objc_msgSend)(
@@ -781,6 +810,7 @@ static BOOL KRWDirectLoadClonedModel(
     }
 
     [_heldObjects addObjectsFromArray:@[packageURL, model, options, data]];
+    KRWRememberModel(_client, model);  // [ext]
     NSError *loadError = nil;
     NSException *caught = nil;
     uint64_t programHandle = 0;
@@ -918,6 +948,7 @@ static BOOL KRWDirectLoadClonedModel(
             // mapped-store visibility window; rejected models are released
             // immediately below.
             [_heldObjects addObjectsFromArray:@[url, model, options, data]];
+            KRWRememberModel(_client, model);  // [ext]
 
             NSError *loadError = nil;
             BOOL loaded = NO;

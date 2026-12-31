@@ -182,10 +182,12 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.17;" in project
-    assert "CURRENT_PROJECT_VERSION = 87;" in project
-    assert project.count("MARKETING_VERSION = 7.17;") == 4
-    assert project.count("CURRENT_PROJECT_VERSION = 87;") == 4
+    assert "MARKETING_VERSION = 7.18;" in project
+    assert "CURRENT_PROJECT_VERSION = 88;" in project
+    assert project.count("MARKETING_VERSION = 7.18;") == 4
+    assert project.count("CURRENT_PROJECT_VERSION = 88;") == 4
+    assert "MARKETING_VERSION = 7.17;" not in project
+    assert "CURRENT_PROJECT_VERSION = 87;" not in project
     assert "MARKETING_VERSION = 7.16;" not in project
     assert "CURRENT_PROJECT_VERSION = 86;" not in project
     assert "MARKETING_VERSION = 7.15;" not in project
@@ -307,7 +309,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.17"' in view
+    assert '"7.18"' in view
+    assert '"7.17"' not in view
     assert '"7.16"' not in view
     assert '"7.15"' not in view
     assert '"7.14"' not in view
@@ -325,7 +328,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"87"' in view
+    assert '"88"' in view
+    assert '"87"' not in view
     assert '"86"' not in view
     assert '"85"' not in view
     assert '"84"' not in view
@@ -440,6 +444,18 @@ def main() -> None:
     for removed in ("慢走、小跑、奔跑", "90 秒随机巡遍整块屏幕",
                     "住进 SpringBoard，关掉 App 也不停"):
         assert removed not in view, f"stale feature copy in content_view.swift: {removed}"
+    # v7.18: purge the ANE model copies aned keeps after each kernel session
+    transport_m = read(KRW / "transport.m")
+    transport_h = read(KRW / "transport.h")
+    assert "KRWExtPurgeLoadedModels" in transport_h
+    assert "KRWExtPurgeLoadedModels" in transport_m
+    assert "KRWRememberModel" in transport_m
+    assert transport_m.count("KRWRememberModel(_client,") == 3  # compile clone, clone load, direct load
+    assert "purgeCompiledModel:" in transport_m
+    run_m = read(APP / "demo_run.m")
+    assert "DemoPurgeLoadedModels" in run_m
+    assert "KRWExtPurgeLoadedModels" in run_m
+    assert "[KRW] %lu model copies removed in %.1f s" in run_m
     print("PASS")
 
 
