@@ -1406,3 +1406,44 @@ v7.7:
     shared region 字段为普通 App 做同样的事；我们只面向 SpringBoard，
     现有 `task_shared_region_slide` bias 已验证）。
 - 版本 7.18 / build 88；audit 增加模型登记/清理断言。
+
+## v7.19: 真正的原因——卸载延迟没走校准（ANE 负载被 1.5 s 延迟卡住）+ jinsb 2.0.1 的 swap/AST 优化
+
+- **根因（Demo.log 逐段算出来的）**：
+  - v7.16 移植了 jinsb 的 store 校准（`KRWExtCalibrateStores`，日志
+    `KRW store timing: worst 0 us over 3 stores (visible on return)`），也实现了
+    `KRWExtUnloadDelayNS()`，但 `sources/krw/transport.m` 的
+    `scheduleUnloadModel` 仍然写死上游的 1.5 s 延迟 `KRWUnloadDelayNS`，没有
+    调用校准值（jinsb 2.0.1 是
+    `KRWExtUnloadDelayNS(KRWUnloadDelayNS)`）。
+  - transport 有“待卸载高水位 = 4”：挂起的 unload 达到 4 个，之后每次
+    `loadModelData` 都在 `waitForLoadCapacity` 里等。未确认结果的写（`fc_kwrite64`
+    → `krw_kmax64` / `krw_kwrite64_exact`，没有任何 `loadResult` 去 ack）每写一次
+    都留下一个要等 1.5 s 才卸载的 ticket。于是每 4 个这样的 store 就把 ANE 加载
+    卡到下一张 ticket 到期：
+    - 每次 slow call 的 unflag（清 TH_IN_MACH_EXCEPTION）是一次跨模型 exact
+      write，2 个待卸载 ticket；约 52 次 slow call 的 pump 构建稳定被拖到
+      20 s 左右（≈ 380 ms/call），系统忙时 60 s+（7.17 那份日志 63.8 s）。
+    - 每次 bulk session 的 setup store 也一样，sandbox tokens 多花 1.5 s 左右
+      （日志 1.9–5.0 s），`find_proc` 前的第二次 bulk session 同样。
+    - 日志里的 2043 model copies 基本都来自这些反复加载。
+  - jinsb 的日志说“Reads are copied out 16 bytes at a time (about 10 ms each)”
+    是因为它校准后 unload 延迟为 0，pending 永远不到高水位；我们少接了最后
+    一根线，把同一套引擎拖慢了 3–10 倍。
+- **修复**：`transport.m` 引入 `krw_ext.h`，`scheduleUnloadModel` 改用
+  `KRWExtUnloadDelayNS(KRWUnloadDelayNS)`。本机校准结果为“可见于返回时”，
+  延迟直接为 0。
+- **顺带移植 jinsb 2.0.1 的 swap / bootstrap 改进**（`pump_inject.m`）：
+  - 借线程前给 dummy thread 置 `TH_OPT_IDLE_THREAD`（0x80），避免
+    powerexceptionsd 取 task lock 时冻结（jinsb 2.0 修的手机卡死问题），swap
+    完再清掉；等待 helper 阻塞的轮询从 50 ms 改成 3 ms。
+  - 记住 `swapDepth`（NSUserDefaults），下次只读栈顶 0x60 字节命中位置，不再
+    每次从 0x4000 向下按 0x200 扫（一次 swap 省 26 个读窗口）。
+  - AST 设置前的检查只读必要的两段（excinfo 24 B + AST/mutex 16 B），从
+    0x100（16 个窗口）降到 4 个窗口。
+  - bootstrap 的 pump A 自检用新的 `pump_call_timeout(..., 30000, ...)`：
+    SpringBoard 主队列一时忙不再 10 s 就判失败、整个重建重试（上份日志这一项
+    白花了 40+ s）。
+- 预期：sandbox tokens < 1 s，pump 构建从 20 s 级降到几秒，整个 bootstrap
+  从 60–100 s 回到 10 s 级（仍受 16 字节读窗口限制）；系统数据清理保持不变。
+- 版本 7.19 / build 89；audit 增加 unload-delay 接线与 swap 优化断言。

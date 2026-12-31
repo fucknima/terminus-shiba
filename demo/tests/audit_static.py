@@ -182,11 +182,11 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.18;" in project
-    assert "CURRENT_PROJECT_VERSION = 88;" in project
-    assert project.count("MARKETING_VERSION = 7.18;") == 4
-    assert project.count("CURRENT_PROJECT_VERSION = 88;") == 4
-    assert "MARKETING_VERSION = 7.17;" not in project
+    assert "MARKETING_VERSION = 7.19;" in project
+    assert "CURRENT_PROJECT_VERSION = 89;" in project
+    assert project.count("MARKETING_VERSION = 7.19;") == 4
+    assert project.count("CURRENT_PROJECT_VERSION = 89;") == 4
+    assert "MARKETING_VERSION = 7.18;" not in project
     assert "CURRENT_PROJECT_VERSION = 87;" not in project
     assert "MARKETING_VERSION = 7.16;" not in project
     assert "CURRENT_PROJECT_VERSION = 86;" not in project
@@ -309,8 +309,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.18"' in view
-    assert '"7.17"' not in view
+    assert '"7.19"' in view
+    assert '"7.18"' not in view
     assert '"7.16"' not in view
     assert '"7.15"' not in view
     assert '"7.14"' not in view
@@ -328,8 +328,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"88"' in view
-    assert '"87"' not in view
+    assert '"89"' in view
+    assert '"88"' not in view
     assert '"86"' not in view
     assert '"85"' not in view
     assert '"84"' not in view
@@ -456,6 +456,17 @@ def main() -> None:
     assert "DemoPurgeLoadedModels" in run_m
     assert "KRWExtPurgeLoadedModels" in run_m
     assert "[KRW] %lu model copies removed in %.1f s" in run_m
+    # v7.19: unload delay calibrated (the missing call that throttled every load to the 1.5 s unload delay)
+    assert "KRWExtUnloadDelayNS(KRWUnloadDelayNS)" in transport_m
+    assert "KRWExtUnloadDelayNS" in transport_m
+    inject_m = read(APP / "remotecall" / "pump_inject.m")
+    assert "swap_ports_held" in inject_m
+    assert "OPT_IDLE" in inject_m
+    assert "swapDepth" in inject_m
+    assert "pump_call_timeout(&g_pumpA, 30000" in inject_m
+    pump_m = read(APP / "remotecall" / "pump.m")
+    assert "pump_callv_timeout" in pump_m
+    assert "pump_call_timeout" in pump_m
     print("PASS")
 
 

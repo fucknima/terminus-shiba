@@ -57,6 +57,8 @@ uint64_t pump_cstr(Pump *p, const char *s);                                  // 
 // convenience (integer/pointer arguments only). fn is a signed function pointer valid in the target.
 uint64_t pump_call(Pump *p, uint64_t signed_fn, int nargs, ...);
 uint64_t pump_callv(Pump *p, uint64_t signed_fn, const uint64_t a[8], int retain);
+uint64_t pump_call_timeout(Pump *p, int timeout_ms, uint64_t signed_fn, int nargs, ...);   // bootstrap test: a busy main queue gets more time
+uint64_t pump_callv_timeout(Pump *p, uint64_t signed_fn, const uint64_t a[8], int retain, int timeout_ms);
 
 extern void (*g_pump_idle)(void);                   // polled by the tweak thread while it waits for a call (hooks, Hook.m)
 extern int (*g_pump_is_tweak_thread)(void);         // 1 on the thread that runs tweak code (unset: the main thread)

@@ -267,10 +267,15 @@ int pump_run(Pump *p, int n, int timeout_ms) {
     }
     return 0;
 }
-uint64_t pump_callv(Pump *p, uint64_t fn, const uint64_t a[8], int retain) {
+uint64_t pump_callv_timeout(Pump *p, uint64_t fn, const uint64_t a[8], int retain, int timeout_ms) {
     pump_begin(p); uint64_t *f = pump_frame(p, 0); memset(f, 0, PUMP_FRAME); memcpy(f, a, 64); pump_set(p, 0, fn, -1, PUMP_FRAME);
     if (retain) pump_set(p, 1, pump_fn("objc_retain"), 0, PUMP_FRAME);
-    uint64_t r = pump_run(p, retain ? 2 : 1, 10000) ? 0 : *(uint64_t *)pump_ret(p, 0); pump_end(p); return r;
+    uint64_t r = pump_run(p, retain ? 2 : 1, timeout_ms) ? 0 : *(uint64_t *)pump_ret(p, 0); pump_end(p); return r;
+}
+uint64_t pump_callv(Pump *p, uint64_t fn, const uint64_t a[8], int retain) { return pump_callv_timeout(p, fn, a, retain, 10000); }
+uint64_t pump_call_timeout(Pump *p, int timeout_ms, uint64_t fn, int n, ...) {
+    uint64_t a[8] = {0}; va_list ap; va_start(ap, n); for (int i = 0; i < n && i < 8; i++) a[i] = va_arg(ap, uint64_t); va_end(ap);
+    return pump_callv_timeout(p, fn, a, 0, timeout_ms);
 }
 uint64_t pump_call(Pump *p, uint64_t fn, int n, ...) {
     uint64_t a[8] = {0}; va_list ap; va_start(ap, n); for (int i = 0; i < n && i < 8; i++) a[i] = va_arg(ap, uint64_t); va_end(ap);
