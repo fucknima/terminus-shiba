@@ -214,9 +214,21 @@ BOOL krw_process_layout(KRWProcessLayout *layout) {
             NSURL *caches = [NSFileManager.defaultManager
                 URLsForDirectory:NSCachesDirectory
                        inDomains:NSUserDomainMask].firstObject;
-            NSURL *cacheURL = [caches
+            // v7.24 (jinsb 2.2 #93): keep the layout next to the slide cache
+            // in Documents; iOS empties Library/Caches whenever it likes.
+            NSURL *documents = [NSFileManager.defaultManager
+                URLsForDirectory:NSDocumentDirectory
+                       inDomains:NSUserDomainMask].firstObject;
+            NSURL *cacheURL = [documents
                 URLByAppendingPathComponent:@"krw-process-layout.plist"];
             NSDictionary *cached = [NSDictionary dictionaryWithContentsOfURL:cacheURL];
+            if (![cached[@"key"] isEqual:key]) {
+                // where earlier versions kept it: move it over if it matches
+                cached = [NSDictionary dictionaryWithContentsOfURL:[caches
+                    URLByAppendingPathComponent:@"krw-process-layout.plist"]];
+                if ([cached[@"key"] isEqual:key])
+                    [cached writeToURL:cacheURL atomically:YES];
+            }
             NSData *blob = cached[@"result"];
             if ([cached[@"key"] isEqual:key] &&
                 [blob isKindOfClass:NSData.class] &&

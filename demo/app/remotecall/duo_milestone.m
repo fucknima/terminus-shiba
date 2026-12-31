@@ -10145,6 +10145,21 @@ static BOOL RCDuoMugiMsgRetained(RCDuoMugiSetup *setup, uint64_t receiver,
         a1, a2, a3, a4, result, setup->logger, RCDuoMugiError(setup));
 }
 
+/* v7.24 (jinsb 2.2.1 #99): read one of SpringBoard's lists from a copy made
+ * in one turn. SpringBoard can insert or remove a window between our separate
+ * count and objectAtIndex: calls, and an index past the new end raises an
+ * exception on its main thread. The retained copy lives for the scan (one
+ * small array per install or hide). */
+static BOOL RCDuoMugiCopyList(RCDuoMugiSetup *setup, uint64_t list,
+                              uint64_t *snapshot) {
+    if (!setup || !list || !snapshot) return NO;
+    uint64_t copy = 0;
+    if (!RCDuoMugiMsgRetained(setup, list, "copy", 0, 0, 0, 0, 0, &copy) ||
+        !copy) return NO;
+    *snapshot = copy;
+    return YES;
+}
+
 static BOOL RCDuoMugiSeedAtOf(RCDuoMugiSetup *setup, size_t offset) {
     uint64_t arguments[2] = {setup->buffer + offset, 0};
     return RCDuoRemoteDispatch(setup->signer, setup->targetThread,
@@ -10943,13 +10958,19 @@ static BOOL RCDuoRunOverlay(
      * one and stop finding the live window (and each window leaked).  One
      * tagged window is reused for the whole boot; duplicates are hidden. */
     uint64_t reusedWindow = 0;
+    uint64_t scanWindows = windows;
+    {
+        uint64_t snapshot = 0;
+        if (RCDuoMugiCopyList(&setup, windows, &snapshot))
+            scanWindows = snapshot;
+    }
     uint64_t winCount = 0;
-    if (RCDuoMugiMsg(&setup, windows, "count", 0, 0, 0, 0, 0, &winCount) &&
+    if (RCDuoMugiMsg(&setup, scanWindows, "count", 0, 0, 0, 0, 0, &winCount) &&
         winCount > 0) {
         if (winCount > 64) winCount = 64;
         for (uint64_t wi = 0; wi < winCount; ++wi) {
             uint64_t oldWin = 0, oldTag = 0;
-            if (!RCDuoMugiMsg(&setup, windows, "objectAtIndex:", 1, wi, 0, 0,
+            if (!RCDuoMugiMsg(&setup, scanWindows, "objectAtIndex:", 1, wi, 0, 0,
                     0, &oldWin) || !oldWin) continue;
             if (!RCDuoMugiMsg(&setup, oldWin, "tag", 0, 0, 0, 0, 0, &oldTag))
                 continue;
@@ -10973,13 +10994,19 @@ static BOOL RCDuoRunOverlay(
         uint64_t oldSubviews = 0;
         if (RCDuoMugiMsgRetained(&setup, window, "subviews", 0, 0, 0, 0, 0,
                 &oldSubviews) && oldSubviews) {
+            uint64_t scanSubviews = oldSubviews;
+            {
+                uint64_t snapshot = 0;
+                if (RCDuoMugiCopyList(&setup, oldSubviews, &snapshot))
+                    scanSubviews = snapshot;
+            }
             uint64_t subCount = 0;
-            if (RCDuoMugiMsg(&setup, oldSubviews, "count", 0, 0, 0, 0, 0,
+            if (RCDuoMugiMsg(&setup, scanSubviews, "count", 0, 0, 0, 0, 0,
                     &subCount) && subCount > 0) {
                 if (subCount > 32) subCount = 32;
                 for (uint64_t si = 0; si < subCount; ++si) {
                     uint64_t oldView = 0;
-                    if (!RCDuoMugiMsg(&setup, oldSubviews,
+                    if (!RCDuoMugiMsg(&setup, scanSubviews,
                             "objectAtIndex:", 1, si, 0, 0, 0, &oldView) ||
                         !oldView) continue;
                     (void)RCDuoMugiMsg(&setup, oldView, "removeFromSuperview",
@@ -11143,15 +11170,21 @@ static BOOL RCDuoRunOverlay(
         RC_PET_ADD_HOST(keyWindow);
         RC_PET_ADD_HOST(firstWindow);
         {
+            uint64_t hostList = windows;
+            {
+                uint64_t snapshot = 0;
+                if (RCDuoMugiCopyList(&setup, windows, &snapshot))
+                    hostList = snapshot;
+            }
             uint64_t hostWinCount = 0;
-            if (RCDuoMugiMsg(&setup, windows, "count", 0, 0, 0, 0, 0,
+            if (RCDuoMugiMsg(&setup, hostList, "count", 0, 0, 0, 0, 0,
                     &hostWinCount) && hostWinCount > 0) {
                 if (hostWinCount > 64) hostWinCount = 64;
                 for (uint64_t wi = 0;
                         wi < hostWinCount && hostCount < RCDuoPetMaxHosts;
                         ++wi) {
                     uint64_t candidate = 0, tag = 0, hidden = 0;
-                    if (!RCDuoMugiMsg(&setup, windows, "objectAtIndex:", 1,
+                    if (!RCDuoMugiMsg(&setup, hostList, "objectAtIndex:", 1,
                             wi, 0, 0, 0, &candidate) || !candidate ||
                         candidate == window) continue;
                     if (RCDuoMugiMsg(&setup, candidate, "tag", 0, 0, 0, 0, 0,
@@ -11337,9 +11370,18 @@ static BOOL RCDuoRunHideOverlay(
             error) || !windows) {
         return NO;
     }
+    uint64_t hideList = windows;
+    {
+        uint64_t copied = 0;
+        NSError *copyError = nil;
+        if (RCDuoRemoteMessageRetained(signer, targetThread,
+                targetOriginalOptions, exceptionPort, pending, pendingActive,
+                objcMsgSend, windows, "copy", 0, 0, 0, 0, 0, &copied, logger,
+                &copyError) && copied) hideList = copied;
+    }
     uint64_t windowCount = 0;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, windows,
+            exceptionPort, pending, pendingActive, objcMsgSend, hideList,
             "count", 0, 0, 0, 0, 0, &windowCount, logger, error)) return NO;
     if (windowCount > 64) windowCount = 64;
     uint64_t targetWindow = 0;
@@ -11347,7 +11389,7 @@ static BOOL RCDuoRunHideOverlay(
     for (uint64_t wi = 0; wi < windowCount; ++wi) {
         uint64_t win = 0, tag = 0;
         if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-                exceptionPort, pending, pendingActive, objcMsgSend, windows,
+                exceptionPort, pending, pendingActive, objcMsgSend, hideList,
                 "objectAtIndex:", 1, wi, 0, 0, 0, &win, logger, error) ||
             !win) continue;
         if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
@@ -11369,10 +11411,20 @@ static BOOL RCDuoRunHideOverlay(
         return NO;
     unsigned removed = 0;
     if (recognizers) {
+        uint64_t recList = recognizers;
+        {
+            uint64_t copied = 0;
+            NSError *copyError = nil;
+            if (RCDuoRemoteMessageRetained(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, recognizers, "copy", 0, 0, 0,
+                    0, 0, &copied, logger, &copyError) && copied)
+                recList = copied;
+        }
         uint64_t recCount = 0;
         if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
                 exceptionPort, pending, pendingActive, objcMsgSend,
-                recognizers, "count", 0, 0, 0, 0, 0, &recCount, logger, error))
+                recList, "count", 0, 0, 0, 0, 0, &recCount, logger, error))
             return NO;
         if (recCount > RCDuoPetMaxRecognizers)
             recCount = RCDuoPetMaxRecognizers;
@@ -11380,7 +11432,7 @@ static BOOL RCDuoRunHideOverlay(
             uint64_t rec = 0, host = 0;
             if (!RCDuoRemoteMessage(signer, targetThread,
                     targetOriginalOptions, exceptionPort, pending,
-                    pendingActive, objcMsgSend, recognizers,
+                    pendingActive, objcMsgSend, recList,
                     "objectAtIndex:", 1, ri, 0, 0, 0, &rec, logger, error) ||
                 !rec) continue;
             if (!RCDuoRemoteMessage(signer, targetThread,

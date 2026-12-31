@@ -1576,3 +1576,36 @@ v7.7:
     527 seeds × 3 尺寸全部通过；
   - 路线/块数量/覆盖度在扫描中仍满足 legs 5–8、blocks 5–8、六区覆盖。
 - 版本 7.23 / 93。
+
+## v7.24: 跟进上游（Terminus #60 KASLR 内存上限、jinsb 2.2/2.2.1 两处稳健性修复）
+
+逐条看了两个上游自 v7.15/v7.18 以来的更新：
+
+- **Revealer-team/Terminus（自 12-28 同步后的 91 个提交）**：绝大多数是重构/精简
+  （KRW core 压到 2500 行、RemoteCall 偏移改为动态解析、去掉 PAC 签名器、
+  恢复官方 bouncing icon 演示等），依赖我们 fork 自己的 RemoteCall/offsets 架构，
+  不适用。唯一直接相关的功能修复是 **#60“Bound KASLR memory pressure
+  dynamically”**：KASLR squeeze 的持有上限改成 5 GiB、按进程可用内存动态留余量，
+  内存告急时每轮最多释放 16 个 chunk（256 MiB）而不是一次把整个 hold 丢掉。
+- **34306/jinsb（2.0.1 → 2.2.1）**：大部分是新 tweak、App 注入、ClipLog、
+  Atria 等，和我们的 SpringBoard overlay 无关；2.0.3 的“清理旧注入 ANE 模型副本”
+  我们 v7.20 已经用 DAS `danglingModelsGC` 做了。真正相关的是：
+  - **2.2 #93**：iOS 会清空 `Library/Caches`；jinsb 把 `krw-process-layout.plist`
+    挪到 `Documents`（与 slide cache 同目录）并在读不到 kernelcache 时重新下载。
+    我们的 Demo App 本来就把 kernelcache 存在 `Documents` 且 UI 先检查 ready
+    （`KernelCacheStore`），所以下载部分不需要；**已移植 layout 缓存迁到
+    `Documents`（旧的 Caches 文件命中时自动搬过去）**，Caches 被清后不用每次
+    重新跑 KPF。
+  - **2.2.1 #99**：从 SpringBoard 读数组要“一次调用先 copy 出来”，否则
+    count 和 objectAtIndex 之间列表变短会在 SpringBoard 主线程抛越界异常。
+    **已移植**：新增 `RCDuoMugiCopyList`，安装时扫描 `app.windows`、复用窗口的
+    `subviews`、tap host 的 `windows`，以及收走时扫描 `windows` 和关联的
+    recognizer 数组，全部改成先 `copy` 再按快照遍历（copy 对象保留下来，每次
+    安装/收起多一个小数组，可忽略）。其余 2.0.2/2.0.5/2.0.6 的注入锁、Pump
+    唤醒省电、RBSAssertion 保活是针对 App 注入 tweak 的；我们的 pump 只在
+    同步调用 turn 里跑，没有常驻轮询，不需要跟。
+- **KASLR 内存余量实测**：旧日志（v7.23 之前）显示 11543 MB RAM、App 可用
+  6528–6539 MB，旧 squeeze 会持有 6144 MB（只剩约 390 MB 余量）；现在最多
+  5120 MB（5 GiB），余量约 1.4 GB，且低于一半余量时按 256 MiB/轮限速释放。
+  日志新增 `squeeze: %zu MB held, %zu MB target headroom, ...`。
+- 版本 7.24 / 94。

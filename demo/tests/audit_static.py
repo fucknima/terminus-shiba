@@ -182,11 +182,11 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.23;" in project
-    assert "CURRENT_PROJECT_VERSION = 93;" in project
-    assert project.count("MARKETING_VERSION = 7.23;") == 4
-    assert project.count("CURRENT_PROJECT_VERSION = 93;") == 4
-    assert "MARKETING_VERSION = 7.22;" not in project
+    assert "MARKETING_VERSION = 7.24;" in project
+    assert "CURRENT_PROJECT_VERSION = 94;" in project
+    assert project.count("MARKETING_VERSION = 7.24;") == 4
+    assert project.count("CURRENT_PROJECT_VERSION = 94;") == 4
+    assert "MARKETING_VERSION = 7.23;" not in project
     assert "CURRENT_PROJECT_VERSION = 91;" not in project
     assert "CURRENT_PROJECT_VERSION = 90;" not in project
     assert "CURRENT_PROJECT_VERSION = 87;" not in project
@@ -312,8 +312,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.23"' in view
-    assert '"7.22"' not in view
+    assert '"7.24"' in view
+    assert '"7.23"' not in view
     assert '"7.20"' not in view
     assert '"7.19"' not in view
     assert '"7.16"' not in view
@@ -333,8 +333,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"93"' in view
-    assert '"92"' not in view
+    assert '"94"' in view
+    assert '"93"' not in view
     assert '"90"' not in view
     assert '"89"' not in view
     assert '"86"' not in view
@@ -536,6 +536,28 @@ def main() -> None:
     assert "4.5 + 1e-3" in film_header
     assert "16.0 + 1e-3" in film_header
     assert "12.0 / 0.62 / 16.0" in check_c
+    # v7.24: catch up with upstream fixes
+    # - Terminus #60: bound the KASLR memory hold (max 5 GiB, dynamic headroom,
+    #   bounded emergency release) instead of filling the full 6.5 GiB allowance
+    slide_c = read(KRW.parent / "kaslr" / "kaslr_slide.c")
+    for token in ("SQ_APP_MARGIN_MIN", "SQ_HOLD_MAX (5ull << 30)",
+                  "SQ_EMERGENCY_RELEASE_CHUNKS 16", "squeeze_margin(",
+                  "sq_app_margin = squeeze_margin(avail)",
+                  "released < SQ_EMERGENCY_RELEASE_CHUNKS"):
+        assert token in slide_c, f"missing v7.24 KASLR token: {token}"
+    assert "SQ_APP_MARGIN +" not in slide_c
+    # - jinsb 2.2 #93: keep the process-layout cache in Documents (Library/Caches is purged)
+    krw_ext_m = read(KRW / "krw_ext.m")
+    assert "jinsb 2.2 #93" in krw_ext_m
+    assert 'URLByAppendingPathComponent:@"krw-process-layout.plist"]' in krw_ext_m
+    assert "URLsForDirectory:NSDocumentDirectory" in krw_ext_m
+    # - jinsb 2.2.1 #99: read SpringBoard lists from a one-turn copy
+    assert "RCDuoMugiCopyList" in duo
+    assert 'RCDuoMugiMsgRetained(setup, list, "copy"' in duo
+    for token in ("uint64_t scanWindows = windows;", "uint64_t scanSubviews = oldSubviews;",
+                  "uint64_t hostList = windows;", "uint64_t hideList = windows;",
+                  "uint64_t recList = recognizers;"):
+        assert token in duo, f"missing v7.24 list-copy token: {token}"
     print("PASS")
 
 
