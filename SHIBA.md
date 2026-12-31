@@ -1447,3 +1447,49 @@ v7.7:
 - 预期：sandbox tokens < 1 s，pump 构建从 20 s 级降到几秒，整个 bootstrap
   从 60–100 s 回到 10 s 级（仍受 16 字节读窗口限制）；系统数据清理保持不变。
 - 版本 7.19 / build 89；audit 增加 unload-delay 接线与 swap 优化断言。
+
+## v7.20: 默认清理旧注入残留 + 狗的过渡/动作丰富（134 格图集、地面基线对齐、慢起慢停、姿态族动作链、片尾入睡）
+
+### 默认清理（无按钮）
+- `duo_milestone.m` 新增 `RCDuoPumpAskDanglingModelsGC()`：每次 App 进程第一次进入
+  pump 会话（放狗或收狗，`RC DUO PUMP READY` / `REUSE` 之后）时，通过 pump 在
+  SpringBoard 里调用 `_DASScheduler.sharedScheduler` 的
+  `forceRunActivities:@[@"com.apple.aned.danglingModelsGC"]`，让 iOS 自己清理以前
+  注入留在系统数据里的 ANE 模型副本（源文件已不在的 dangling copies）。没有按钮、
+  没有弹窗；日志 `RC DUO CLEAN danglingModelsGC=asked`（失败时 `skipped=...` /
+  `failed`）。本次会话自己的副本仍由 `KRWExtPurgeLoadedModels` 在 `krw_deinit` 后清。
+
+### 图集：106 → 134 格（仍 16×10，空 26 格备用）
+- `stand` 4→8 格（源 clip 225 帧里取 8 帧），站姿呼吸循环放慢。
+- 新增 6 组坐姿动作（源 clip 现成帧）：`pet`、`beg`、`wave`、`smile`、`tilt`、`lick`，
+  各 4 格。`tools/akamugi_cells.json`、`akamugi_film.png`、
+  `akamugi_atlas_report.json` 同步重建（`akamugi_render.py --check` 通过）。
+
+### 影片物理/过渡（akamugi_film.h）
+- **地面基线对齐**：每个格子按 atlas 的实际 ink bbox 底部做 y 偏移
+  （`aka_cell_shift[134]`），站/走基线 56.667 pt；坐姿约 -2.67、趴 -3.0、犯困 +8.3、
+  睡 +5.5 pt。原先 drowsy/sleep/drowsy 画面离地浮 5–8 pt 的问题消失，姿态切换时
+  脚底保持同一地面线。
+- **慢起慢停**：加速/减速 12 槽的步频系数从 1.35→1 改成 3.2→1（起步 31%→100%，
+  到站前降到 31%），不再在 74% 巡航速度时硬切 stand。
+- **stand 桥**：4 槽(0.13 s) → `AKA_SETTLE_SLOTS` 12 槽(0.4 s)，8 格慢呼吸
+  （hold 10 槽/格，约 2.7 s 一轮）；转向前 5 槽旧朝向 + 后 5 槽新朝向，镜像在中间
+  切，不再是 6 槽 stand 开头直接翻面。
+- **姿态族动作配方**（`AkaBlkDef`，15 种）：不再全是单组硬循环，改为同骨架族链：
+  - 坐姿族：`SIT`、`GROOM`(sit→scratch→sit)、`PET`、`TILT`、`BEG`、`WAVE`、
+    `SMILE`、`LICK`；动作块进出仍是 stand settle 12 槽，但块内不再跨族硬切。
+  - 站立族：`SNIFF`、`BOW`。
+  - 躺姿族：`LOUNGE`、`LAZE`(lounge→yawn→drowsy→lounge)、`SLEEP`
+    (lounge→yawn→drowsy→sleep→drowsy→lounge，整段 200 槽 6.7 s，每片一次)。
+  - `SNACK` 每片一次。`yawn`/`drowsy` 终于被用上。
+  - 各格 hold 放慢：sit 9、sniff 8、lounge 12、drowsy 12、sleep 24、snack 12、
+    yawn 10、pet/beg/wave/smile/tilt 12、lick 10（呼吸/动作周期 2–3 s 级）。
+- **90 s 片尾自然入睡**：返家后剩余 ≥168 槽(5.6 s) 时走
+  `lounge 24 → yawn 24 → drowsy 36 → sleep(≥48 且 12 的倍数) → drowsy 24 →
+  lounge 收尾(相位对齐到片头 cell0)`；剩余时间不足才退回纯 lounge 尾。
+  片头 90 槽 lounge 接片尾 lounge cell0，自检仍保持 seamless。
+- **自检**：`akamugi_film.h` 内置 self-check 同步更新（逻辑地面坐标、块配方、
+  尾段睡眠程序、134 格）；`tools/akamugi_check.c` / `akamugi_dump.c` 更新到
+  20 组/134 格，527 seeds × 3 尺寸扫描通过；`RC DUO AKAMUGI ... cells=134`
+  与两份 workflow grep / `audit_static.py` 同步。
+- 版本 7.20 / 90。

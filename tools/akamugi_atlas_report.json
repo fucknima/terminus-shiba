@@ -9,8 +9,8 @@
  },
  "atlas": {
   "path": "demo/app/akamugi_film.png",
-  "bytes": 1802810,
-  "sha256": "55353309f36e946dca5ad50e861cc8cc8d31f0d879102d9913ce8b5585797f92",
+  "bytes": 2029487,
+  "sha256": "3bb20e8bacd4d53917944bfa1349eae61bd3c8b2fe2fd8e06c5f7fcf093f3833",
   "size": [
    3072,
    1920
@@ -19,13 +19,13 @@
   "cols": 16,
   "rows": 10,
   "cell_px": 192,
-  "used_cells": 106,
+  "used_cells": 134,
   "empty_cells": [],
-  "nonempty_cells": 106,
+  "nonempty_cells": 134,
   "min_ink_px_alpha16": 9517,
   "empty_threshold_alpha16": 200,
   "spare_cells_106_159_transparent": true,
-  "shape_count_total": 7954,
+  "shape_count_total": 9706,
   "shape_count_min": 36,
   "shape_count_max": 89
  },
@@ -46,7 +46,7 @@
  "clipped": false,
  "clipped_note": "ink stays inside 0..64 pt on all four sides; no cell is cut by the canvas edge",
  "colors": {
-  "opaque_px_alpha200": 1334437,
+  "opaque_px_alpha200": 1620637,
   "quantized_top": [
    {
     "rgb": [
@@ -55,7 +55,7 @@
      255
     ],
     "hex": "#ffffff",
-    "share": 0.7394,
+    "share": 0.6843,
     "family": "white_bg"
    },
    {
@@ -65,7 +65,7 @@
      80
     ],
     "hex": "#d89550",
-    "share": 0.0841,
+    "share": 0.0998,
     "family": "golden"
    },
    {
@@ -75,7 +75,7 @@
      222
     ],
     "hex": "#fff4de",
-    "share": 0.0556,
+    "share": 0.0716,
     "family": "cream"
    },
    {
@@ -85,92 +85,92 @@
      216
     ],
     "hex": "#e6ddd8",
-    "share": 0.02,
+    "share": 0.0229,
     "family": "cream"
    },
    {
     "rgb": [
-     190,
-     119,
-     55
+     197,
+     129,
+     65
     ],
-    "hex": "#be7737",
-    "share": 0.015,
+    "hex": "#c58141",
+    "share": 0.0187,
     "family": "golden"
    },
    {
     "rgb": [
      239,
-     215,
-     189
+     216,
+     190
     ],
-    "hex": "#efd7bd",
-    "share": 0.0145,
+    "hex": "#efd8be",
+    "share": 0.0162,
     "family": "other"
    },
    {
     "rgb": [
-     86,
+     87,
      46,
      24
     ],
-    "hex": "#562e18",
-    "share": 0.0137,
+    "hex": "#572e18",
+    "share": 0.0158,
     "family": "brown"
    },
    {
     "rgb": [
-     132,
-     86,
-     54
+     130,
+     84,
+     53
     ],
-    "hex": "#845636",
-    "share": 0.0097,
+    "hex": "#825435",
+    "share": 0.0124,
     "family": "brown"
    },
    {
     "rgb": [
-     222,
-     190,
-     158
+     227,
+     197,
+     166
     ],
-    "hex": "#debe9e",
-    "share": 0.009,
+    "hex": "#e3c5a6",
+    "share": 0.011,
     "family": "golden"
    },
    {
     "rgb": [
      211,
-     159,
-     109
+     161,
+     113
     ],
-    "hex": "#d39f6d",
-    "share": 0.0052,
+    "hex": "#d3a171",
+    "share": 0.0074,
     "family": "golden"
    }
   ],
   "families_px": {
-   "white_bg": 4374595,
-   "cream": 508143,
-   "golden": 772960,
-   "brown": 138041,
+   "white_bg": 4052269,
+   "cream": 642149,
+   "golden": 920356,
+   "brown": 166722,
    "dark": 0,
-   "other": 104501
+   "other": 116744
   },
   "families_share_of_ink": {
-   "cream": 0.3335,
-   "golden": 0.5073,
-   "brown": 0.0906,
+   "cream": 0.3479,
+   "golden": 0.4986,
+   "brown": 0.0903,
    "dark": 0.0,
-   "other": 0.0686
+   "other": 0.0632
   },
   "source_swatch_hits_px": {
-   "cream_FFF4DE": 398951,
-   "gold_D89550": 585647,
-   "tan_BC7535": 88442,
-   "brown_784729": 57199,
-   "dark_522610": 80842,
-   "sand_E8BE92": 53147
+   "cream_FFF4DE": 506784,
+   "gold_D89550": 641208,
+   "tan_BC7535": 110239,
+   "brown_784729": 73259,
+   "dark_522610": 93463,
+   "sand_E8BE92": 64911
   }
  },
  "cells": [
@@ -958,8 +958,8 @@
    "cell": 60,
    "group": "stand",
    "clip": "stand",
-   "frame": 20,
-   "ink_px": 14838,
+   "frame": 0,
+   "ink_px": 14805,
    "bbox_64": [
     6.333,
     5.0,
@@ -971,8 +971,34 @@
    "cell": 61,
    "group": "stand",
    "clip": "stand",
-   "frame": 90,
-   "ink_px": 14843,
+   "frame": 32,
+   "ink_px": 14931,
+   "bbox_64": [
+    6.333,
+    4.667,
+    58.667,
+    56.667
+   ]
+  },
+  {
+   "cell": 62,
+   "group": "stand",
+   "clip": "stand",
+   "frame": 64,
+   "ink_px": 15010,
+   "bbox_64": [
+    6.333,
+    4.333,
+    58.667,
+    56.667
+   ]
+  },
+  {
+   "cell": 63,
+   "group": "stand",
+   "clip": "stand",
+   "frame": 96,
+   "ink_px": 14831,
    "bbox_64": [
     6.333,
     5.0,
@@ -981,7 +1007,20 @@
    ]
   },
   {
-   "cell": 62,
+   "cell": 64,
+   "group": "stand",
+   "clip": "stand",
+   "frame": 128,
+   "ink_px": 14816,
+   "bbox_64": [
+    6.333,
+    5.0,
+    58.667,
+    56.667
+   ]
+  },
+  {
+   "cell": 65,
    "group": "stand",
    "clip": "stand",
    "frame": 160,
@@ -994,11 +1033,24 @@
    ]
   },
   {
-   "cell": 63,
+   "cell": 66,
    "group": "stand",
    "clip": "stand",
-   "frame": 210,
-   "ink_px": 14827,
+   "frame": 192,
+   "ink_px": 14839,
+   "bbox_64": [
+    6.333,
+    4.667,
+    58.667,
+    56.667
+   ]
+  },
+  {
+   "cell": 67,
+   "group": "stand",
+   "clip": "stand",
+   "frame": 224,
+   "ink_px": 14806,
    "bbox_64": [
     6.333,
     5.0,
@@ -1007,7 +1059,7 @@
    ]
   },
   {
-   "cell": 64,
+   "cell": 68,
    "group": "sniff",
    "clip": "sniff",
    "frame": 2,
@@ -1020,7 +1072,7 @@
    ]
   },
   {
-   "cell": 65,
+   "cell": 69,
    "group": "sniff",
    "clip": "sniff",
    "frame": 20,
@@ -1033,7 +1085,7 @@
    ]
   },
   {
-   "cell": 66,
+   "cell": 70,
    "group": "sniff",
    "clip": "sniff",
    "frame": 38,
@@ -1046,7 +1098,7 @@
    ]
   },
   {
-   "cell": 67,
+   "cell": 71,
    "group": "sniff",
    "clip": "sniff",
    "frame": 56,
@@ -1059,7 +1111,7 @@
    ]
   },
   {
-   "cell": 68,
+   "cell": 72,
    "group": "sniff",
    "clip": "sniff",
    "frame": 74,
@@ -1072,7 +1124,7 @@
    ]
   },
   {
-   "cell": 69,
+   "cell": 73,
    "group": "sniff",
    "clip": "sniff",
    "frame": 92,
@@ -1085,7 +1137,7 @@
    ]
   },
   {
-   "cell": 70,
+   "cell": 74,
    "group": "sniff",
    "clip": "sniff",
    "frame": 110,
@@ -1098,7 +1150,7 @@
    ]
   },
   {
-   "cell": 71,
+   "cell": 75,
    "group": "sniff",
    "clip": "sniff",
    "frame": 131,
@@ -1111,7 +1163,7 @@
    ]
   },
   {
-   "cell": 72,
+   "cell": 76,
    "group": "scratch",
    "clip": "scratch",
    "frame": 10,
@@ -1124,7 +1176,7 @@
    ]
   },
   {
-   "cell": 73,
+   "cell": 77,
    "group": "scratch",
    "clip": "scratch",
    "frame": 40,
@@ -1137,7 +1189,7 @@
    ]
   },
   {
-   "cell": 74,
+   "cell": 78,
    "group": "scratch",
    "clip": "scratch",
    "frame": 70,
@@ -1150,7 +1202,7 @@
    ]
   },
   {
-   "cell": 75,
+   "cell": 79,
    "group": "scratch",
    "clip": "scratch",
    "frame": 100,
@@ -1163,7 +1215,7 @@
    ]
   },
   {
-   "cell": 76,
+   "cell": 80,
    "group": "lounge",
    "clip": "lounge",
    "frame": 0,
@@ -1176,7 +1228,7 @@
    ]
   },
   {
-   "cell": 77,
+   "cell": 81,
    "group": "lounge",
    "clip": "lounge",
    "frame": 43,
@@ -1189,7 +1241,7 @@
    ]
   },
   {
-   "cell": 78,
+   "cell": 82,
    "group": "lounge",
    "clip": "lounge",
    "frame": 86,
@@ -1202,7 +1254,7 @@
    ]
   },
   {
-   "cell": 79,
+   "cell": 83,
    "group": "lounge",
    "clip": "lounge",
    "frame": 129,
@@ -1215,7 +1267,7 @@
    ]
   },
   {
-   "cell": 80,
+   "cell": 84,
    "group": "lounge",
    "clip": "lounge",
    "frame": 172,
@@ -1228,7 +1280,7 @@
    ]
   },
   {
-   "cell": 81,
+   "cell": 85,
    "group": "lounge",
    "clip": "lounge",
    "frame": 215,
@@ -1241,7 +1293,7 @@
    ]
   },
   {
-   "cell": 82,
+   "cell": 86,
    "group": "lounge",
    "clip": "lounge",
    "frame": 258,
@@ -1254,7 +1306,7 @@
    ]
   },
   {
-   "cell": 83,
+   "cell": 87,
    "group": "lounge",
    "clip": "lounge",
    "frame": 295,
@@ -1267,7 +1319,7 @@
    ]
   },
   {
-   "cell": 84,
+   "cell": 88,
    "group": "drowsy",
    "clip": "drowsy",
    "frame": 24,
@@ -1280,7 +1332,7 @@
    ]
   },
   {
-   "cell": 85,
+   "cell": 89,
    "group": "drowsy",
    "clip": "drowsy",
    "frame": 84,
@@ -1293,7 +1345,7 @@
    ]
   },
   {
-   "cell": 86,
+   "cell": 90,
    "group": "drowsy",
    "clip": "drowsy",
    "frame": 142,
@@ -1306,7 +1358,7 @@
    ]
   },
   {
-   "cell": 87,
+   "cell": 91,
    "group": "drowsy",
    "clip": "drowsy",
    "frame": 189,
@@ -1319,7 +1371,7 @@
    ]
   },
   {
-   "cell": 88,
+   "cell": 92,
    "group": "sleep",
    "clip": "sleep",
    "frame": 20,
@@ -1332,7 +1384,7 @@
    ]
   },
   {
-   "cell": 89,
+   "cell": 93,
    "group": "sleep",
    "clip": "sleep",
    "frame": 90,
@@ -1345,7 +1397,7 @@
    ]
   },
   {
-   "cell": 90,
+   "cell": 94,
    "group": "sleep",
    "clip": "sleep",
    "frame": 160,
@@ -1358,7 +1410,7 @@
    ]
   },
   {
-   "cell": 91,
+   "cell": 95,
    "group": "sleep",
    "clip": "sleep",
    "frame": 232,
@@ -1371,7 +1423,7 @@
    ]
   },
   {
-   "cell": 92,
+   "cell": 96,
    "group": "snack",
    "clip": "snack",
    "frame": 4,
@@ -1384,7 +1436,7 @@
    ]
   },
   {
-   "cell": 93,
+   "cell": 97,
    "group": "snack",
    "clip": "snack",
    "frame": 28,
@@ -1397,7 +1449,7 @@
    ]
   },
   {
-   "cell": 94,
+   "cell": 98,
    "group": "snack",
    "clip": "snack",
    "frame": 54,
@@ -1410,7 +1462,7 @@
    ]
   },
   {
-   "cell": 95,
+   "cell": 99,
    "group": "snack",
    "clip": "snack",
    "frame": 82,
@@ -1423,7 +1475,7 @@
    ]
   },
   {
-   "cell": 96,
+   "cell": 100,
    "group": "snack",
    "clip": "snack",
    "frame": 110,
@@ -1436,7 +1488,7 @@
    ]
   },
   {
-   "cell": 97,
+   "cell": 101,
    "group": "snack",
    "clip": "snack",
    "frame": 142,
@@ -1449,7 +1501,7 @@
    ]
   },
   {
-   "cell": 98,
+   "cell": 102,
    "group": "bow",
    "clip": "bow",
    "frame": 8,
@@ -1462,7 +1514,7 @@
    ]
   },
   {
-   "cell": 99,
+   "cell": 103,
    "group": "bow",
    "clip": "bow",
    "frame": 34,
@@ -1475,7 +1527,7 @@
    ]
   },
   {
-   "cell": 100,
+   "cell": 104,
    "group": "bow",
    "clip": "bow",
    "frame": 68,
@@ -1488,7 +1540,7 @@
    ]
   },
   {
-   "cell": 101,
+   "cell": 105,
    "group": "bow",
    "clip": "bow",
    "frame": 98,
@@ -1501,7 +1553,7 @@
    ]
   },
   {
-   "cell": 102,
+   "cell": 106,
    "group": "yawn",
    "clip": "yawn",
    "frame": 10,
@@ -1514,7 +1566,7 @@
    ]
   },
   {
-   "cell": 103,
+   "cell": 107,
    "group": "yawn",
    "clip": "yawn",
    "frame": 44,
@@ -1527,7 +1579,7 @@
    ]
   },
   {
-   "cell": 104,
+   "cell": 108,
    "group": "yawn",
    "clip": "yawn",
    "frame": 80,
@@ -1540,7 +1592,7 @@
    ]
   },
   {
-   "cell": 105,
+   "cell": 109,
    "group": "yawn",
    "clip": "yawn",
    "frame": 118,
@@ -1550,6 +1602,318 @@
     4.0,
     59.667,
     59.667
+   ]
+  },
+  {
+   "cell": 110,
+   "group": "pet",
+   "clip": "pet",
+   "frame": 0,
+   "ink_px": 10893,
+   "bbox_64": [
+    14.667,
+    4.667,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 111,
+   "group": "pet",
+   "clip": "pet",
+   "frame": 48,
+   "ink_px": 10868,
+   "bbox_64": [
+    14.667,
+    5.0,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 112,
+   "group": "pet",
+   "clip": "pet",
+   "frame": 96,
+   "ink_px": 10862,
+   "bbox_64": [
+    14.667,
+    6.0,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 113,
+   "group": "pet",
+   "clip": "pet",
+   "frame": 143,
+   "ink_px": 10895,
+   "bbox_64": [
+    14.667,
+    4.667,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 114,
+   "group": "beg",
+   "clip": "beg",
+   "frame": 0,
+   "ink_px": 10893,
+   "bbox_64": [
+    14.667,
+    4.667,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 115,
+   "group": "beg",
+   "clip": "beg",
+   "frame": 38,
+   "ink_px": 10683,
+   "bbox_64": [
+    14.667,
+    4.333,
+    50.667,
+    58.333
+   ]
+  },
+  {
+   "cell": 116,
+   "group": "beg",
+   "clip": "beg",
+   "frame": 75,
+   "ink_px": 10717,
+   "bbox_64": [
+    14.667,
+    4.333,
+    51.0,
+    58.333
+   ]
+  },
+  {
+   "cell": 117,
+   "group": "beg",
+   "clip": "beg",
+   "frame": 113,
+   "ink_px": 10891,
+   "bbox_64": [
+    14.667,
+    4.667,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 118,
+   "group": "wave",
+   "clip": "wave",
+   "frame": 0,
+   "ink_px": 10893,
+   "bbox_64": [
+    14.667,
+    4.667,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 119,
+   "group": "wave",
+   "clip": "wave",
+   "frame": 37,
+   "ink_px": 11035,
+   "bbox_64": [
+    14.667,
+    5.0,
+    49.667,
+    58.333
+   ]
+  },
+  {
+   "cell": 120,
+   "group": "wave",
+   "clip": "wave",
+   "frame": 73,
+   "ink_px": 11057,
+   "bbox_64": [
+    14.667,
+    5.0,
+    49.667,
+    58.333
+   ]
+  },
+  {
+   "cell": 121,
+   "group": "wave",
+   "clip": "wave",
+   "frame": 110,
+   "ink_px": 10893,
+   "bbox_64": [
+    14.667,
+    4.667,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 122,
+   "group": "smile",
+   "clip": "smile",
+   "frame": 0,
+   "ink_px": 10893,
+   "bbox_64": [
+    14.667,
+    4.667,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 123,
+   "group": "smile",
+   "clip": "smile",
+   "frame": 42,
+   "ink_px": 10858,
+   "bbox_64": [
+    14.667,
+    6.0,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 124,
+   "group": "smile",
+   "clip": "smile",
+   "frame": 83,
+   "ink_px": 10866,
+   "bbox_64": [
+    14.667,
+    6.0,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 125,
+   "group": "smile",
+   "clip": "smile",
+   "frame": 125,
+   "ink_px": 10894,
+   "bbox_64": [
+    14.667,
+    4.667,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 126,
+   "group": "tilt",
+   "clip": "tilt",
+   "frame": 0,
+   "ink_px": 10893,
+   "bbox_64": [
+    14.667,
+    4.667,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 127,
+   "group": "tilt",
+   "clip": "tilt",
+   "frame": 36,
+   "ink_px": 11119,
+   "bbox_64": [
+    14.667,
+    4.667,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 128,
+   "group": "tilt",
+   "clip": "tilt",
+   "frame": 71,
+   "ink_px": 11124,
+   "bbox_64": [
+    14.667,
+    3.333,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 129,
+   "group": "tilt",
+   "clip": "tilt",
+   "frame": 107,
+   "ink_px": 10893,
+   "bbox_64": [
+    14.667,
+    4.667,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 130,
+   "group": "lick",
+   "clip": "lick",
+   "frame": 0,
+   "ink_px": 10893,
+   "bbox_64": [
+    14.667,
+    4.667,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 131,
+   "group": "lick",
+   "clip": "lick",
+   "frame": 28,
+   "ink_px": 10969,
+   "bbox_64": [
+    14.667,
+    4.333,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 132,
+   "group": "lick",
+   "clip": "lick",
+   "frame": 55,
+   "ink_px": 10974,
+   "bbox_64": [
+    14.667,
+    4.333,
+    49.667,
+    59.333
+   ]
+  },
+  {
+   "cell": 133,
+   "group": "lick",
+   "clip": "lick",
+   "frame": 83,
+   "ink_px": 10894,
+   "bbox_64": [
+    14.667,
+    4.667,
+    49.667,
+    59.333
    ]
   }
  ],

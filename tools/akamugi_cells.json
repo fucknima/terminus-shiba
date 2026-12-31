@@ -17,7 +17,13 @@
   "sleep": 240,
   "snack": 150,
   "bow": 105,
-  "yawn": 126
+  "yawn": 126,
+  "pet": 144,
+  "beg": 114,
+  "wave": 111,
+  "smile": 126,
+  "tilt": 108,
+  "lick": 84
  },
  "groups": [
   {
@@ -123,25 +129,29 @@
     180,
     200
    ],
-   "hold": 3
+   "hold": 9
   },
   {
    "name": "stand",
    "clip": "stand",
    "first": 60,
-   "count": 4,
+   "count": 8,
    "frames": [
-    20,
-    90,
+    0,
+    32,
+    64,
+    96,
+    128,
     160,
-    210
+    192,
+    224
    ],
-   "hold": 4
+   "hold": 10
   },
   {
    "name": "sniff",
    "clip": "sniff",
-   "first": 64,
+   "first": 68,
    "count": 8,
    "frames": [
     2,
@@ -153,12 +163,12 @@
     110,
     131
    ],
-   "hold": 3
+   "hold": 8
   },
   {
    "name": "scratch",
    "clip": "scratch",
-   "first": 72,
+   "first": 76,
    "count": 4,
    "frames": [
     10,
@@ -166,12 +176,12 @@
     70,
     100
    ],
-   "hold": 3
+   "hold": 10
   },
   {
    "name": "lounge",
    "clip": "lounge",
-   "first": 76,
+   "first": 80,
    "count": 8,
    "frames": [
     0,
@@ -183,12 +193,12 @@
     258,
     295
    ],
-   "hold": 4
+   "hold": 12
   },
   {
    "name": "drowsy",
    "clip": "drowsy",
-   "first": 84,
+   "first": 88,
    "count": 4,
    "frames": [
     24,
@@ -196,12 +206,12 @@
     142,
     189
    ],
-   "hold": 5
+   "hold": 12
   },
   {
    "name": "sleep",
    "clip": "sleep",
-   "first": 88,
+   "first": 92,
    "count": 4,
    "frames": [
     20,
@@ -209,12 +219,12 @@
     160,
     232
    ],
-   "hold": 6
+   "hold": 24
   },
   {
    "name": "snack",
    "clip": "snack",
-   "first": 92,
+   "first": 96,
    "count": 6,
    "frames": [
     4,
@@ -224,12 +234,12 @@
     110,
     142
    ],
-   "hold": 4
+   "hold": 12
   },
   {
    "name": "bow",
    "clip": "bow",
-   "first": 98,
+   "first": 102,
    "count": 4,
    "frames": [
     8,
@@ -237,12 +247,12 @@
     68,
     98
    ],
-   "hold": 3
+   "hold": 9
   },
   {
    "name": "yawn",
    "clip": "yawn",
-   "first": 102,
+   "first": 106,
    "count": 4,
    "frames": [
     10,
@@ -250,8 +260,86 @@
     80,
     118
    ],
-   "hold": 3
+   "hold": 10
+  },
+  {
+   "name": "pet",
+   "clip": "pet",
+   "first": 110,
+   "count": 4,
+   "frames": [
+    0,
+    48,
+    96,
+    143
+   ],
+   "hold": 12
+  },
+  {
+   "name": "beg",
+   "clip": "beg",
+   "first": 114,
+   "count": 4,
+   "frames": [
+    0,
+    38,
+    75,
+    113
+   ],
+   "hold": 12
+  },
+  {
+   "name": "wave",
+   "clip": "wave",
+   "first": 118,
+   "count": 4,
+   "frames": [
+    0,
+    37,
+    73,
+    110
+   ],
+   "hold": 12
+  },
+  {
+   "name": "smile",
+   "clip": "smile",
+   "first": 122,
+   "count": 4,
+   "frames": [
+    0,
+    42,
+    83,
+    125
+   ],
+   "hold": 12
+  },
+  {
+   "name": "tilt",
+   "clip": "tilt",
+   "first": 126,
+   "count": 4,
+   "frames": [
+    0,
+    36,
+    71,
+    107
+   ],
+   "hold": 12
+  },
+  {
+   "name": "lick",
+   "clip": "lick",
+   "first": 130,
+   "count": 4,
+   "frames": [
+    0,
+    28,
+    55,
+    83
+   ],
+   "hold": 10
   }
  ],
- "used_cells": 106
+ "used_cells": 134
 }

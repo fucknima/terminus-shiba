@@ -10866,7 +10866,7 @@ static BOOL RCDuoRunOverlay(
         return NO;
     }
     RCLog(logger,
-        @"RC DUO AKAMUGI b=film cells=106 slots=2700 fps=30 flips=%d hops=%d",
+        @"RC DUO AKAMUGI b=film cells=134 slots=2700 fps=30 flips=%d hops=%d",
         filmStats.flips, filmStats.hops);
 
     arguments[0] = 0x7000;
@@ -11409,6 +11409,65 @@ static BOOL RCDuoRunHideOverlay(
     return YES;
 }
 
+/* v7.20: by default (no button, no UI) ask iOS from SpringBoard's DAS
+ * scheduler to run the dangling ANE-model GC.  It deletes the model copies
+ * that earlier injections left in System Data once their source files are
+ * gone; the copies of the current session are still removed by
+ * KRWExtPurgeLoadedModels() when its kernel session closes. */
+static void RCDuoPumpAskDanglingModelsGC(krw_log_block_t logger) {
+    static BOOL asked;
+    NSError *err = nil;
+    uint64_t objcMsgSend, getClass, dasClass, sharedSel, das, strClass, arrClass;
+    uint64_t str = 0, arr = 0, ignored = 0;
+    if (asked || !gRCDuoPumpMode || !g_pumpA.L || !g_pump_sign) return;
+    asked = YES;
+    objcMsgSend = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT, "objc_msgSend");
+    getClass = pump_fn("objc_getClass");
+    if (!objcMsgSend || !getClass) {
+        RCLog(logger, @"RC DUO CLEAN skipped=no-symbols");
+        return;
+    }
+    dasClass = pump_call(&g_pumpA, getClass, 1, pump_cstr(&g_pumpA, "_DASScheduler"));
+    if (!dasClass) {
+        RCLog(logger, @"RC DUO CLEAN skipped=no-DASScheduler");
+        return;
+    }
+    sharedSel = RCDuoSelector(NULL, "sharedScheduler");
+    das = sharedSel ? pump_call(&g_pumpA, pump_fn("objc_msgSend"), 2, dasClass, sharedSel) : 0;
+    if (!das) {
+        RCLog(logger, @"RC DUO CLEAN skipped=no-scheduler");
+        return;
+    }
+    strClass = pump_call(&g_pumpA, getClass, 1, pump_cstr(&g_pumpA, "NSString"));
+    arrClass = pump_call(&g_pumpA, getClass, 1, pump_cstr(&g_pumpA, "NSArray"));
+    if (!strClass || !arrClass) {
+        RCLog(logger, @"RC DUO CLEAN skipped=no-classes");
+        return;
+    }
+    if (!RCDuoRemoteMessageRetained(NULL, 0, 0, MACH_PORT_NULL, NULL, NULL,
+            objcMsgSend, strClass, "stringWithUTF8String:", 1,
+            pump_cstr(&g_pumpA, "com.apple.aned.danglingModelsGC"), 0, 0, 0,
+            &str, logger, &err) || !str) {
+        RCLog(logger, @"RC DUO CLEAN skipped=no-string error=%@",
+              err ? err.localizedDescription : @"none");
+        return;
+    }
+    err = nil;
+    if (!RCDuoRemoteMessageRetained(NULL, 0, 0, MACH_PORT_NULL, NULL, NULL,
+            objcMsgSend, arrClass, "arrayWithObject:", 1, str, 0, 0, 0,
+            &arr, logger, &err) || !arr) {
+        RCLog(logger, @"RC DUO CLEAN skipped=no-array error=%@",
+              err ? err.localizedDescription : @"none");
+        return;
+    }
+    err = nil;
+    BOOL ok = RCDuoRemoteMessage(NULL, 0, 0, MACH_PORT_NULL, NULL, NULL,
+            objcMsgSend, das, "forceRunActivities:", 1, arr, 0, 0, 0,
+            &ignored, logger, &err);
+    RCLog(logger, @"RC DUO CLEAN danglingModelsGC=%@ error=%@",
+          ok ? @"asked" : @"failed", err ? err.localizedDescription : @"none");
+}
+
 /* v7.15 (plan A): pump-backed RemoteCall session.  The kernel is used only
  * inside RCDuoPumpSessionRun() to build jinsb's shared-memory call pump in
  * SpringBoard's main queue; the overlay/hide code then runs through the
@@ -11489,6 +11548,7 @@ static BOOL RCRunDuoPumpRemoteCall(BOOL runOverlay,
     gRCDuoPumpSessionReady = YES;
     gRCDuoPumpSessionPID = pid;
     RCDuoSetCachedSpringBoardPID((pid_t)pid);
+    RCDuoPumpAskDanglingModelsGC(logger);
     if (progress) progress(2);
     BOOL passed = NO;
     BOOL legacyCleanup = gRCDuoCleanupRequested;

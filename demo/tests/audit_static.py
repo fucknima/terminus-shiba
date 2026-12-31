@@ -75,7 +75,7 @@ def main() -> None:
         "AkamugiFilmBuild(",
         "overlay=PASS mode=akamugi-film",
         "film=1 akamugi=1 fx=1",
-        "RC DUO AKAMUGI b=film cells=106 slots=2700 fps=30",
+        "RC DUO AKAMUGI b=film cells=134 slots=2700 fps=30",
         "RC DUO BUBBLE b=files=1 presets=6",
         "RC DUO BUBBLE b=0 step=",
         "RC DUO TAP hosts=",
@@ -178,15 +178,15 @@ def main() -> None:
     assert cells["cols"] == 16
     assert cells["rows"] == 10
     assert cells["cell_px"] == 192
-    assert cells["used_cells"] == 106
+    assert cells["used_cells"] == 134
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.19;" in project
-    assert "CURRENT_PROJECT_VERSION = 89;" in project
-    assert project.count("MARKETING_VERSION = 7.19;") == 4
-    assert project.count("CURRENT_PROJECT_VERSION = 89;") == 4
-    assert "MARKETING_VERSION = 7.18;" not in project
+    assert "MARKETING_VERSION = 7.20;" in project
+    assert "CURRENT_PROJECT_VERSION = 90;" in project
+    assert project.count("MARKETING_VERSION = 7.20;") == 4
+    assert project.count("CURRENT_PROJECT_VERSION = 90;") == 4
+    assert "MARKETING_VERSION = 7.19;" not in project
     assert "CURRENT_PROJECT_VERSION = 87;" not in project
     assert "MARKETING_VERSION = 7.16;" not in project
     assert "CURRENT_PROJECT_VERSION = 86;" not in project
@@ -253,10 +253,11 @@ def main() -> None:
     assert "com.apple.widgetkit-extension" in widget_plist
     assert "CFBundlePackageType" in widget_plist and "<string>XPC!</string>" in widget_plist
     assert "<string>二狗</string>" in widget_plist
-    # v7.10: sleep is now a single-pose action (no drowsy -> sleep -> yawn sequence)
-    assert "aka_blk_dur[AKA_BLK_COUNT] = { 75, 60, 42, 90, 72, 36, 90 }" in film_header
-    assert "AKA_CELL_DROWSY + ((k /" not in film_header
-    assert "AKA_CELL_YAWN + ((k /" not in film_header
+    # v7.20: pose-family block recipes + natural sleep chains
+    assert "static const AkaBlkDef aka_blk_def[AKA_BLK_COUNT]" in film_header
+    assert "AKA_GRP_YAWN" in film_header and "AKA_GRP_DROWSY" in film_header
+    assert "AKA_GRP_SLEEP" in film_header and "AKA_GRP_PET" in film_header
+    assert "aka_blk_dur" not in film_header
     # v7.10: organized upstream kernelcache manifest
     manifest = json.loads(read(ROOT.parent / "kernelcaches" / "manifest.json"))
     assert manifest["schema"] >= 1
@@ -309,8 +310,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.19"' in view
-    assert '"7.18"' not in view
+    assert '"7.20"' in view
+    assert '"7.19"' not in view
     assert '"7.16"' not in view
     assert '"7.15"' not in view
     assert '"7.14"' not in view
@@ -328,8 +329,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"89"' in view
-    assert '"88"' not in view
+    assert '"90"' in view
+    assert '"89"' not in view
     assert '"86"' not in view
     assert '"85"' not in view
     assert '"84"' not in view
@@ -467,6 +468,27 @@ def main() -> None:
     pump_m = read(APP / "remotecall" / "pump.m")
     assert "pump_callv_timeout" in pump_m
     assert "pump_call_timeout" in pump_m
+    # v7.20: automatic dangling-model GC (no button) + ground-aligned 134-cell film,
+    # slow settles/turn/ramp, sit & lying pose-family chains, natural sleep tail
+    assert "RCDuoPumpAskDanglingModelsGC" in duo
+    assert "forceRunActivities:" in duo
+    assert "com.apple.aned.danglingModelsGC" in duo
+    assert "RC DUO CLEAN danglingModelsGC=" in duo
+    assert "RCDuoPumpAskDanglingModelsGC(logger);" in duo
+    assert cells["used_cells"] == 134
+    assert "AKA_CELL_PET" in film_header and "AKA_CELL_LICK" in film_header
+    for token in ("AKA_BLK_GROOM", "AKA_BLK_LAZE", "AKA_BLK_SLEEP",
+                  "AKA_SETTLE_SLOTS", "AKA_TURN_PRE", "aka_cell_shift",
+                  "AKA_RAMP_SLOW 3.2", "aka_emit_lounge_tail",
+                  "aka_emit_segment"):
+        assert token in film_header, f"missing v7.20 token in akamugi_film.h: {token}"
+    assert '"pet", "beg", "wave", "smile", "tilt", "lick"' in read(ROOT.parent / "tools" / "akamugi_dump.c")
+    check_c = read(ROOT.parent / "tools" / "akamugi_check.c")
+    assert "AKA_CELLS_USED != 134" in check_c
+    assert "AKA_SETTLE_SLOTS" in check_c
+    report = json.loads(read(ROOT.parent / "tools" / "akamugi_atlas_report.json"))
+    assert report["atlas"]["used_cells"] == 134
+    assert len(report["cells"]) == 134
     print("PASS")
 
 
