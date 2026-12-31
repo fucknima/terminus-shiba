@@ -3,6 +3,9 @@
 #import "offsets_24a94425.h"
 #import "krw_private.h"
 #include "akamugi_film.h"
+#include "pump.h"
+#include "pump_inject.h"
+#include "pump_kernel.h"
 
 #import <CoreFoundation/CoreFoundation.h>
 #import <UIKit/UIKit.h>
@@ -9374,6 +9377,74 @@ static BOOL RCDuoRemotePhasePauseString(
     uint64_t runLoopMode, krw_log_block_t logger, NSError **error,
     NSString *phase);
 
+/* v7.15 (plan A): pump path.  When gRCDuoPumpMode is set, the same
+ * overlay/hide remote-call code executes through jinsb's shared-memory pump
+ * (g_pumpA, SpringBoard's main queue) instead of the per-call kernel
+ * exception reply.  No kernel access happens after bootstrap. */
+static BOOL gRCDuoPumpMode = NO;
+static BOOL gRCDuoPumpPendingD0 = NO;
+static double gRCDuoPumpD0 = 0.0;
+
+static uint64_t RCDuoPumpMemcpyFunction(void) {
+    static uint64_t fn; static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        fn = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT, "memcpy");
+    });
+    return fn;
+}
+
+static BOOL RCDuoPumpCall(uint64_t function, const uint64_t *arguments,
+                          NSUInteger argumentCount, BOOL usePendingD0,
+                          BOOL captureD0, uint64_t *result,
+                          krw_log_block_t logger, NSError **error,
+                          NSString *label) {
+    if (!g_pumpA.L || !g_pump_sign || !function || argumentCount > 8) {
+        if (error && !*error) *error = RCError(230, [NSString stringWithFormat:
+            @"pump call %@: invalid state function=0x%llx args=%lu",
+            label, function, (unsigned long)argumentCount]);
+        return NO;
+    }
+    uint64_t targetFunction = pump_target_addr(function);
+    uint64_t signedFunction = g_pump_sign(targetFunction);
+    if (!signedFunction) {
+        if (error && !*error) *error = RCError(230, [NSString stringWithFormat:
+            @"pump call %@: signing failed for 0x%llx", label, targetFunction]);
+        return NO;
+    }
+    pump_begin(&g_pumpA);
+    uint64_t *frame = pump_frame(&g_pumpA, 0);
+    memset(frame, 0, PUMP_FRAME);
+    for (NSUInteger index = 0; index < argumentCount; ++index) {
+        frame[index] = arguments ? arguments[index] : 0;
+    }
+    if (usePendingD0 && gRCDuoPumpPendingD0) {
+        memcpy((uint8_t *)frame + 0x50, &gRCDuoPumpD0, sizeof(double));
+        gRCDuoPumpPendingD0 = NO;
+    }
+    pump_set(&g_pumpA, 0, signedFunction, -1, PUMP_FRAME);
+    int run = pump_run(&g_pumpA, 1, 10000);
+    uint64_t returnValue = 0;
+    double returnD0 = 0.0;
+    if (run == 0) {
+        uint8_t *ret = pump_ret(&g_pumpA, 0);
+        memcpy(&returnValue, ret, sizeof(returnValue));
+        memcpy(&returnD0, ret + 0x50, sizeof(returnD0));
+    }
+    pump_end(&g_pumpA);
+    if (run != 0) {
+        if (error && !*error) *error = RCError(231, [NSString stringWithFormat:
+            @"pump call %@ failed or timed out", label]);
+        RCLog(logger, @"RC DUO PUMP FAIL call=%@ error=timeout", label);
+        return NO;
+    }
+    if (result) *result = returnValue;
+    if (captureD0) {
+        gRCDuoPumpD0 = returnD0;
+        gRCDuoPumpPendingD0 = YES;
+    }
+    return YES;
+}
+
 static BOOL RCDuoRemoteDispatch(
     RCDuoPACSigner *signer, uint64_t targetThread,
     uint64_t targetOriginalOptions, mach_port_t exceptionPort,
@@ -9382,6 +9453,23 @@ static BOOL RCDuoRemoteDispatch(
     const uint64_t *calleeSavedData, NSUInteger calleeSavedCount,
     uint64_t *result, krw_log_block_t logger, NSError **error,
     NSString *label) {
+    if (gRCDuoPumpMode) {
+        if (!function || argumentCount > 8) {
+            if (error && !*error) *error = RCError(160,
+                [NSString stringWithFormat:@"invalid pump dispatch %@", label]);
+            return NO;
+        }
+        BOOL atofCall = label &&
+            [label rangeOfString:@"atof"].location != NSNotFound;
+        if (!RCDuoPumpCall(function, arguments, argumentCount, YES,
+                           atofCall, result, logger, error, label)) {
+            return NO;
+        }
+        RCLog(logger,
+            @"RC DUO CALL call=%@ mode=pump function=0x%016llx return=0x%016llx valid=1",
+            label, pump_target_addr(function), result ? *result : 0);
+        return YES;
+    }
     if (!*pendingActive || !function || argumentCount > 8 ||
         calleeSavedCount > 10) {
         if (error) *error = RCError(160,
@@ -9488,6 +9576,7 @@ static uint64_t RCDuoClass(RCDuoPACSigner *signer, const char *name) {
         dlopen("/System/Library/Frameworks/QuartzCore.framework/QuartzCore",
                RTLD_NOW);
     });
+    if (gRCDuoPumpMode) return pump_target_class(name);
     uint64_t target = 0;
     (void)RCDuoTranslateSharedCacheAddress(
         signer, (uint64_t)(uintptr_t)objc_getClass(name), NO,
@@ -9496,6 +9585,7 @@ static uint64_t RCDuoClass(RCDuoPACSigner *signer, const char *name) {
 }
 
 static uint64_t RCDuoSelector(RCDuoPACSigner *signer, const char *name) {
+    if (gRCDuoPumpMode) return pump_target_sel(name);
     uint64_t target = 0;
     (void)RCDuoTranslateSharedCacheAddress(
         signer, (uint64_t)(uintptr_t)sel_registerName(name), NO,
@@ -9537,6 +9627,7 @@ static BOOL RCDuoRemotePhasePause(
      * overlay can suspend SpringBoard past its watchdog deadline.  Reject
      * that phase before replying to the pending exception.  The overlay path
      * below commits through SpringBoard's restored outer run loop instead. */
+    if (gRCDuoPumpMode) return YES;
     if (KRWDuoRemoteCallCurrentTarget() ==
             KRWDuoRemoteCallTarget24A446 &&
         [phase isEqualToString:@"phase-3-commit"]) {
@@ -9582,6 +9673,7 @@ static BOOL RCDuoRemotePhasePauseString(
     uint64_t secondsStringAddress, uint64_t atofFn, uint64_t runLoopFn,
     uint64_t runLoopMode, krw_log_block_t logger, NSError **error,
     NSString *phase) {
+    if (gRCDuoPumpMode) return YES;
     uint64_t arguments[2] = {secondsStringAddress, 0};
     if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, atofFn, arguments, 1,
@@ -9699,6 +9791,34 @@ static BOOL RCDuoRemoteWriteBytes(
     uint64_t setjmpFn, uint64_t destination,
     const void *bytes, size_t length,
     krw_log_block_t logger, NSError **error, NSString *label) {
+    if (gRCDuoPumpMode) {
+        uint64_t memcpyFn = RCDuoPumpMemcpyFunction();
+        if (!memcpyFn || !g_pumpA.L) {
+            if (error && !*error) *error = RCError(232,
+                [label stringByAppendingString:@" pump memcpy unavailable"]);
+            return NO;
+        }
+        const size_t limit = 0x10000;
+        for (size_t offset = 0; offset < length; offset += limit) {
+            size_t amount = length - offset;
+            if (amount > limit) amount = limit;
+            uint64_t targetScratch = 0;
+            void *localScratch = pump_scratch(&g_pumpA, amount,
+                                              &targetScratch);
+            if (!localScratch) {
+                if (error && !*error) *error = RCError(232,
+                    [label stringByAppendingString:@" pump scratch overflow"]);
+                return NO;
+            }
+            memcpy(localScratch, (const uint8_t *)bytes + offset, amount);
+            uint64_t writeArguments[3] = {
+                destination + offset, targetScratch, (uint64_t)amount,
+            };
+            if (!RCDuoPumpCall(memcpyFn, writeArguments, 3, NO, NO, NULL,
+                               logger, error, label)) return NO;
+        }
+        return YES;
+    }
     const size_t chunk = (size_t)RCDuoOverlaySpillBytes;
     size_t spills = (length + chunk - 1) / chunk;
     for (size_t spill = 0; spill < spills; ++spill) {
@@ -9743,6 +9863,11 @@ static BOOL RCDuoSetViewStruct(
         if (error) *error = RCError(172,
             [label stringByAppendingString:@" NSValue creation failed"]);
         return NO;
+    }
+    if (gRCDuoPumpMode) {
+        (void)RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, value,
+            "retain", 0, 0, 0, 0, 0, NULL, logger, error);
     }
     return RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
         exceptionPort, pending, pendingActive, objcMsgSend, object,
@@ -9883,6 +10008,8 @@ static BOOL RCDuoMugiString(RCDuoMugiSetup *setup, size_t offset,
         RCDuoMugiSetError(setup, 181, @"mugi string creation failed");
         return NO;
     }
+    if (gRCDuoPumpMode)
+        (void)RCDuoMugiMsg(setup, value, "retain", 0, 0, 0, 0, 0, NULL);
     *stringOut = value;
     return YES;
 }
@@ -9946,6 +10073,8 @@ static BOOL RCDuoMugiArrayFromObjects(RCDuoMugiSetup *setup,
         RCDuoMugiSetError(setup, 184, @"mugi array creation failed");
         return NO;
     }
+    if (gRCDuoPumpMode)
+        (void)RCDuoMugiMsg(setup, array, "retain", 0, 0, 0, 0, 0, NULL);
     *arrayOut = array;
     return YES;
 }
@@ -9996,6 +10125,8 @@ static BOOL RCDuoMugiMakePointValue(RCDuoMugiSetup *setup,
         RCDuoMugiSetError(setup, 188, @"mugi point NSValue failed");
         return NO;
     }
+    if (gRCDuoPumpMode)
+        (void)RCDuoMugiMsg(setup, value, "retain", 0, 0, 0, 0, 0, NULL);
     *valueOut = value;
     return YES;
 }
@@ -10011,6 +10142,8 @@ static BOOL RCDuoMugiMakeStructValue(RCDuoMugiSetup *setup,
         RCDuoMugiSetError(setup, 188, @"mugi struct NSValue failed");
         return NO;
     }
+    if (gRCDuoPumpMode)
+        (void)RCDuoMugiMsg(setup, value, "retain", 0, 0, 0, 0, 0, NULL);
     *valueOut = value;
     return YES;
 }
@@ -10059,6 +10192,8 @@ static BOOL RCDuoFilmNumberValue(RCDuoMugiSetup *setup, size_t offset,
     if (!RCDuoMugiSeedAtOf(setup, offset) ||
         !RCDuoMugiMsg(setup, setup->numberClass, "numberWithDouble:", 0, 0, 0,
             0, 0, &value) || !value) return NO;
+    if (gRCDuoPumpMode)
+        (void)RCDuoMugiMsg(setup, value, "retain", 0, 0, 0, 0, 0, NULL);
     *numberOut = value;
     return YES;
 }
@@ -10085,6 +10220,8 @@ static BOOL RCDuoFilmKeyTimeNumber(RCDuoMugiSetup *setup, double value,
     uint64_t number = 0;
     if (!RCDuoMugiMsg(setup, setup->numberClass, "numberWithDouble:", 0, 0, 0,
             0, 0, &number) || !number) return NO;
+    if (gRCDuoPumpMode)
+        (void)RCDuoMugiMsg(setup, number, "retain", 0, 0, 0, 0, 0, NULL);
     *numberOut = number;
     return YES;
 }
@@ -10324,7 +10461,9 @@ static BOOL RCDuoRunOverlay(
             @"shared-cache call targets were unavailable");
         return NO;
     }
-    if (!RCDuoTranslateSharedCacheAddress(signer, runLoopMode, NO,
+    if (gRCDuoPumpMode) {
+        runLoopMode = 0;   // pump path: no explicit run-loop slices
+    } else if (!RCDuoTranslateSharedCacheAddress(signer, runLoopMode, NO,
             &runLoopMode, error, @"kCFRunLoopDefaultMode")) return NO;
 
     size_t offsetFrame, offsetPosition, offsetBounds, offsetCenter;
@@ -10651,6 +10790,12 @@ static BOOL RCDuoRunOverlay(
             *error = RCError(167, @"mugi window scene was unavailable");
         return NO;
     }
+    if (gRCDuoPumpMode) {
+        (void)RCDuoMugiRetain(&setup, app);
+        (void)RCDuoMugiRetain(&setup, windows);
+        (void)RCDuoMugiRetain(&setup, firstWindow);
+        (void)RCDuoMugiRetain(&setup, scene);
+    }
 
     /* Reuse the newest leftover tagged pet window from a previous install.
      * v7.6: every install used to allocate another UIWindow and the hide
@@ -10689,6 +10834,7 @@ static BOOL RCDuoRunOverlay(
         uint64_t oldSubviews = 0;
         if (RCDuoMugiMsg(&setup, window, "subviews", 0, 0, 0, 0, 0,
                 &oldSubviews) && oldSubviews) {
+            if (gRCDuoPumpMode) (void)RCDuoMugiRetain(&setup, oldSubviews);
             uint64_t subCount = 0;
             if (RCDuoMugiMsg(&setup, oldSubviews, "count", 0, 0, 0, 0, 0,
                     &subCount) && subCount > 0) {
@@ -10747,6 +10893,7 @@ static BOOL RCDuoRunOverlay(
                 0, 0, &scaleNumber) || !scaleNumber ||
             !RCDuoMugiMsg(&setup, containerLayer, "setValue:forKey:", 2,
                 scaleNumber, keyContentsScale, 0, 0, NULL)) return NO;
+        if (gRCDuoPumpMode) (void)RCDuoMugiRetain(&setup, scaleNumber);
     }
 
     uint64_t bubbleViews[RCDuoBubblePick] = {0};
@@ -10772,6 +10919,7 @@ static BOOL RCDuoRunOverlay(
                         &image) || !image) {
                     bubbleStep = "image"; bubbleOK = NO; break;
                 }
+                if (gRCDuoPumpMode) (void)RCDuoMugiRetain(&setup, image);
                 imagePtrs[f] = image;
             }
             if (!bubbleOK) break;
@@ -10855,6 +11003,8 @@ static BOOL RCDuoRunOverlay(
         uint64_t keyWindow = 0;
         (void)RCDuoMugiMsg(&setup, app, "keyWindow", 0, 0, 0, 0, 0,
             &keyWindow);
+        if (gRCDuoPumpMode && keyWindow)
+            (void)RCDuoMugiRetain(&setup, keyWindow);
         RC_PET_ADD_HOST(keyWindow);
         RC_PET_ADD_HOST(firstWindow);
         {
@@ -10937,24 +11087,49 @@ static BOOL RCDuoRunOverlay(
     /* ---- reveal: the three keyframe tracks (contentsRect film, position
      * path, mirror scale) plus the unhide share one transaction (an
      * animation committed while the window is still hidden is dropped on
-     * this target). ---- */
-    if (!RCDuoMugiMsg(&setup, containerLayer, "addAnimation:forKey:", 2,
-            filmAnimation, keyContentsRect, 0, 0, NULL) ||
+     * this target).  Under the pump SpringBoard's main loop runs between
+     * calls, so wrap the reveal in an explicit CATransaction: without it the
+     * run loop would commit (and drop) the hidden-window animations before
+     * the unhide call arrives. ---- */
+    uint64_t catransactionClass = 0;
+    BOOL transactionOpen = NO;
+    BOOL revealOK = YES;
+    if (gRCDuoPumpMode) {
+        catransactionClass = RCDuoClass(signer, "CATransaction");
+        if (catransactionClass &&
+            RCDuoMugiMsg(&setup, catransactionClass, "begin", 0, 0, 0, 0, 0,
+                         NULL)) {
+            transactionOpen = YES;
+        } else {
+            revealOK = NO;
+        }
+    }
+    if (revealOK &&
         !RCDuoMugiMsg(&setup, containerLayer, "addAnimation:forKey:", 2,
-            moveAnimation, keyPosition, 0, 0, NULL) ||
+            filmAnimation, keyContentsRect, 0, 0, NULL)) revealOK = NO;
+    if (revealOK &&
         !RCDuoMugiMsg(&setup, containerLayer, "addAnimation:forKey:", 2,
-            mirrorAnimation, keyScaleX, 0, 0, NULL)) return NO;
+            moveAnimation, keyPosition, 0, 0, NULL)) revealOK = NO;
+    if (revealOK &&
+        !RCDuoMugiMsg(&setup, containerLayer, "addAnimation:forKey:", 2,
+            mirrorAnimation, keyScaleX, 0, 0, NULL)) revealOK = NO;
     /* v7.8: the bubble subviews inherit the container's mirror; giving each
      * bubble layer the same +/-1 scale.x track makes container * bubble = 1
      * so the quip stays upright while the dog turns around. */
-    for (unsigned r = 0; bubbleOK && r < RCDuoBubblePick; ++r) {
+    for (unsigned r = 0; revealOK && bubbleOK && r < RCDuoBubblePick; ++r) {
         if (!bubbleLayers[r]) continue;
         if (!RCDuoMugiMsg(&setup, bubbleLayers[r],
                 "addAnimation:forKey:", 2, mirrorAnimation, keyScaleX, 0, 0,
-                NULL)) return NO;
+                NULL)) revealOK = NO;
     }
-    if (!RCDuoMugiMsg(&setup, window, "setHidden:", 1, 0, 0, 0, 0, NULL))
-        return NO;
+    if (revealOK &&
+        !RCDuoMugiMsg(&setup, window, "setHidden:", 1, 0, 0, 0, 0, NULL))
+        revealOK = NO;
+    if (transactionOpen) {
+        if (!RCDuoMugiMsg(&setup, catransactionClass, "commit", 0, 0, 0, 0,
+                          0, NULL)) revealOK = NO;
+    }
+    if (!revealOK) return NO;
     gRCDuoOverlayWindow = window;
 
     if (!RCDuoRemotePhasePauseString(signer, targetThread,
@@ -10999,6 +11174,11 @@ static BOOL RCDuoRunHideOverlay(
             exceptionPort, pending, pendingActive, objcMsgSend, app,
             "windows", 0, 0, 0, 0, 0, &windows, logger, error) || !windows) {
         return NO;
+    }
+    if (gRCDuoPumpMode) {
+        (void)RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, windows,
+            "retain", 0, 0, 0, 0, 0, NULL, logger, error);
     }
     uint64_t windowCount = 0;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
@@ -11070,6 +11250,77 @@ static BOOL RCDuoRunHideOverlay(
         @"RC DUO HIDE window=0x%016llx found=%d hidden=%d gestures_removed=%u",
         targetWindow, targetWindow ? 1 : 0, hidden ? 1 : 0, removed);
     return YES;
+}
+
+/* v7.15 (plan A): pump-backed RemoteCall session.  The kernel is used only
+ * inside RCDuoPumpSessionRun() to build jinsb's shared-memory call pump in
+ * SpringBoard's main queue; the overlay/hide code then runs through the
+ * existing RCDuoRunOverlay/RCDuoRunHideOverlay helpers in pump mode with no
+ * further kernel access. */
+static BOOL RCRunDuoPumpRemoteCall(BOOL runOverlay,
+                                   void (^progress)(NSInteger),
+                                   krw_log_block_t logger,
+                                   NSError **error) {
+    if (!krw_duo_remotecall_milestone_is_supported()) {
+        if (error) *error = RCError(1,
+            @"RemoteCall milestone requires an exact supported x1 build");
+        return NO;
+    }
+    if (!krw_is_ready()) {
+        if (error) *error = RCError(2, @"KRW is not initialized");
+        return NO;
+    }
+    NSError *operationError = nil;
+    if (progress) progress(0);
+    RCLog(logger, @"RC DUO PUMP BEGIN mode=%@",
+          runOverlay ? @"overlay" : @"hide");
+    gRCDuoPumpMode = YES;
+    gRCDuoPumpPendingD0 = NO;
+    int bootstrap = RCDuoPumpSessionRun(inject_bootstrap, logger);
+    if (bootstrap != 0 || !g_inj_ready) {
+        gRCDuoPumpMode = NO;
+        if (error) *error = RCError(233, [NSString stringWithFormat:
+            @"pump bootstrap failed (%d)", bootstrap]);
+        RCLog(logger, @"RC DUO PUMP FAIL step=bootstrap code=%d", bootstrap);
+        return NO;
+    }
+    if (progress) progress(1);
+    uint64_t pid = pump_call(&g_pumpA, pump_fn("getpid"), 0);
+    uint64_t mainThread = pump_call(&g_pumpA, pump_fn("pthread_main_np"), 0);
+    RCLog(logger,
+          @"RC DUO PUMP READY getpid=%llu main=%llu expected=%llu bias=%lld",
+          pid, mainThread, g_inj_sbpid, (long long)pump_shared_cache_bias());
+    if (pid == 0 || pid != g_inj_sbpid) {
+        gRCDuoPumpMode = NO;
+        if (error) *error = RCError(234, [NSString stringWithFormat:
+            @"pump getpid test failed: %llu (expected %llu)",
+            pid, g_inj_sbpid]);
+        return NO;
+    }
+    RCDuoSetCachedSpringBoardPID((pid_t)pid);
+    if (progress) progress(2);
+    BOOL passed = NO;
+    BOOL legacyCleanup = gRCDuoCleanupRequested;
+    gRCDuoCleanupRequested = !runOverlay;
+    if (runOverlay) {
+        passed = RCDuoRunOverlay(NULL, 0, 0, MACH_PORT_NULL, NULL, NULL,
+                                 progress, logger, &operationError);
+    } else {
+        if (progress) progress(3);
+        passed = RCDuoRunHideOverlay(NULL, 0, 0, MACH_PORT_NULL, NULL, NULL,
+                                     logger, &operationError);
+    }
+    if (progress) progress(6);
+    gRCDuoCleanupRequested = legacyCleanup;
+    gRCDuoPumpMode = NO;
+    gRCDuoPumpPendingD0 = NO;
+    if (!passed) {
+        if (error) *error = operationError ?: RCError(99,
+            @"Duo pump RemoteCall failed");
+        RCLog(logger, @"RC DUO PUMP FAIL error=%@",
+              operationError.localizedDescription ?: @"unknown");
+    }
+    return passed;
 }
 
 static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
@@ -12110,13 +12361,27 @@ BOOL krw_duo_remotecall_getpid(pid_t *remotePID, krw_log_block_t logger,
     return RCRunDuoRemoteCall(NO, nil, remotePID, logger, error);
 }
 
+static BOOL RCDuoLegacyTROEnabled(void) {
+    static dispatch_once_t once;
+    static BOOL enabled;
+    dispatch_once(&once, ^{
+        enabled = [[NSProcessInfo processInfo].arguments
+            containsObject:@"--legacy-tro"];
+    });
+    return enabled;
+}
+
 BOOL krw_duo_remote_call(void (^progress)(NSInteger),
                          krw_log_block_t logger, NSError **error) {
+    if (!RCDuoLegacyTROEnabled())
+        return RCRunDuoPumpRemoteCall(YES, progress, logger, error);
     return RCRunDuoRemoteCall(YES, progress, NULL, logger, error);
 }
 
 BOOL krw_duo_remote_hide_overlay(void (^progress)(NSInteger stage),
                                  krw_log_block_t logger, NSError **error) {
+    if (!RCDuoLegacyTROEnabled())
+        return RCRunDuoPumpRemoteCall(NO, progress, logger, error);
     gRCDuoCleanupRequested = YES;
     BOOL ok = RCRunDuoRemoteCall(NO, progress, NULL, logger, error);
     gRCDuoCleanupRequested = NO;

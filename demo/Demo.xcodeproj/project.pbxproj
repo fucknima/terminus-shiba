@@ -138,6 +138,12 @@
 		A10000000000000000000061 /* DemoWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000062 /* DemoWidgetsBundle.swift */; };
 		A10000000000000000000062 /* KernelDownloadActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000061 /* KernelDownloadActivity.swift */; };
 		A10000000000000000000063 /* DemoWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A20000000000000000000060 /* DemoWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		D10000000000000000000001 /* krw_ext.m in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000001 /* krw_ext.m */; };
+		D10000000000000000000002 /* sandbox_token.m in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000003 /* sandbox_token.m */; };
+		D10000000000000000000003 /* kpf.c in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000005 /* kpf.c */; };
+		D10000000000000000000004 /* pump.m in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000007 /* pump.m */; };
+		D10000000000000000000005 /* pump_kernel.m in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000009 /* pump_kernel.m */; };
+		D10000000000000000000006 /* pump_inject.m in Sources */ = {isa = PBXBuildFile; fileRef = D2000000000000000000000B /* pump_inject.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -323,6 +329,18 @@
 		A20000000000000000000061 /* KernelDownloadActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelDownloadActivity.swift; sourceTree = "<group>"; };
 		A20000000000000000000062 /* DemoWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoWidgetsBundle.swift; sourceTree = "<group>"; };
 		A20000000000000000000063 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D20000000000000000000001 /* krw_ext.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = krw_ext.m; sourceTree = "<group>"; };
+		D20000000000000000000003 /* sandbox_token.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = sandbox_token.m; sourceTree = "<group>"; };
+		D20000000000000000000005 /* kpf.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = kpf.c; sourceTree = "<group>"; };
+		D20000000000000000000007 /* pump.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = pump.m; sourceTree = "<group>"; };
+		D20000000000000000000009 /* pump_kernel.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = pump_kernel.m; sourceTree = "<group>"; };
+		D2000000000000000000000B /* pump_inject.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = pump_inject.m; sourceTree = "<group>"; };
+		D20000000000000000000002 /* krw_ext.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = krw_ext.h; sourceTree = "<group>"; };
+		D20000000000000000000004 /* sandbox_token.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = sandbox_token.h; sourceTree = "<group>"; };
+		D20000000000000000000006 /* kpf.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = kpf.h; sourceTree = "<group>"; };
+		D20000000000000000000008 /* pump.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = pump.h; sourceTree = "<group>"; };
+		D2000000000000000000000A /* pump_kernel.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = pump_kernel.h; sourceTree = "<group>"; };
+		D2000000000000000000000C /* pump_inject.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = pump_inject.h; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -469,6 +487,10 @@
 		A40000000000000000000005 /* krw */ = {
 			isa = PBXGroup;
 			children = (
+				D20000000000000000000001 /* krw_ext.m */,
+				D20000000000000000000002 /* krw_ext.h */,
+				D20000000000000000000003 /* sandbox_token.m */,
+				D20000000000000000000004 /* sandbox_token.h */,
 				A20000000000000000000005 /* krw.h */,
 				A20000000000000000000018 /* krw_private.h */,
 				A20000000000000000000053 /* krw_api_internal.h */,
@@ -495,6 +517,8 @@
 		A40000000000000000000008 /* kaslr */ = {
 			isa = PBXGroup;
 			children = (
+				D20000000000000000000005 /* kpf.c */,
+				D20000000000000000000006 /* kpf.h */,
 				A2000000000000000000005A /* kernel_layout.h */,
 				A2000000000000000000005B /* kernel_layout.c */,
 				A20000000000000000000046 /* kaslr_slide.h */,
@@ -562,6 +586,12 @@
 		A40000000000000000000006 /* remotecall */ = {
 			isa = PBXGroup;
 			children = (
+				D20000000000000000000007 /* pump.m */,
+				D20000000000000000000008 /* pump.h */,
+				D20000000000000000000009 /* pump_kernel.m */,
+				D2000000000000000000000A /* pump_kernel.h */,
+				D2000000000000000000000B /* pump_inject.m */,
+				D2000000000000000000000C /* pump_inject.h */,
 				A20000000000000000000040 /* offsets_24a94425.h */,
 				A2000000000000000000003C /* duo_milestone.h */,
 				A2000000000000000000003D /* duo_milestone.m */,
@@ -776,6 +806,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D10000000000000000000001 /* krw_ext.m in Sources */,
+				D10000000000000000000002 /* sandbox_token.m in Sources */,
+				D10000000000000000000003 /* kpf.c in Sources */,
+				D10000000000000000000004 /* pump.m in Sources */,
+				D10000000000000000000005 /* pump_kernel.m in Sources */,
+				D10000000000000000000006 /* pump_inject.m in Sources */,
 				A10000000000000000000001 /* demo_run.m in Sources */,
 				A10000000000000000000029 /* demo_target.m in Sources */,
 				A1000000000000000000002A /* bulk_session_lease.m in Sources */,
