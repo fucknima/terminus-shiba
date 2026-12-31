@@ -9384,6 +9384,9 @@ static BOOL RCDuoRemotePhasePauseString(
 static BOOL gRCDuoPumpMode = NO;
 static BOOL gRCDuoPumpPendingD0 = NO;
 static double gRCDuoPumpD0 = 0.0;
+/* The pump built in this app process stays valid until SpringBoard exits. */
+static BOOL gRCDuoPumpSessionReady = NO;
+static uint64_t gRCDuoPumpSessionPID = 0;
 
 static uint64_t RCDuoPumpMemcpyFunction(void) {
     static uint64_t fn; static dispatch_once_t once;
@@ -9442,6 +9445,72 @@ static BOOL RCDuoPumpCall(uint64_t function, const uint64_t *arguments,
         gRCDuoPumpD0 = returnD0;
         gRCDuoPumpPendingD0 = YES;
     }
+    return YES;
+}
+
+typedef struct {
+    uint64_t function;
+    uint64_t arguments[8];
+    NSUInteger argumentCount;
+    uint64_t result;
+} RCDuoPumpCallItem;
+
+/* Runs up to PUMP_K calls in one pump turn (one SpringBoard main-queue
+ * handler).  Used for the reveal sequence: the three layer animations and
+ * setHidden:NO must land in the same run-loop iteration, otherwise the
+ * hidden-window animations are committed (and dropped) before the unhide. */
+static BOOL RCDuoPumpBatch(RCDuoPumpCallItem *items, NSUInteger count,
+                           krw_log_block_t logger, NSError **error,
+                           NSString *label) {
+    if (!g_pumpA.L || !g_pump_sign || !items || !count || count > PUMP_K) {
+        if (error && !*error) *error = RCError(235, [NSString stringWithFormat:
+            @"pump batch %@: invalid state count=%lu",
+            label, (unsigned long)count]);
+        return NO;
+    }
+    pump_begin(&g_pumpA);
+    for (NSUInteger index = 0; index < count; ++index) {
+        if (!items[index].function || items[index].argumentCount > 8) {
+            pump_end(&g_pumpA);
+            if (error && !*error) *error = RCError(235,
+                [NSString stringWithFormat:@"pump batch %@: invalid slot %lu",
+                    label, (unsigned long)index]);
+            return NO;
+        }
+        uint64_t targetFunction = pump_target_addr(items[index].function);
+        uint64_t signedFunction = g_pump_sign(targetFunction);
+        if (!signedFunction) {
+            pump_end(&g_pumpA);
+            if (error && !*error) *error = RCError(235,
+                [NSString stringWithFormat:@"pump batch %@: signing slot %lu",
+                    label, (unsigned long)index]);
+            return NO;
+        }
+        uint64_t *frame = pump_frame(&g_pumpA, (int)index);
+        memset(frame, 0, PUMP_FRAME);
+        for (NSUInteger argument = 0;
+             argument < items[index].argumentCount; ++argument) {
+            frame[argument] = items[index].arguments[argument];
+        }
+        pump_set(&g_pumpA, (int)index, signedFunction, -1, PUMP_FRAME);
+    }
+    int run = pump_run(&g_pumpA, (int)count, 10000);
+    if (run == 0) {
+        for (NSUInteger index = 0; index < count; ++index) {
+            uint64_t value = 0;
+            memcpy(&value, pump_ret(&g_pumpA, (int)index), sizeof(value));
+            items[index].result = value;
+        }
+    }
+    pump_end(&g_pumpA);
+    if (run != 0) {
+        if (error && !*error) *error = RCError(236, [NSString stringWithFormat:
+            @"pump batch %@ timed out", label]);
+        RCLog(logger, @"RC DUO PUMP FAIL batch=%@ error=timeout", label);
+        return NO;
+    }
+    RCLog(logger, @"RC DUO PUMP BATCH name=%@ calls=%lu",
+          label, (unsigned long)count);
     return YES;
 }
 
@@ -11087,49 +11156,75 @@ static BOOL RCDuoRunOverlay(
     /* ---- reveal: the three keyframe tracks (contentsRect film, position
      * path, mirror scale) plus the unhide share one transaction (an
      * animation committed while the window is still hidden is dropped on
-     * this target).  Under the pump SpringBoard's main loop runs between
-     * calls, so wrap the reveal in an explicit CATransaction: without it the
-     * run loop would commit (and drop) the hidden-window animations before
-     * the unhide call arrives. ---- */
-    uint64_t catransactionClass = 0;
-    BOOL transactionOpen = NO;
-    BOOL revealOK = YES;
+     * this target).  In the pump path SpringBoard's main loop runs between
+     * pump turns, so the three addAnimation calls and setHidden:NO are
+     * batched into ONE pump turn (one main-queue handler, no run-loop commit
+     * in between).  The bubble layers are visible after that turn and get
+     * their counter-mirror tracks in the following calls. ---- */
     if (gRCDuoPumpMode) {
-        catransactionClass = RCDuoClass(signer, "CATransaction");
-        if (catransactionClass &&
-            RCDuoMugiMsg(&setup, catransactionClass, "begin", 0, 0, 0, 0, 0,
-                         NULL)) {
-            transactionOpen = YES;
-        } else {
-            revealOK = NO;
+        uint64_t addAnimationSelector = RCDuoSelector(signer,
+                                                      "addAnimation:forKey:");
+        uint64_t setHiddenSelector = RCDuoSelector(signer, "setHidden:");
+        if (!addAnimationSelector || !setHiddenSelector) return NO;
+        RCDuoPumpCallItem reveal[PUMP_K];
+        memset(reveal, 0, sizeof(reveal));
+        unsigned revealCount = 0;
+        reveal[revealCount].function = objcMsgSend;
+        reveal[revealCount].arguments[0] = containerLayer;
+        reveal[revealCount].arguments[1] = addAnimationSelector;
+        reveal[revealCount].arguments[2] = filmAnimation;
+        reveal[revealCount].arguments[3] = keyContentsRect;
+        reveal[revealCount].argumentCount = 4;
+        revealCount++;
+        reveal[revealCount].function = objcMsgSend;
+        reveal[revealCount].arguments[0] = containerLayer;
+        reveal[revealCount].arguments[1] = addAnimationSelector;
+        reveal[revealCount].arguments[2] = moveAnimation;
+        reveal[revealCount].arguments[3] = keyPosition;
+        reveal[revealCount].argumentCount = 4;
+        revealCount++;
+        reveal[revealCount].function = objcMsgSend;
+        reveal[revealCount].arguments[0] = containerLayer;
+        reveal[revealCount].arguments[1] = addAnimationSelector;
+        reveal[revealCount].arguments[2] = mirrorAnimation;
+        reveal[revealCount].arguments[3] = keyScaleX;
+        reveal[revealCount].argumentCount = 4;
+        revealCount++;
+        reveal[revealCount].function = objcMsgSend;
+        reveal[revealCount].arguments[0] = window;
+        reveal[revealCount].arguments[1] = setHiddenSelector;
+        reveal[revealCount].arguments[2] = 0;
+        reveal[revealCount].argumentCount = 3;
+        revealCount++;
+        if (!RCDuoPumpBatch(reveal, revealCount, setup.logger,
+                            RCDuoMugiError(&setup), @"mugi-reveal")) {
+            return NO;
         }
+        for (unsigned r = 0; bubbleOK && r < RCDuoBubblePick; ++r) {
+            if (!bubbleLayers[r]) continue;
+            if (!RCDuoMugiMsg(&setup, bubbleLayers[r],
+                    "addAnimation:forKey:", 2, mirrorAnimation, keyScaleX, 0,
+                    0, NULL)) return NO;
+        }
+    } else {
+        if (!RCDuoMugiMsg(&setup, containerLayer, "addAnimation:forKey:", 2,
+                filmAnimation, keyContentsRect, 0, 0, NULL) ||
+            !RCDuoMugiMsg(&setup, containerLayer, "addAnimation:forKey:", 2,
+                moveAnimation, keyPosition, 0, 0, NULL) ||
+            !RCDuoMugiMsg(&setup, containerLayer, "addAnimation:forKey:", 2,
+                mirrorAnimation, keyScaleX, 0, 0, NULL)) return NO;
+        /* v7.8: the bubble subviews inherit the container's mirror; giving each
+         * bubble layer the same +/-1 scale.x track makes container * bubble = 1
+         * so the quip stays upright while the dog turns around. */
+        for (unsigned r = 0; bubbleOK && r < RCDuoBubblePick; ++r) {
+            if (!bubbleLayers[r]) continue;
+            if (!RCDuoMugiMsg(&setup, bubbleLayers[r],
+                    "addAnimation:forKey:", 2, mirrorAnimation, keyScaleX, 0, 0,
+                    NULL)) return NO;
+        }
+        if (!RCDuoMugiMsg(&setup, window, "setHidden:", 1, 0, 0, 0, 0, NULL))
+            return NO;
     }
-    if (revealOK &&
-        !RCDuoMugiMsg(&setup, containerLayer, "addAnimation:forKey:", 2,
-            filmAnimation, keyContentsRect, 0, 0, NULL)) revealOK = NO;
-    if (revealOK &&
-        !RCDuoMugiMsg(&setup, containerLayer, "addAnimation:forKey:", 2,
-            moveAnimation, keyPosition, 0, 0, NULL)) revealOK = NO;
-    if (revealOK &&
-        !RCDuoMugiMsg(&setup, containerLayer, "addAnimation:forKey:", 2,
-            mirrorAnimation, keyScaleX, 0, 0, NULL)) revealOK = NO;
-    /* v7.8: the bubble subviews inherit the container's mirror; giving each
-     * bubble layer the same +/-1 scale.x track makes container * bubble = 1
-     * so the quip stays upright while the dog turns around. */
-    for (unsigned r = 0; revealOK && bubbleOK && r < RCDuoBubblePick; ++r) {
-        if (!bubbleLayers[r]) continue;
-        if (!RCDuoMugiMsg(&setup, bubbleLayers[r],
-                "addAnimation:forKey:", 2, mirrorAnimation, keyScaleX, 0, 0,
-                NULL)) revealOK = NO;
-    }
-    if (revealOK &&
-        !RCDuoMugiMsg(&setup, window, "setHidden:", 1, 0, 0, 0, 0, NULL))
-        revealOK = NO;
-    if (transactionOpen) {
-        if (!RCDuoMugiMsg(&setup, catransactionClass, "commit", 0, 0, 0, 0,
-                          0, NULL)) revealOK = NO;
-    }
-    if (!revealOK) return NO;
     gRCDuoOverlayWindow = window;
 
     if (!RCDuoRemotePhasePauseString(signer, targetThread,
@@ -11276,27 +11371,50 @@ static BOOL RCRunDuoPumpRemoteCall(BOOL runOverlay,
           runOverlay ? @"overlay" : @"hide");
     gRCDuoPumpMode = YES;
     gRCDuoPumpPendingD0 = NO;
-    int bootstrap = RCDuoPumpSessionRun(inject_bootstrap, logger);
-    if (bootstrap != 0 || !g_inj_ready) {
-        gRCDuoPumpMode = NO;
-        if (error) *error = RCError(233, [NSString stringWithFormat:
-            @"pump bootstrap failed (%d)", bootstrap]);
-        RCLog(logger, @"RC DUO PUMP FAIL step=bootstrap code=%d", bootstrap);
-        return NO;
+    BOOL reused = NO;
+    uint64_t pid = 0;
+    if (gRCDuoPumpSessionReady && g_inj_ready && g_pumpA.L &&
+        gRCDuoPumpSessionPID > 1 &&
+        (gRCDuoLastSpringBoardPID <= 1 ||
+         (uint64_t)gRCDuoLastSpringBoardPID == gRCDuoPumpSessionPID)) {
+        pid = pump_call(&g_pumpA, pump_fn("getpid"), 0);
+        if (pid == gRCDuoPumpSessionPID) {
+            reused = YES;
+            if (progress) progress(1);
+            RCLog(logger, @"RC DUO PUMP REUSE getpid=%llu", pid);
+        } else {
+            RCLog(logger,
+                  @"RC DUO PUMP REUSE failed getpid=%llu expected=%llu; rebuilding",
+                  pid, gRCDuoPumpSessionPID);
+            gRCDuoPumpSessionReady = NO;
+        }
     }
-    if (progress) progress(1);
-    uint64_t pid = pump_call(&g_pumpA, pump_fn("getpid"), 0);
-    uint64_t mainThread = pump_call(&g_pumpA, pump_fn("pthread_main_np"), 0);
-    RCLog(logger,
-          @"RC DUO PUMP READY getpid=%llu main=%llu expected=%llu bias=%lld",
-          pid, mainThread, g_inj_sbpid, (long long)pump_shared_cache_bias());
-    if (pid == 0 || pid != g_inj_sbpid) {
-        gRCDuoPumpMode = NO;
-        if (error) *error = RCError(234, [NSString stringWithFormat:
-            @"pump getpid test failed: %llu (expected %llu)",
-            pid, g_inj_sbpid]);
-        return NO;
+    if (!reused) {
+        int bootstrap = RCDuoPumpSessionRun(inject_bootstrap, logger);
+        if (bootstrap != 0 || !g_inj_ready) {
+            gRCDuoPumpMode = NO;
+            if (error) *error = RCError(233, [NSString stringWithFormat:
+                @"pump bootstrap failed (%d)", bootstrap]);
+            RCLog(logger, @"RC DUO PUMP FAIL step=bootstrap code=%d", bootstrap);
+            return NO;
+        }
+        if (progress) progress(1);
+        pid = pump_call(&g_pumpA, pump_fn("getpid"), 0);
+        uint64_t mainThread = pump_call(&g_pumpA, pump_fn("pthread_main_np"), 0);
+        RCLog(logger,
+              @"RC DUO PUMP READY getpid=%llu main=%llu expected=%llu bias=%lld",
+              pid, mainThread, g_inj_sbpid, (long long)pump_shared_cache_bias());
+        if (pid == 0 || pid != g_inj_sbpid) {
+            gRCDuoPumpSessionReady = NO;
+            gRCDuoPumpMode = NO;
+            if (error) *error = RCError(234, [NSString stringWithFormat:
+                @"pump getpid test failed: %llu (expected %llu)",
+                pid, g_inj_sbpid]);
+            return NO;
+        }
     }
+    gRCDuoPumpSessionReady = YES;
+    gRCDuoPumpSessionPID = pid;
     RCDuoSetCachedSpringBoardPID((pid_t)pid);
     if (progress) progress(2);
     BOOL passed = NO;
