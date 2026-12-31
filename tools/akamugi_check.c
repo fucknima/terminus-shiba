@@ -9,32 +9,67 @@
 #include "akamugi_film.h"
 
 enum {
-    G_WALK = AKA_GRP_WALK, G_TROT = AKA_GRP_TROT, G_RUN = AKA_GRP_RUN,
-    G_JUMP = AKA_GRP_JUMP, G_SIT = AKA_GRP_SIT, G_STAND = AKA_GRP_STAND,
-    G_SNIFF = AKA_GRP_SNIFF, G_SCRATCH = AKA_GRP_SCRATCH,
-    G_LOUNGE = AKA_GRP_LOUNGE, G_DROWSY = AKA_GRP_DROWSY,
-    G_SLEEP = AKA_GRP_SLEEP, G_SNACK = AKA_GRP_SNACK, G_BOW = AKA_GRP_BOW,
-    G_YAWN = AKA_GRP_YAWN, G_PET = AKA_GRP_PET, G_BEG = AKA_GRP_BEG,
-    G_WAVE = AKA_GRP_WAVE, G_SMILE = AKA_GRP_SMILE, G_TILT = AKA_GRP_TILT,
-    G_LICK = AKA_GRP_LICK, G_SIT_DOWN = AKA_GRP_SIT_DOWN,
-    G_SIT_UP = AKA_GRP_SIT_UP, G_LIE_DOWN = AKA_GRP_LIE_DOWN,
-    G_LIE_UP = AKA_GRP_LIE_UP, G_COUNT = AKA_GRP_COUNT
+    G_WALK = 0,
+    G_TROT = 1,
+    G_RUN = 2,
+    G_JUMP = 3,
+    G_SIT = 4,
+    G_STAND = 5,
+    G_SNIFF = 6,
+    G_SCRATCH = 7,
+    G_LOUNGE = 8,
+    G_DROWSY = 9,
+    G_SLEEP = 10,
+    G_SNACK = 11,
+    G_BOW = 12,
+    G_YAWN = 13,
+    G_PET = 14,
+    G_BEG = 15,
+    G_WAVE = 16,
+    G_SMILE = 17,
+    G_TILT = 18,
+    G_LICK = 19,
+    G_SIT_DOWN = 20,
+    G_SIT_UP = 21,
+    G_LIE_DOWN = 22,
+    G_LIE_UP = 23,
+    G_WAKE = 24,
+    G_T_SIT_SCRATCH = 25,
+    G_T_SCRATCH_SIT = 26,
+    G_T_SIT_PET = 27,
+    G_T_PET_SIT = 28,
+    G_T_SIT_TILT = 29,
+    G_T_TILT_SIT = 30,
+    G_T_SIT_BEG = 31,
+    G_T_BEG_SIT = 32,
+    G_T_SIT_WAVE = 33,
+    G_T_WAVE_SIT = 34,
+    G_T_SIT_SMILE = 35,
+    G_T_SMILE_SIT = 36,
+    G_T_SIT_LICK = 37,
+    G_T_LICK_SIT = 38,
+    G_T_LOUNGE_YAWN = 39,
+    G_T_YAWN_DROWSY = 40,
+    G_T_DROWSY_SLEEP = 41,
+    G_T_SLEEP_WAKE = 42,
+    G_T_WAKE_LOUNGE = 43,
+    G_T_STAND_SNIFF = 44,
+    G_T_SNIFF_STAND = 45,
+    G_T_STAND_BOW = 46,
+    G_T_BOW_STAND = 47,
+    G_COUNT = AKA_GRP_COUNT
 };
 static const int g_base[G_COUNT] = {
-    AKA_CELL_WALK, AKA_CELL_TROT, AKA_CELL_RUN, AKA_CELL_JUMP,
-    AKA_CELL_SIT, AKA_CELL_STAND, AKA_CELL_SNIFF, AKA_CELL_SCRATCH,
-    AKA_CELL_LOUNGE, AKA_CELL_DROWSY, AKA_CELL_SLEEP, AKA_CELL_SNACK,
-    AKA_CELL_BOW, AKA_CELL_YAWN, AKA_CELL_PET, AKA_CELL_BEG,
-    AKA_CELL_WAVE, AKA_CELL_SMILE, AKA_CELL_TILT, AKA_CELL_LICK,
-    AKA_CELL_SIT_DOWN, AKA_CELL_SIT_UP, AKA_CELL_LIE_DOWN, AKA_CELL_LIE_UP
+    0, 16, 28, 40, 52, 60, 68, 76, 80, 88, 92, 96,
+    102, 106, 110, 114, 118, 122, 126, 130, 134, 138, 142, 146,
+    150, 154, 156, 158, 160, 162, 164, 166, 168, 170, 172, 174,
+    176, 178, 180, 182, 184, 186, 188, 190, 192, 194, 196, 198,
 };
 static const int g_cells[G_COUNT] = {
-    AKA_WALK_CELLS, AKA_TROT_CELLS, AKA_RUN_CELLS, AKA_JUMP_CELLS,
-    AKA_SIT_CELLS, AKA_STAND_CELLS, AKA_SNIFF_CELLS, AKA_SCRATCH_CELLS,
-    AKA_LOUNGE_CELLS, AKA_DROWSY_CELLS, AKA_SLEEP_CELLS, AKA_SNACK_CELLS,
-    AKA_BOW_CELLS, AKA_YAWN_CELLS, AKA_PET_CELLS, AKA_BEG_CELLS,
-    AKA_WAVE_CELLS, AKA_SMILE_CELLS, AKA_TILT_CELLS, AKA_LICK_CELLS,
-    AKA_SIT_DOWN_CELLS, AKA_SIT_UP_CELLS, AKA_LIE_DOWN_CELLS, AKA_LIE_UP_CELLS
+    16, 12, 12, 12, 8, 8, 8, 4, 8, 4, 4, 6,
+    4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+    4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+    2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
 };
 /* v7.2 gaits: stride 12/14/16 pt over 16/12/12 frame cycles (hold 1) */
 static const double g_stride[3] = { 12.0, 14.0, 16.0 };
@@ -52,7 +87,7 @@ static int group_of(int cell) {
 static int is_moving_grp(int g) { return g >= G_WALK && g <= G_JUMP; }
 static int is_gait_grp(int g) { return g >= G_WALK && g <= G_RUN; }
 static int is_activity_grp(int g) {
-    return (g == G_SIT) || (g >= G_SNIFF && g <= G_LIE_UP);
+    return (g == G_SIT) || (g >= G_SNIFF && g <= G_T_BOW_STAND);
 }
 
 static double pdist(const AkaFilmSlot *a, const AkaFilmSlot *b) {
@@ -234,8 +269,12 @@ static void check_film(uint32_t seed, int w, int h,
             }
         }
         if (ls > ts) {
-            static const int want_g[5] = { G_LOUNGE, G_YAWN, G_DROWSY, G_SLEEP, G_DROWSY };
-            static const int want_n[5] = { 24, 24, 36, -1, 24 };
+            static const int want_g[10] = {
+                G_LOUNGE, G_T_LOUNGE_YAWN, G_YAWN, G_T_YAWN_DROWSY,
+                G_DROWSY, G_T_DROWSY_SLEEP, G_SLEEP, G_T_SLEEP_WAKE,
+                G_WAKE, G_T_WAKE_LOUNGE
+            };
+            static const int want_n[10] = { 36, 4, 40, 4, 30, 4, -1, 4, 30, 4 };
             int p = ts, q = 0;
             if (group_of((int)slots[p].cell) == G_LIE_DOWN) {
                 int e = p;
@@ -244,7 +283,7 @@ static void check_film(uint32_t seed, int w, int h,
                     err_msg(&errors, verbose, seed, w, h, "tail lie-down transition length", p, (double)(e - p));
                 p = e;
             }
-            while (q < 5 && p < ls) {
+            while (q < 10 && p < ls) {
                 int e = p;
                 if (p >= ls || group_of((int)slots[p].cell) != want_g[q]) {
                     err_msg(&errors, verbose, seed, w, h, "tail sleep program group", p, (double)(p < ls ? group_of((int)slots[p].cell) : -1));
@@ -254,11 +293,10 @@ static void check_film(uint32_t seed, int w, int h,
                 if (want_n[q] >= 0) {
                     if (e - p != want_n[q])
                         err_msg(&errors, verbose, seed, w, h, "tail sleep program length", p, (double)(e - p));
-                } else if (e - p < 48 || ((e - p) % 12) != 0) {
+                } else if (e - p < 48 || ((e - p) % 48) != 0) {
                     err_msg(&errors, verbose, seed, w, h, "tail sleep length", p, (double)(e - p));
                 }
-                p = e;
-                q++;
+                p = e; q++;
             }
             if (p != ls)
                 err_msg(&errors, verbose, seed, w, h, "tail sleep program extra slots", p, (double)(ls - p));
@@ -687,19 +725,21 @@ int main(void) {
     /* v7.20 layout + gait constants (must match tools/akamugi_cells.json) */
     {
         static const int want_base[G_COUNT] = {
-            0, 16, 28, 40, 52, 60, 68, 76, 80, 88,
-            92, 96, 102, 106, 110, 114, 118, 122, 126, 130,
-            134, 138, 142, 146
+    0, 16, 28, 40, 52, 60, 68, 76, 80, 88, 92, 96,
+    102, 106, 110, 114, 118, 122, 126, 130, 134, 138, 142, 146,
+    150, 154, 156, 158, 160, 162, 164, 166, 168, 170, 172, 174,
+    176, 178, 180, 182, 184, 186, 188, 190, 192, 194, 196, 198,
         };
         static const int want_cells[G_COUNT] = {
-            16, 12, 12, 12, 8, 8, 8, 4, 8, 4,
-            4, 6, 4, 4, 4, 4, 4, 4, 4, 4,
-            4, 4, 4, 4
+    16, 12, 12, 12, 8, 8, 8, 4, 8, 4, 4, 6,
+    4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+    4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+    2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
         };
         static const double want_ratio[3] = { 0.75, 14.0 / 12.0, 16.0 / 12.0 };
         static const double want_speed[3] = { 22.5, 35.0, 40.0 };
         int k, bad = 0;
-        if (AKA_CELLS_USED != 150) { printf("FAIL: AKA_CELLS_USED=%d != 150\n", AKA_CELLS_USED); errors++; bad = 1; }
+        if (AKA_CELLS_USED != 200) { printf("FAIL: AKA_CELLS_USED=%d != 200\n", AKA_CELLS_USED); errors++; bad = 1; }
         for (k = 0; k < G_COUNT; k++) {
             if (g_base[k] != want_base[k] || g_cells[k] != want_cells[k]) {
                 printf("FAIL: group %d base/cells %d/%d != %d/%d\n",

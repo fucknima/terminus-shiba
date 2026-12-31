@@ -1,4 +1,4 @@
-/* akamugi_dump: print the 2700-slot Akamugi v7.20 film as JSON (or --summary).
+/* akamugi_dump: print the 2700-slot Akamugi v7.22 film as JSON (or --summary).
  * usage: ./akamugi_dump <seed> <width> <height> [--summary]
  */
 #include <stdio.h>
@@ -7,32 +7,73 @@
 #include "akamugi_film.h"
 
 enum {
-    DG_WALK = 0, DG_TROT, DG_RUN, DG_JUMP, DG_SIT, DG_STAND, DG_SNIFF,
-    DG_SCRATCH, DG_LOUNGE, DG_DROWSY, DG_SLEEP, DG_SNACK, DG_BOW, DG_YAWN,
-    DG_PET, DG_BEG, DG_WAVE, DG_SMILE, DG_TILT, DG_LICK,
-    DG_SIT_DOWN, DG_SIT_UP, DG_LIE_DOWN, DG_LIE_UP, DG_COUNT
+    DG_WALK = 0,
+    DG_TROT = 1,
+    DG_RUN = 2,
+    DG_JUMP = 3,
+    DG_SIT = 4,
+    DG_STAND = 5,
+    DG_SNIFF = 6,
+    DG_SCRATCH = 7,
+    DG_LOUNGE = 8,
+    DG_DROWSY = 9,
+    DG_SLEEP = 10,
+    DG_SNACK = 11,
+    DG_BOW = 12,
+    DG_YAWN = 13,
+    DG_PET = 14,
+    DG_BEG = 15,
+    DG_WAVE = 16,
+    DG_SMILE = 17,
+    DG_TILT = 18,
+    DG_LICK = 19,
+    DG_SIT_DOWN = 20,
+    DG_SIT_UP = 21,
+    DG_LIE_DOWN = 22,
+    DG_LIE_UP = 23,
+    DG_WAKE = 24,
+    DG_T_SIT_SCRATCH = 25,
+    DG_T_SCRATCH_SIT = 26,
+    DG_T_SIT_PET = 27,
+    DG_T_PET_SIT = 28,
+    DG_T_SIT_TILT = 29,
+    DG_T_TILT_SIT = 30,
+    DG_T_SIT_BEG = 31,
+    DG_T_BEG_SIT = 32,
+    DG_T_SIT_WAVE = 33,
+    DG_T_WAVE_SIT = 34,
+    DG_T_SIT_SMILE = 35,
+    DG_T_SMILE_SIT = 36,
+    DG_T_SIT_LICK = 37,
+    DG_T_LICK_SIT = 38,
+    DG_T_LOUNGE_YAWN = 39,
+    DG_T_YAWN_DROWSY = 40,
+    DG_T_DROWSY_SLEEP = 41,
+    DG_T_SLEEP_WAKE = 42,
+    DG_T_WAKE_LOUNGE = 43,
+    DG_T_STAND_SNIFF = 44,
+    DG_T_SNIFF_STAND = 45,
+    DG_T_STAND_BOW = 46,
+    DG_T_BOW_STAND = 47,
+    DG_COUNT = AKA_GRP_COUNT
 };
 static const int dg_base[DG_COUNT] = {
-    AKA_CELL_WALK, AKA_CELL_TROT, AKA_CELL_RUN, AKA_CELL_JUMP,
-    AKA_CELL_SIT, AKA_CELL_STAND, AKA_CELL_SNIFF, AKA_CELL_SCRATCH,
-    AKA_CELL_LOUNGE, AKA_CELL_DROWSY, AKA_CELL_SLEEP, AKA_CELL_SNACK,
-    AKA_CELL_BOW, AKA_CELL_YAWN, AKA_CELL_PET, AKA_CELL_BEG,
-    AKA_CELL_WAVE, AKA_CELL_SMILE, AKA_CELL_TILT, AKA_CELL_LICK,
-    AKA_CELL_SIT_DOWN, AKA_CELL_SIT_UP, AKA_CELL_LIE_DOWN, AKA_CELL_LIE_UP
+    0, 16, 28, 40, 52, 60, 68, 76, 80, 88, 92, 96,
+    102, 106, 110, 114, 118, 122, 126, 130, 134, 138, 142, 146,
+    150, 154, 156, 158, 160, 162, 164, 166, 168, 170, 172, 174,
+    176, 178, 180, 182, 184, 186, 188, 190, 192, 194, 196, 198,
 };
 static const int dg_cells[DG_COUNT] = {
-    AKA_WALK_CELLS, AKA_TROT_CELLS, AKA_RUN_CELLS, AKA_JUMP_CELLS,
-    AKA_SIT_CELLS, AKA_STAND_CELLS, AKA_SNIFF_CELLS, AKA_SCRATCH_CELLS,
-    AKA_LOUNGE_CELLS, AKA_DROWSY_CELLS, AKA_SLEEP_CELLS, AKA_SNACK_CELLS,
-    AKA_BOW_CELLS, AKA_YAWN_CELLS, AKA_PET_CELLS, AKA_BEG_CELLS,
-    AKA_WAVE_CELLS, AKA_SMILE_CELLS, AKA_TILT_CELLS, AKA_LICK_CELLS,
-    AKA_SIT_DOWN_CELLS, AKA_SIT_UP_CELLS, AKA_LIE_DOWN_CELLS, AKA_LIE_UP_CELLS
+    16, 12, 12, 12, 8, 8, 8, 4, 8, 4, 4, 6,
+    4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+    4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+    2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
 };
 static const char *dg_name[DG_COUNT] = {
-    "walk", "trot", "run", "jump", "sit", "stand", "sniff", "scratch",
-    "lounge", "drowsy", "sleep", "snack", "bow", "yawn",
-    "pet", "beg", "wave", "smile", "tilt", "lick",
-    "sit_down", "sit_up", "lie_down", "lie_up"
+    "walk", "trot", "run", "jump", "sit", "stand", "sniff", "scratch", "lounge", "drowsy", "sleep", "snack",
+    "bow", "yawn", "pet", "beg", "wave", "smile", "tilt", "lick", "sit_down", "sit_up", "lie_down", "lie_up",
+    "wake", "t_sit_scratch", "t_scratch_sit", "t_sit_pet", "t_pet_sit", "t_sit_tilt", "t_tilt_sit", "t_sit_beg", "t_beg_sit", "t_sit_wave", "t_wave_sit", "t_sit_smile",
+    "t_smile_sit", "t_sit_lick", "t_lick_sit", "t_lounge_yawn", "t_yawn_drowsy", "t_drowsy_sleep", "t_sleep_wake", "t_wake_lounge", "t_stand_sniff", "t_sniff_stand", "t_stand_bow", "t_bow_stand",
 };
 static int dgroup(int cell) {
     int g;
@@ -73,11 +114,11 @@ static void print_summary(unsigned long seed, float w, float h,
     i = 0;
     while (i < AKA_FILM_SLOTS) {
         int g = dgroup((int)slots[i].cell);
-        if ((g == DG_SIT) || (g >= DG_SNIFF && g <= DG_LIE_UP)) {
+        if ((g == DG_SIT) || (g >= DG_SNIFF && g <= DG_T_BOW_STAND)) {
             int j = i, run = 0, lastG = -1;
             while (j < AKA_FILM_SLOTS) {
                 int gg = dgroup((int)slots[j].cell);
-                if (!((gg == DG_SIT) || (gg >= DG_SNIFF && gg <= DG_LIE_UP))) break;
+                if (!((gg == DG_SIT) || (gg >= DG_SNIFF && gg <= DG_T_BOW_STAND))) break;
                 if (gg != lastG) { lastG = gg; run++; }
                 j++;
             }

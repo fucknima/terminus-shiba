@@ -6,11 +6,11 @@ Reads tools/akamugi_cells.json (read-only, owned by lead), asks tools/akamugi_fr
 node art/Mugi/export.mjs) for the draw list of every requested (clip, frame),
 turns each list into an SVG (viewBox 0 0 64 64, y down), rasterises it with cairosvg and
 pastes the 192 px cell into the 16x10 atlas demo/app/akamugi_film.png (3072x1920 RGBA,
-cell = row*16 + col, top-left pixel origin, unused cells 150..159 fully transparent).
+cell = row*16 + col, top-left pixel origin, unused cells 200..207 fully transparent).
 
-v7.2 has no FX sprites; the atlas carries the 150 used cells only.
+v7.2 has no FX sprites; the atlas carries the 200 used cells only.
 
-It also measures the ink bounding box (alpha > 8) over the 150 used cells in 64 pt space,
+It also measures the ink bounding box (alpha > 8) over the 200 used cells in 64 pt space,
 writes tools/akamugi_atlas_report.json, renders the art/Mugi/Preview.svg preview
 and a contact sheet into the work dir (default /root/work/amakugi_a; override AKAMUGI_WORK).
 
@@ -45,9 +45,9 @@ PR_PREVIEW_URL = ("https://api.github.com/repos/%s/contents/art/Mugi/Preview.svg
 
 CANVAS = 64          # pt
 CELL_PX = 192        # 3x of 64 pt
-COLS, ROWS = 16, 10
+COLS, ROWS = 16, 13
 ATLAS_W, ATLAS_H = COLS * CELL_PX, ROWS * CELL_PX
-USED_CELLS = 150
+USED_CELLS = 200
 EMPTY_ALPHA16_MIN = 200   # a used cell must have > 200 pixels with alpha > 16
 BBOX_ALPHA = 8            # ink bbox threshold
 CONTACT_PICKS = [
@@ -117,7 +117,7 @@ def load_cells():
 
 
 def make_jobs(cells):
-    """[(cell, clip, frame, group)] for the 150 used cells, in cell order."""
+    """[(cell, clip, frame, group)] for the 200 used cells, in cell order."""
     jobs = []
     seen = {}
     for g in cells["groups"]:
@@ -412,7 +412,7 @@ def measure_atlas(atlas, jobs):
 
 
 def check_spare_cells(atlas):
-    # Cells 150..159 are in row 9 (150..159).
+    # Cells 200..207 are in row 12.
     spare = [(c % COLS, c // COLS) for c in range(USED_CELLS, COLS * ROWS)]
     for col, row in spare:
         x, y = col * CELL_PX, row * CELL_PX

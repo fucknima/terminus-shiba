@@ -75,7 +75,7 @@ def main() -> None:
         "AkamugiFilmBuild(",
         "overlay=PASS mode=akamugi-film",
         "film=1 akamugi=1 fx=1",
-        "RC DUO AKAMUGI b=film cells=150 slots=2700 fps=30",
+        "RC DUO AKAMUGI b=film cells=200 slots=2700 fps=30",
         "RC DUO BUBBLE b=files=1 presets=6",
         "RC DUO BUBBLE b=0 step=",
         "RC DUO TAP hosts=",
@@ -151,7 +151,7 @@ def main() -> None:
 
     film_png = APP / "akamugi_film.png"
     assert film_png.is_file(), "missing akamugi_film.png"
-    assert png_size(film_png) == (3072, 1920), "akamugi_film.png must be 3072x1920"
+    assert png_size(film_png) == (3072, 2496), "akamugi_film.png must be 3072x1920"
 
     bubble_pngs = sorted(APP.glob("akamugi_bubble_*.png"))
     assert len(bubble_pngs) == 84, f"expected 84 akamugi_bubble PNGs, got {len(bubble_pngs)}"
@@ -176,17 +176,18 @@ def main() -> None:
 
     cells = json.loads(read(CELLS))
     assert cells["cols"] == 16
-    assert cells["rows"] == 10
+    assert cells["rows"] == 13
     assert cells["cell_px"] == 192
-    assert cells["used_cells"] == 150
+    assert cells["used_cells"] == 200
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.21;" in project
-    assert "CURRENT_PROJECT_VERSION = 91;" in project
-    assert project.count("MARKETING_VERSION = 7.21;") == 4
-    assert project.count("CURRENT_PROJECT_VERSION = 91;") == 4
-    assert "MARKETING_VERSION = 7.20;" not in project
+    assert "MARKETING_VERSION = 7.22;" in project
+    assert "CURRENT_PROJECT_VERSION = 92;" in project
+    assert project.count("MARKETING_VERSION = 7.22;") == 4
+    assert project.count("CURRENT_PROJECT_VERSION = 92;") == 4
+    assert "MARKETING_VERSION = 7.21;" not in project
+    assert "CURRENT_PROJECT_VERSION = 91;" not in project
     assert "CURRENT_PROJECT_VERSION = 90;" not in project
     assert "CURRENT_PROJECT_VERSION = 87;" not in project
     assert "MARKETING_VERSION = 7.16;" not in project
@@ -311,7 +312,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.21"' in view
+    assert '"7.22"' in view
+    assert '"7.21"' not in view
     assert '"7.20"' not in view
     assert '"7.19"' not in view
     assert '"7.16"' not in view
@@ -331,7 +333,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"91"' in view
+    assert '"92"' in view
+    assert '"91"' not in view
     assert '"90"' not in view
     assert '"89"' not in view
     assert '"86"' not in view
@@ -478,7 +481,7 @@ def main() -> None:
     assert "com.apple.aned.danglingModelsGC" in duo
     assert "RC DUO CLEAN danglingModelsGC=" in duo
     assert "RCDuoPumpAskDanglingModelsGC(logger);" in duo
-    assert cells["used_cells"] == 150
+    assert cells["used_cells"] == 200
     assert "AKA_CELL_PET" in film_header and "AKA_CELL_LICK" in film_header
     for token in ("AKA_BLK_GROOM", "AKA_BLK_LAZE", "AKA_BLK_SLEEP",
                   "AKA_SETTLE_SLOTS", "AKA_TURN_PRE", "aka_cell_shift",
@@ -487,11 +490,32 @@ def main() -> None:
         assert token in film_header, f"missing v7.20 token in akamugi_film.h: {token}"
     assert '"pet", "beg", "wave", "smile", "tilt", "lick"' in read(ROOT.parent / "tools" / "akamugi_dump.c")
     check_c = read(ROOT.parent / "tools" / "akamugi_check.c")
-    assert "AKA_CELLS_USED != 150" in check_c
+    assert "AKA_CELLS_USED != 200" in check_c
     assert "AKA_SETTLE_SLOTS" in check_c
     report = json.loads(read(ROOT.parent / "tools" / "akamugi_atlas_report.json"))
-    assert report["atlas"]["used_cells"] == 150
-    assert len(report["cells"]) == 150
+    assert report["atlas"]["used_cells"] == 200
+    assert len(report["cells"]) == 200
+    # v7.22: every chained action boundary has vector transition cells;
+    # drowsy/sleep/wake are lounge-rig custom cells; snack retired (weight 0)
+    names722 = [g["name"] for g in cells["groups"]]
+    for gname in ("drowsy", "sleep", "wake"):
+        assert gname in names722
+        g = next(g for g in cells["groups"] if g["name"] == gname)
+        assert g["clip"] == "custom" and len(g["svg_files"]) == 4
+    transitions = [n for n in names722 if n.startswith("t_")]
+    assert len(transitions) == 23, len(transitions)
+    for gname in transitions:
+        g = next(g for g in cells["groups"] if g["name"] == gname)
+        assert g["count"] == 2 and len(g["svg_files"]) == 2
+        for rel in g["svg_files"]:
+            assert (ROOT.parent / rel).is_file(), f"missing transition svg {rel}"
+    for token in ("AKA_GRP_T_SIT_SCRATCH", "AKA_GRP_T_LOUNGE_YAWN",
+                  "AKA_GRP_T_STAND_SNIFF", "AKA_GRP_WAKE",
+                  "AKA_GRP_T_BOW_STAND", "AKA_GRP_COUNT"):
+        assert token in film_header, f"missing v7.22 token: {token}"
+    assert "AKA_BLK_MAX_SEG 16" in film_header
+    assert "AKA_GRP_SLEEP, 96" in film_header
+    assert "AKA_GRP_SNACK, 72" in film_header
     # v7.21: custom in-between transition cells (stand <-> sit / lie)
     for token in ("AKA_GRP_SIT_DOWN", "AKA_GRP_SIT_UP", "AKA_GRP_LIE_DOWN",
                   "AKA_GRP_LIE_UP", "AKA_SIT_TRANS_SLOTS", "AKA_LIE_TRANS_SLOTS",

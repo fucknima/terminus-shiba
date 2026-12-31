@@ -1515,3 +1515,38 @@ v7.7:
   - `AKA_GRP_SIT_DOWN..LIE_UP` 纳入 activity 族，block 分类/自检/check/dump
     全部支持配方与 150 格；527 seeds × 3 尺寸扫描通过。
 - 版本 7.21 / 91。
+
+## v7.22: 所有动作链的过渡都补到位（同骨架矢量插值过渡 + 连续打瞌睡/醒来）
+
+- 问题：7.21 只补了 stand↔sit/lie 的大姿态，动作块内部的连续动作切换（sit→pet→sit、
+  lounge→yawn→drowsy→sleep→…）还是单帧换图；而且 drowsy/sleep 是另一套骨架，
+  和 lounge/yawn 之间无法平滑插值。
+- 图集 150 → 200 格（16×13，空 8 格）：
+  - 新增 23 组“边过渡”格（每组 2 格，hold 2槽 = 4槽 0.133 s），由
+    `tools/gen_transition_cells.mjs` 用同一个 rig 在两个端点姿态状态之间做矢量
+    关节插值（同时插值位置/旋转/缩放/透明度），生成 SVG 到
+    `tools/akamugi_transitions/`：
+    * 坐姿：`t_sit_scratch/t_scratch_sit`、`t_sit_pet/t_pet_sit`、
+      `t_sit_tilt/t_tilt_sit`、`t_sit_beg/t_beg_sit`、`t_sit_wave/t_wave_sit`、
+      `t_sit_smile/t_smile_sit`、`t_sit_lick/t_lick_sit`（14 组）；
+    * 躺姿：`t_lounge_yawn`、`t_yawn_drowsy`、`t_drowsy_sleep`、
+      `t_sleep_wake`、`t_wake_lounge`（5 组）；
+    * 站姿：`t_stand_sniff/t_sniff_stand`、`t_stand_bow/t_bow_stand`（4 组）。
+  - `drowsy`/`sleep` 两组换成 lounge rig 的自定义连续打瞌睡格（低头 10→44、闭眼、
+    闭嘴，sleep 为呼吸循环 48/50），新增 `wake` 组（抬头 32→5、睁眼），
+    整条 `LOUNGE→YAWN→DROWSY→SLEEP→WAKE→LOUNGE` 全程同一个 rig，无跨视角硬切；
+    片尾入睡序列同样用这套。
+  - `snack`（meal rig，侧视+碗）与坐姿族视角不同，无法同骨架过渡，暂时不排进
+    巡游（block 权重 0，素材/格保留）。站姿 sniff/bow 加了 4 槽过渡。
+- 影片（`akamugi_film.h`）：
+  - 所有坐姿族 block 的配方改成 `SIT_DOWN → SIT(60帧止) → [2帧过渡] → 动作 →
+    [2帧过渡] → SIT → SIT_UP`（SCRATCH 单动作也包进 SIT）；
+  - LAZE：`LIE_DOWN→LOUNGE→T_LOUNGE_YAWN→YAWN40→T_YAWN_DROWSY→DROWSY30→
+    WAKE30→T_WAKE_LOUNGE→LOUNGE→LIE_UP`；
+  - SLEEP：`… DROWSY30→T_DROWSY_SLEEP→SLEEP96→T_SLEEP_WAKE→WAKE30→
+    T_WAKE_LOUNGE→…`，总 296 槽（9.9s），每片一次；
+  - YAWN 段加长到 40 槽（4 格完整循环，末尾闭嘴回中性）；
+  - `AKA_SHIFT_MAX=0`（不再有浮空格），`AKA_GRP_*` 48 组、`AKA_BLK_MAX_SEG 16`；
+  - 自检/`akamugi_check.c`/`akamugi_dump.c` 支持新配方和 200 格，527 seeds ×
+    3 尺寸全部通过；`akamugi_render.py --check` 通过；`audit_static.py` 通过。
+- 版本 7.22 / 92。

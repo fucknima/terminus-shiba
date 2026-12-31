@@ -10866,7 +10866,7 @@ static BOOL RCDuoRunOverlay(
         return NO;
     }
     RCLog(logger,
-        @"RC DUO AKAMUGI b=film cells=150 slots=2700 fps=30 flips=%d hops=%d",
+        @"RC DUO AKAMUGI b=film cells=200 slots=2700 fps=30 flips=%d hops=%d",
         filmStats.flips, filmStats.hops);
 
     arguments[0] = 0x7000;

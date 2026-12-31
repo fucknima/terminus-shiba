@@ -1,7 +1,7 @@
 {
  "atlas": "akamugi_film.png",
  "cols": 16,
- "rows": 10,
+ "rows": 13,
  "cell_px": 192,
  "clip_frames": {
   "walk": 16,
@@ -197,29 +197,41 @@
   },
   {
    "name": "drowsy",
-   "clip": "drowsy",
+   "clip": "custom",
    "first": 88,
    "count": 4,
    "frames": [
-    24,
-    84,
-    142,
-    189
+    0,
+    1,
+    2,
+    3
    ],
-   "hold": 12
+   "hold": 10,
+   "svg_files": [
+    "tools/akamugi_transitions/drowsy_0.svg",
+    "tools/akamugi_transitions/drowsy_1.svg",
+    "tools/akamugi_transitions/drowsy_2.svg",
+    "tools/akamugi_transitions/drowsy_3.svg"
+   ]
   },
   {
    "name": "sleep",
-   "clip": "sleep",
+   "clip": "custom",
    "first": 92,
    "count": 4,
    "frames": [
-    20,
-    90,
-    160,
-    232
+    0,
+    1,
+    2,
+    3
    ],
-   "hold": 24
+   "hold": 12,
+   "svg_files": [
+    "tools/akamugi_transitions/sleep_0.svg",
+    "tools/akamugi_transitions/sleep_1.svg",
+    "tools/akamugi_transitions/sleep_2.svg",
+    "tools/akamugi_transitions/sleep_3.svg"
+   ]
   },
   {
    "name": "snack",
@@ -415,7 +427,371 @@
     "tools/akamugi_transitions/lie_down_1.svg",
     "tools/akamugi_transitions/lie_down_0.svg"
    ]
+  },
+  {
+   "name": "wake",
+   "clip": "custom",
+   "first": 150,
+   "count": 4,
+   "frames": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "hold": 10,
+   "svg_files": [
+    "tools/akamugi_transitions/wake_0.svg",
+    "tools/akamugi_transitions/wake_1.svg",
+    "tools/akamugi_transitions/wake_2.svg",
+    "tools/akamugi_transitions/wake_3.svg"
+   ]
+  },
+  {
+   "name": "t_sit_scratch",
+   "clip": "custom",
+   "first": 154,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_sit_scratch_0.svg",
+    "tools/akamugi_transitions/t_sit_scratch_1.svg"
+   ]
+  },
+  {
+   "name": "t_scratch_sit",
+   "clip": "custom",
+   "first": 156,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_scratch_sit_0.svg",
+    "tools/akamugi_transitions/t_scratch_sit_1.svg"
+   ]
+  },
+  {
+   "name": "t_sit_pet",
+   "clip": "custom",
+   "first": 158,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_sit_pet_0.svg",
+    "tools/akamugi_transitions/t_sit_pet_1.svg"
+   ]
+  },
+  {
+   "name": "t_pet_sit",
+   "clip": "custom",
+   "first": 160,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_pet_sit_0.svg",
+    "tools/akamugi_transitions/t_pet_sit_1.svg"
+   ]
+  },
+  {
+   "name": "t_sit_tilt",
+   "clip": "custom",
+   "first": 162,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_sit_tilt_0.svg",
+    "tools/akamugi_transitions/t_sit_tilt_1.svg"
+   ]
+  },
+  {
+   "name": "t_tilt_sit",
+   "clip": "custom",
+   "first": 164,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_tilt_sit_0.svg",
+    "tools/akamugi_transitions/t_tilt_sit_1.svg"
+   ]
+  },
+  {
+   "name": "t_sit_beg",
+   "clip": "custom",
+   "first": 166,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_sit_beg_0.svg",
+    "tools/akamugi_transitions/t_sit_beg_1.svg"
+   ]
+  },
+  {
+   "name": "t_beg_sit",
+   "clip": "custom",
+   "first": 168,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_beg_sit_0.svg",
+    "tools/akamugi_transitions/t_beg_sit_1.svg"
+   ]
+  },
+  {
+   "name": "t_sit_wave",
+   "clip": "custom",
+   "first": 170,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_sit_wave_0.svg",
+    "tools/akamugi_transitions/t_sit_wave_1.svg"
+   ]
+  },
+  {
+   "name": "t_wave_sit",
+   "clip": "custom",
+   "first": 172,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_wave_sit_0.svg",
+    "tools/akamugi_transitions/t_wave_sit_1.svg"
+   ]
+  },
+  {
+   "name": "t_sit_smile",
+   "clip": "custom",
+   "first": 174,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_sit_smile_0.svg",
+    "tools/akamugi_transitions/t_sit_smile_1.svg"
+   ]
+  },
+  {
+   "name": "t_smile_sit",
+   "clip": "custom",
+   "first": 176,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_smile_sit_0.svg",
+    "tools/akamugi_transitions/t_smile_sit_1.svg"
+   ]
+  },
+  {
+   "name": "t_sit_lick",
+   "clip": "custom",
+   "first": 178,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_sit_lick_0.svg",
+    "tools/akamugi_transitions/t_sit_lick_1.svg"
+   ]
+  },
+  {
+   "name": "t_lick_sit",
+   "clip": "custom",
+   "first": 180,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_lick_sit_0.svg",
+    "tools/akamugi_transitions/t_lick_sit_1.svg"
+   ]
+  },
+  {
+   "name": "t_lounge_yawn",
+   "clip": "custom",
+   "first": 182,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_lounge_yawn_0.svg",
+    "tools/akamugi_transitions/t_lounge_yawn_1.svg"
+   ]
+  },
+  {
+   "name": "t_yawn_drowsy",
+   "clip": "custom",
+   "first": 184,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_yawn_drowsy_0.svg",
+    "tools/akamugi_transitions/t_yawn_drowsy_1.svg"
+   ]
+  },
+  {
+   "name": "t_drowsy_sleep",
+   "clip": "custom",
+   "first": 186,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_drowsy_sleep_0.svg",
+    "tools/akamugi_transitions/t_drowsy_sleep_1.svg"
+   ]
+  },
+  {
+   "name": "t_sleep_wake",
+   "clip": "custom",
+   "first": 188,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_sleep_wake_0.svg",
+    "tools/akamugi_transitions/t_sleep_wake_1.svg"
+   ]
+  },
+  {
+   "name": "t_wake_lounge",
+   "clip": "custom",
+   "first": 190,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_wake_lounge_0.svg",
+    "tools/akamugi_transitions/t_wake_lounge_1.svg"
+   ]
+  },
+  {
+   "name": "t_stand_sniff",
+   "clip": "custom",
+   "first": 192,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_stand_sniff_0.svg",
+    "tools/akamugi_transitions/t_stand_sniff_1.svg"
+   ]
+  },
+  {
+   "name": "t_sniff_stand",
+   "clip": "custom",
+   "first": 194,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_sniff_stand_0.svg",
+    "tools/akamugi_transitions/t_sniff_stand_1.svg"
+   ]
+  },
+  {
+   "name": "t_stand_bow",
+   "clip": "custom",
+   "first": 196,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_stand_bow_0.svg",
+    "tools/akamugi_transitions/t_stand_bow_1.svg"
+   ]
+  },
+  {
+   "name": "t_bow_stand",
+   "clip": "custom",
+   "first": 198,
+   "count": 2,
+   "frames": [
+    0,
+    1
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/t_bow_stand_0.svg",
+    "tools/akamugi_transitions/t_bow_stand_1.svg"
+   ]
   }
  ],
- "used_cells": 150
+ "used_cells": 200
 }
