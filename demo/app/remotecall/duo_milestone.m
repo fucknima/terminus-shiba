@@ -9528,10 +9528,14 @@ static BOOL RCDuoRemoteDispatch(
                 [NSString stringWithFormat:@"invalid pump dispatch %@", label]);
             return NO;
         }
-        BOOL atofCall = label &&
-            [label rangeOfString:@"atof"].location != NSNotFound;
+        /* The overlay seeds d0 with difftime(1000000, 0) for setWindowLevel:
+         * and with atof(...) for setDuration:/numberWithDouble:.  Every other
+         * zero-argument message must not inherit a stale q0. */
+        BOOL captureD0 = label &&
+            ([label rangeOfString:@"atof"].location != NSNotFound ||
+             [label rangeOfString:@"window-level"].location != NSNotFound);
         if (!RCDuoPumpCall(function, arguments, argumentCount, YES,
-                           atofCall, result, logger, error, label)) {
+                           captureD0, result, logger, error, label)) {
             return NO;
         }
         RCLog(logger,
@@ -11450,6 +11454,16 @@ static BOOL RCRunDuoPumpRemoteCall(BOOL runOverlay,
     }
     if (!reused) {
         int bootstrap = RCDuoPumpSessionRun(inject_bootstrap, logger);
+        if (bootstrap != 0 || !g_inj_ready) {
+            /* A fresh dummy pthread can be sampled with a pending AST in its
+             * mutex word (device log: "dummy mutex not as expected (ast 40
+             * L0 2200001f)"); a second bootstrap with a fresh dummy thread
+             * succeeds, exactly like the Stop retry did. */
+            RCLog(logger,
+                  @"RC DUO PUMP RETRY step=bootstrap code=%d", bootstrap);
+            usleep(300000);
+            bootstrap = RCDuoPumpSessionRun(inject_bootstrap, logger);
+        }
         if (bootstrap != 0 || !g_inj_ready) {
             gRCDuoPumpMode = NO;
             if (error) *error = RCError(233, [NSString stringWithFormat:

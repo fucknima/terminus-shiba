@@ -1347,3 +1347,33 @@ v7.7:
   - 预计 bootstrap 由 ~84 s 降到数秒级；日志会多出
     `KRW store timing: worst ... us over 3 stores (visible on return/asynchronous)`。
 - 版本 7.16 / build 86；audit 增加同轮 retain/校准断言；workflow 版本同步。
+
+## v7.17: 恢复全局悬浮（windowLevel 1000000）+ 精简 App 布局 + bootstrap 重试
+
+- **只在桌面显示的原因**：v7.16 Demo.log 证实 pump 收走/建场/校准都工作
+  （`KRW store timing: worst 0 us ... visible on return`；hide 找到 tag
+  0x53484942 的窗口并隐藏、移除 16 个手势）。但覆盖层建窗时原代码用
+  `difftime(1000000, 0)` 把 1000000 留在 d0，再让无参数的
+  `setWindowLevel:`（double 参数在 d0）沿用；旧 TRO 保留下一条异常 state
+  的 FP 寄存器，而 pump 每次从共享 frame 装载寄存器，v7.16 的 pump
+  `RCDuoRemoteDispatch` 只对 label 含 `atof` 的调用捕获返回 q0 →
+  `difftime` 的 1000000 被丢掉，windowLevel 实际写成 0，所以只在主屏
+  （普通窗口层）可见，进 App 就被盖住。
+  - 修复：pump 分支对 label 含 `window-level` 也捕获 q0 并在下一条消息
+    里放进 frame q0；`setWindowLevel:` 恢复 1000000，二狗重新全局悬浮
+    （盖在 App 上方），与之前行为一致。
+- **Bootstrap 重试**：日志第一次 hide 的 bootstrap 在
+  `[INJ] dummy mutex not as expected (ast 40 L0 2200001f hi 0)` 失败，重试后
+  成功（新鲜 pthread 偶发带 pending AST 被采样）。现在
+  `RCRunDuoPumpRemoteCall` 在 bootstrap 失败时自动重试一次（`RC DUO PUMP
+  RETRY step=bootstrap code=...`），放二狗出去也不必用户手动重试。
+- **App 布局精简**（content_view.swift）：
+  - 删除放/收/失败/失败重试界面里的编号步骤列表（`1. 解析内核滑动 (KASLR)`
+    …… `9. 恢复现场并完成` / `1..5` 收走步骤）及其 `stepList`/`StepState`/
+    `stepState`/`color(for:)`/`runCurrentStep`；只保留“正在…”转圈标题与
+    重试按钮；步骤数组仍用于日志/Live Activity 明细。
+  - 删除首页/生效页的四块功能简介（`featureGrid`、`Feature`、
+    `features`：慢走小跑/90 秒巡游/轻点气泡/住进 SpringBoard 四块）。
+  - 首页现在只剩：标题介绍卡片、内核缓存卡片、放二狗出去按钮、实时日志、
+    页脚。
+- 版本 7.17 / build 87；audit 增加 window-level 捕获、retry 与 UI 删除断言。

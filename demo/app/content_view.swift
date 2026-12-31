@@ -923,19 +923,6 @@ struct ContentView: View {
         var id: Int { number }
     }
 
-    private struct Feature: Identifiable {
-        let icon: String
-        let text: String
-        var id: String { text }
-    }
-
-    private enum StepState: Equatable {
-        case pending
-        case current
-        case completed
-        case failed
-    }
-
     private static let steps: [Step] = [
         Step(number: 1, title: "解析内核滑动 (KASLR)"),
         Step(number: 2, title: "初始化内核读写"),
@@ -956,25 +943,14 @@ struct ContentView: View {
         Step(number: 5, title: "恢复现场并完成"),
     ]
 
-    private static let features: [Feature] = [
-        Feature(icon: "figure.walk",
-                text: "慢走、小跑、奔跑，时不时坐下嗅一嗅"),
-        Feature(icon: "sparkles",
-                text: "图标大小，90 秒随机巡遍整块屏幕"),
-        Feature(icon: "hand.tap.fill",
-                text: "轻点二狗：单击/双击头顶冒俏皮话"),
-        Feature(icon: "iphone.slash",
-                text: "住进 SpringBoard，关掉 App 也不停"),
-    ]
-
     private static let accent = Color(red: 0.94, green: 0.52, blue: 0.16)
 
     private static let appVersion: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
-            as? String ?? "7.16"
+            as? String ?? "7.17"
     private static let buildNumber: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")
-            as? String ?? "86"
+            as? String ?? "87"
 
     @AppStorage("mugi.pet.running") private var petRunning = false
     @AppStorage("mugi.pet.boot") private var petBoot: Double = 0
@@ -995,12 +971,6 @@ struct ContentView: View {
 
     private var isRunningSteps: Bool {
         phase.rawValue >= 1 && phase.rawValue <= 9
-    }
-
-    private var runCurrentStep: Int {
-        if phase == .failed { return lastStep }
-        if isRunningSteps { return phase.rawValue }
-        return 0
     }
 
     private var runTitle: String {
@@ -1034,23 +1004,6 @@ struct ContentView: View {
         return "在 App 里待命中"
     }
 
-    private func stepState(for step: Int, current: Int,
-                           failed: Bool) -> StepState {
-        if current == 0 { return .pending }
-        if step < current { return .completed }
-        if step == current { return failed ? .failed : .current }
-        return .pending
-    }
-
-    private func color(for state: StepState) -> Color {
-        switch state {
-        case .current: return .primary
-        case .completed: return .secondary
-        case .failed: return .red
-        case .pending: return Color.secondary.opacity(0.5)
-        }
-    }
-
     // MARK: - Theme
 
     private var headerBackground: [Color] {
@@ -1082,39 +1035,6 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(uiColor: .secondarySystemBackground))
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-
-    private func stepList(steps: [Step], current: Int,
-                          failed: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 11) {
-            ForEach(steps) { step in
-                let st = stepState(for: step.number, current: current,
-                                   failed: failed)
-                HStack(spacing: 10) {
-                    Text("\(step.number).")
-                        .font(.system(.footnote, design: .monospaced))
-                        .foregroundColor(color(for: st))
-                        .frame(width: 22, alignment: .trailing)
-                    Text(step.title)
-                        .font(.subheadline)
-                        .fontWeight(st == .current ? .semibold : .regular)
-                        .foregroundColor(color(for: st))
-                    Spacer(minLength: 0)
-                    switch st {
-                    case .completed:
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundColor(.green)
-                    case .current:
-                        ProgressView().scaleEffect(0.75)
-                    case .failed:
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(.red)
-                    case .pending:
-                        EmptyView()
-                    }
-                }
-            }
-        }
     }
 
     private var header: some View {
@@ -1154,31 +1074,6 @@ struct ContentView: View {
                 .strokeBorder(Color.primary.opacity(colorScheme == .dark
                                                    ? 0.22 : 0.06),
                               lineWidth: 1))
-    }
-
-    private var featureGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
-                            GridItem(.flexible(), spacing: 12)],
-                  spacing: 12) {
-            ForEach(Self.features) { feature in
-                VStack(alignment: .leading, spacing: 8) {
-                    Image(systemName: feature.icon)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(Self.accent)
-                    Text(feature.text)
-                        .font(.footnote)
-                        .foregroundColor(.primary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, minHeight: 96,
-                       alignment: .topLeading)
-                .background(Color(uiColor: .secondarySystemBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 18,
-                                            style: .continuous))
-            }
-        }
     }
 
     private func primaryButton(title: String, icon: String,
@@ -1427,7 +1322,6 @@ struct ContentView: View {
                 }
             }
             kernelCacheSection
-            featureGrid
             primaryButton(title: "放二狗出去", icon: "pawprint.fill") { run() }
                 .disabled(petRunning || isRunningSteps || !kernelCache.isReady)
             if !kernelCache.isReady {
@@ -1439,32 +1333,22 @@ struct ContentView: View {
     }
 
     private var runningSection: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 10) {
-                ProgressView()
-                Text(runTitle)
-                    .font(.headline)
-                Spacer(minLength: 0)
-            }
-            card {
-                stepList(steps: Self.steps, current: runCurrentStep,
-                         failed: false)
-            }
+        HStack(spacing: 10) {
+            ProgressView()
+            Text(runTitle)
+                .font(.headline)
+            Spacer(minLength: 0)
         }
     }
 
     private var failedSection: some View {
         VStack(spacing: 14) {
-            card {
-                stepList(steps: Self.steps, current: lastStep, failed: true)
-            }
             primaryButton(title: "再试一次", icon: "arrow.clockwise") { run() }
         }
     }
 
     private var activeSection: some View {
         VStack(spacing: 16) {
-            featureGrid
             primaryButton(title: "收走二狗", icon: "tray.and.arrow.down.fill") {
                 stop()
             }
@@ -1474,9 +1358,13 @@ struct ContentView: View {
 
     private var stoppingSection: some View {
         VStack(spacing: 14) {
-            card {
-                stepList(steps: Self.stopSteps, current: max(stopStep, 1),
-                         failed: stopFailed)
+            if stopping {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("正在收走二狗…")
+                        .font(.headline)
+                    Spacer(minLength: 0)
+                }
             }
             if stopFailed {
                 Text("收走失败，可再点一次。")

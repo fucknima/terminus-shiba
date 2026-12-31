@@ -182,10 +182,12 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.16;" in project
-    assert "CURRENT_PROJECT_VERSION = 86;" in project
-    assert project.count("MARKETING_VERSION = 7.16;") == 4
-    assert project.count("CURRENT_PROJECT_VERSION = 86;") == 4
+    assert "MARKETING_VERSION = 7.17;" in project
+    assert "CURRENT_PROJECT_VERSION = 87;" in project
+    assert project.count("MARKETING_VERSION = 7.17;") == 4
+    assert project.count("CURRENT_PROJECT_VERSION = 87;") == 4
+    assert "MARKETING_VERSION = 7.16;" not in project
+    assert "CURRENT_PROJECT_VERSION = 86;" not in project
     assert "MARKETING_VERSION = 7.15;" not in project
     assert "CURRENT_PROJECT_VERSION = 85;" not in project
     assert "MARKETING_VERSION = 7.14;" not in project
@@ -305,7 +307,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.16"' in view
+    assert '"7.17"' in view
+    assert '"7.16"' not in view
     assert '"7.15"' not in view
     assert '"7.14"' not in view
     assert '"7.13"' not in view
@@ -322,7 +325,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"86"' in view
+    assert '"87"' in view
+    assert '"86"' not in view
     assert '"85"' not in view
     assert '"84"' not in view
     assert '"83"' not in view
@@ -427,6 +431,15 @@ def main() -> None:
     ane_cal = read(KRW / "krw_ane_write.m")
     assert "KRWExtSettleAsyncStores(1200)" in ane_cal
     assert "usleep(1200 * 1000)" not in ane_cal
+    # v7.17: windowLevel d0 (global overlay) + trimmed UI + bootstrap retry
+    assert '"window-level"' in duo
+    assert "RC DUO PUMP RETRY" in duo
+    assert "featureGrid" not in view
+    assert "stepList" not in view
+    assert "StepState" not in view
+    for removed in ("慢走、小跑、奔跑", "90 秒随机巡遍整块屏幕",
+                    "住进 SpringBoard，关掉 App 也不停"):
+        assert removed not in view, f"stale feature copy in content_view.swift: {removed}"
     print("PASS")
 
 
