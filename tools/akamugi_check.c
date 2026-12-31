@@ -16,21 +16,25 @@ enum {
     G_SLEEP = AKA_GRP_SLEEP, G_SNACK = AKA_GRP_SNACK, G_BOW = AKA_GRP_BOW,
     G_YAWN = AKA_GRP_YAWN, G_PET = AKA_GRP_PET, G_BEG = AKA_GRP_BEG,
     G_WAVE = AKA_GRP_WAVE, G_SMILE = AKA_GRP_SMILE, G_TILT = AKA_GRP_TILT,
-    G_LICK = AKA_GRP_LICK, G_COUNT = AKA_GRP_COUNT
+    G_LICK = AKA_GRP_LICK, G_SIT_DOWN = AKA_GRP_SIT_DOWN,
+    G_SIT_UP = AKA_GRP_SIT_UP, G_LIE_DOWN = AKA_GRP_LIE_DOWN,
+    G_LIE_UP = AKA_GRP_LIE_UP, G_COUNT = AKA_GRP_COUNT
 };
 static const int g_base[G_COUNT] = {
     AKA_CELL_WALK, AKA_CELL_TROT, AKA_CELL_RUN, AKA_CELL_JUMP,
     AKA_CELL_SIT, AKA_CELL_STAND, AKA_CELL_SNIFF, AKA_CELL_SCRATCH,
     AKA_CELL_LOUNGE, AKA_CELL_DROWSY, AKA_CELL_SLEEP, AKA_CELL_SNACK,
     AKA_CELL_BOW, AKA_CELL_YAWN, AKA_CELL_PET, AKA_CELL_BEG,
-    AKA_CELL_WAVE, AKA_CELL_SMILE, AKA_CELL_TILT, AKA_CELL_LICK
+    AKA_CELL_WAVE, AKA_CELL_SMILE, AKA_CELL_TILT, AKA_CELL_LICK,
+    AKA_CELL_SIT_DOWN, AKA_CELL_SIT_UP, AKA_CELL_LIE_DOWN, AKA_CELL_LIE_UP
 };
 static const int g_cells[G_COUNT] = {
     AKA_WALK_CELLS, AKA_TROT_CELLS, AKA_RUN_CELLS, AKA_JUMP_CELLS,
     AKA_SIT_CELLS, AKA_STAND_CELLS, AKA_SNIFF_CELLS, AKA_SCRATCH_CELLS,
     AKA_LOUNGE_CELLS, AKA_DROWSY_CELLS, AKA_SLEEP_CELLS, AKA_SNACK_CELLS,
     AKA_BOW_CELLS, AKA_YAWN_CELLS, AKA_PET_CELLS, AKA_BEG_CELLS,
-    AKA_WAVE_CELLS, AKA_SMILE_CELLS, AKA_TILT_CELLS, AKA_LICK_CELLS
+    AKA_WAVE_CELLS, AKA_SMILE_CELLS, AKA_TILT_CELLS, AKA_LICK_CELLS,
+    AKA_SIT_DOWN_CELLS, AKA_SIT_UP_CELLS, AKA_LIE_DOWN_CELLS, AKA_LIE_UP_CELLS
 };
 /* v7.2 gaits: stride 12/14/16 pt over 16/12/12 frame cycles (hold 1) */
 static const double g_stride[3] = { 12.0, 14.0, 16.0 };
@@ -48,7 +52,7 @@ static int group_of(int cell) {
 static int is_moving_grp(int g) { return g >= G_WALK && g <= G_JUMP; }
 static int is_gait_grp(int g) { return g >= G_WALK && g <= G_RUN; }
 static int is_activity_grp(int g) {
-    return (g == G_SIT) || (g >= G_SNIFF && g <= G_LICK);
+    return (g == G_SIT) || (g >= G_SNIFF && g <= G_LIE_UP);
 }
 
 static double pdist(const AkaFilmSlot *a, const AkaFilmSlot *b) {
@@ -232,8 +236,15 @@ static void check_film(uint32_t seed, int w, int h,
         if (ls > ts) {
             static const int want_g[5] = { G_LOUNGE, G_YAWN, G_DROWSY, G_SLEEP, G_DROWSY };
             static const int want_n[5] = { 24, 24, 36, -1, 24 };
-            int p = ts, q;
-            for (q = 0; q < 5; q++) {
+            int p = ts, q = 0;
+            if (group_of((int)slots[p].cell) == G_LIE_DOWN) {
+                int e = p;
+                while (e < ls && group_of((int)slots[e].cell) == G_LIE_DOWN) e++;
+                if (e - p != AKA_LIE_TRANS_SLOTS)
+                    err_msg(&errors, verbose, seed, w, h, "tail lie-down transition length", p, (double)(e - p));
+                p = e;
+            }
+            while (q < 5 && p < ls) {
                 int e = p;
                 if (p >= ls || group_of((int)slots[p].cell) != want_g[q]) {
                     err_msg(&errors, verbose, seed, w, h, "tail sleep program group", p, (double)(p < ls ? group_of((int)slots[p].cell) : -1));
@@ -247,8 +258,9 @@ static void check_film(uint32_t seed, int w, int h,
                     err_msg(&errors, verbose, seed, w, h, "tail sleep length", p, (double)(e - p));
                 }
                 p = e;
+                q++;
             }
-            if (p != ls && q == 5)
+            if (p != ls)
                 err_msg(&errors, verbose, seed, w, h, "tail sleep program extra slots", p, (double)(ls - p));
         }
     }
@@ -408,8 +420,9 @@ static void check_film(uint32_t seed, int w, int h,
                     if (j != 90)
                         err_msg(&errors, verbose, seed, w, h, "opening activity run != 90", i, (double)j);
                 } else {
-                    if (group_of((int)slots[i].cell) != G_LOUNGE)
-                        err_msg(&errors, verbose, seed, w, h, "tail activity not lounge", i, (double)gr);
+                    int g0 = group_of((int)slots[i].cell);
+                    if (g0 != G_LOUNGE && g0 != G_LIE_DOWN)
+                        err_msg(&errors, verbose, seed, w, h, "tail activity not lounge/lie-down", i, (double)gr);
                 }
             }
             i = j;
@@ -675,16 +688,18 @@ int main(void) {
     {
         static const int want_base[G_COUNT] = {
             0, 16, 28, 40, 52, 60, 68, 76, 80, 88,
-            92, 96, 102, 106, 110, 114, 118, 122, 126, 130
+            92, 96, 102, 106, 110, 114, 118, 122, 126, 130,
+            134, 138, 142, 146
         };
         static const int want_cells[G_COUNT] = {
             16, 12, 12, 12, 8, 8, 8, 4, 8, 4,
-            4, 6, 4, 4, 4, 4, 4, 4, 4, 4
+            4, 6, 4, 4, 4, 4, 4, 4, 4, 4,
+            4, 4, 4, 4
         };
         static const double want_ratio[3] = { 0.75, 14.0 / 12.0, 16.0 / 12.0 };
         static const double want_speed[3] = { 22.5, 35.0, 40.0 };
         int k, bad = 0;
-        if (AKA_CELLS_USED != 134) { printf("FAIL: AKA_CELLS_USED=%d != 134\n", AKA_CELLS_USED); errors++; bad = 1; }
+        if (AKA_CELLS_USED != 150) { printf("FAIL: AKA_CELLS_USED=%d != 150\n", AKA_CELLS_USED); errors++; bad = 1; }
         for (k = 0; k < G_COUNT; k++) {
             if (g_base[k] != want_base[k] || g_cells[k] != want_cells[k]) {
                 printf("FAIL: group %d base/cells %d/%d != %d/%d\n",

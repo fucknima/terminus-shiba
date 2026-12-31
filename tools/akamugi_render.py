@@ -6,11 +6,11 @@ Reads tools/akamugi_cells.json (read-only, owned by lead), asks tools/akamugi_fr
 node art/Mugi/export.mjs) for the draw list of every requested (clip, frame),
 turns each list into an SVG (viewBox 0 0 64 64, y down), rasterises it with cairosvg and
 pastes the 192 px cell into the 16x10 atlas demo/app/akamugi_film.png (3072x1920 RGBA,
-cell = row*16 + col, top-left pixel origin, unused cells 134..159 fully transparent).
+cell = row*16 + col, top-left pixel origin, unused cells 150..159 fully transparent).
 
-v7.2 has no FX sprites; the atlas carries the 134 used cells only.
+v7.2 has no FX sprites; the atlas carries the 150 used cells only.
 
-It also measures the ink bounding box (alpha > 8) over the 134 used cells in 64 pt space,
+It also measures the ink bounding box (alpha > 8) over the 150 used cells in 64 pt space,
 writes tools/akamugi_atlas_report.json, renders the art/Mugi/Preview.svg preview
 and a contact sheet into the work dir (default /root/work/amakugi_a; override AKAMUGI_WORK).
 
@@ -47,7 +47,7 @@ CANVAS = 64          # pt
 CELL_PX = 192        # 3x of 64 pt
 COLS, ROWS = 16, 10
 ATLAS_W, ATLAS_H = COLS * CELL_PX, ROWS * CELL_PX
-USED_CELLS = 134
+USED_CELLS = 150
 EMPTY_ALPHA16_MIN = 200   # a used cell must have > 200 pixels with alpha > 16
 BBOX_ALPHA = 8            # ink bbox threshold
 CONTACT_PICKS = [
@@ -117,17 +117,20 @@ def load_cells():
 
 
 def make_jobs(cells):
-    """[(cell, clip, frame, group)] for the 134 used cells, in cell order."""
+    """[(cell, clip, frame, group)] for the 150 used cells, in cell order."""
     jobs = []
     seen = {}
     for g in cells["groups"]:
         assert len(g["frames"]) == g["count"], g["name"]
+        custom = bool(g.get("svg_files"))
+        if custom:
+            assert len(g["svg_files"]) == g["count"], g["name"]
         for i, fr in enumerate(g["frames"]):
             cell = g["first"] + i
             assert 0 <= cell < USED_CELLS, (g["name"], i, cell)
             assert cell not in seen, ("duplicate cell", cell, seen.get(cell), g["name"])
             seen[cell] = (g["name"], fr)
-            jobs.append((cell, g["clip"], fr, g["name"]))
+            jobs.append((cell, "custom" if custom else g["clip"], fr, g["name"]))
     assert len(jobs) == USED_CELLS, len(jobs)
     assert sorted(seen) == list(range(USED_CELLS))
     jobs.sort()
@@ -409,7 +412,7 @@ def measure_atlas(atlas, jobs):
 
 
 def check_spare_cells(atlas):
-    # Cells 134..159 are rows 8-9.
+    # Cells 150..159 are in row 9 (150..159).
     spare = [(c % COLS, c // COLS) for c in range(USED_CELLS, COLS * ROWS)]
     for col, row in spare:
         x, y = col * CELL_PX, row * CELL_PX
@@ -428,19 +431,23 @@ def build():
     cells = load_cells()
     jobs = make_jobs(cells)
     exe = build_dumper(wd)
-    all_keys = [(clip, fr) for _, clip, fr, _ in jobs]
+    all_keys = [(clip, fr) for _, clip, fr, _ in jobs if clip != "custom"]
     shapes = dump_frames(exe, all_keys)
     print("dumped %d frames" % len(shapes))
+    svg_files = {g["name"]: g.get("svg_files") for g in cells["groups"]}
 
     atlas = Image.new("RGBA", (ATLAS_W, ATLAS_H), (0, 0, 0, 0))
     shape_counts = []
     for cell, clip, frame, group in jobs:
-        svg = shapes_to_svg(shapes[(clip, frame)])
+        if clip == "custom":
+            svg = (ROOT / svg_files[group][frame]).read_text()
+        else:
+            svg = shapes_to_svg(shapes[(clip, frame)])
         img = render_svg_png(svg, CELL_PX)
         assert img.size == (CELL_PX, CELL_PX)
         col, row = cell % COLS, cell // COLS
         atlas.alpha_composite(img, (col * CELL_PX, row * CELL_PX))
-        shape_counts.append(len(shapes[(clip, frame)]))
+        shape_counts.append(0 if clip == "custom" else len(shapes[(clip, frame)]))
     atlas.save(ATLAS_PATH, "PNG", optimize=True)
     atlas_bytes = ATLAS_PATH.stat().st_size
     atlas_sha = sha256_file(ATLAS_PATH)

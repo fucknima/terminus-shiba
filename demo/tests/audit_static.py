@@ -75,7 +75,7 @@ def main() -> None:
         "AkamugiFilmBuild(",
         "overlay=PASS mode=akamugi-film",
         "film=1 akamugi=1 fx=1",
-        "RC DUO AKAMUGI b=film cells=134 slots=2700 fps=30",
+        "RC DUO AKAMUGI b=film cells=150 slots=2700 fps=30",
         "RC DUO BUBBLE b=files=1 presets=6",
         "RC DUO BUBBLE b=0 step=",
         "RC DUO TAP hosts=",
@@ -178,15 +178,16 @@ def main() -> None:
     assert cells["cols"] == 16
     assert cells["rows"] == 10
     assert cells["cell_px"] == 192
-    assert cells["used_cells"] == 134
+    assert cells["used_cells"] == 150
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.20;" in project
-    assert "CURRENT_PROJECT_VERSION = 90;" in project
-    assert project.count("MARKETING_VERSION = 7.20;") == 4
-    assert project.count("CURRENT_PROJECT_VERSION = 90;") == 4
-    assert "MARKETING_VERSION = 7.19;" not in project
+    assert "MARKETING_VERSION = 7.21;" in project
+    assert "CURRENT_PROJECT_VERSION = 91;" in project
+    assert project.count("MARKETING_VERSION = 7.21;") == 4
+    assert project.count("CURRENT_PROJECT_VERSION = 91;") == 4
+    assert "MARKETING_VERSION = 7.20;" not in project
+    assert "CURRENT_PROJECT_VERSION = 90;" not in project
     assert "CURRENT_PROJECT_VERSION = 87;" not in project
     assert "MARKETING_VERSION = 7.16;" not in project
     assert "CURRENT_PROJECT_VERSION = 86;" not in project
@@ -310,7 +311,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.20"' in view
+    assert '"7.21"' in view
+    assert '"7.20"' not in view
     assert '"7.19"' not in view
     assert '"7.16"' not in view
     assert '"7.15"' not in view
@@ -329,7 +331,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"90"' in view
+    assert '"91"' in view
+    assert '"90"' not in view
     assert '"89"' not in view
     assert '"86"' not in view
     assert '"85"' not in view
@@ -475,7 +478,7 @@ def main() -> None:
     assert "com.apple.aned.danglingModelsGC" in duo
     assert "RC DUO CLEAN danglingModelsGC=" in duo
     assert "RCDuoPumpAskDanglingModelsGC(logger);" in duo
-    assert cells["used_cells"] == 134
+    assert cells["used_cells"] == 150
     assert "AKA_CELL_PET" in film_header and "AKA_CELL_LICK" in film_header
     for token in ("AKA_BLK_GROOM", "AKA_BLK_LAZE", "AKA_BLK_SLEEP",
                   "AKA_SETTLE_SLOTS", "AKA_TURN_PRE", "aka_cell_shift",
@@ -484,11 +487,24 @@ def main() -> None:
         assert token in film_header, f"missing v7.20 token in akamugi_film.h: {token}"
     assert '"pet", "beg", "wave", "smile", "tilt", "lick"' in read(ROOT.parent / "tools" / "akamugi_dump.c")
     check_c = read(ROOT.parent / "tools" / "akamugi_check.c")
-    assert "AKA_CELLS_USED != 134" in check_c
+    assert "AKA_CELLS_USED != 150" in check_c
     assert "AKA_SETTLE_SLOTS" in check_c
     report = json.loads(read(ROOT.parent / "tools" / "akamugi_atlas_report.json"))
-    assert report["atlas"]["used_cells"] == 134
-    assert len(report["cells"]) == 134
+    assert report["atlas"]["used_cells"] == 150
+    assert len(report["cells"]) == 150
+    # v7.21: custom in-between transition cells (stand <-> sit / lie)
+    for token in ("AKA_GRP_SIT_DOWN", "AKA_GRP_SIT_UP", "AKA_GRP_LIE_DOWN",
+                  "AKA_GRP_LIE_UP", "AKA_SIT_TRANS_SLOTS", "AKA_LIE_TRANS_SLOTS",
+                  "AKA_GRP_LIE_DOWN, trans"):
+        assert token in film_header, f"missing v7.21 token in akamugi_film.h: {token}"
+    names = [g["name"] for g in cells["groups"]]
+    for gname, count in (("sit_down", 4), ("sit_up", 4), ("lie_down", 4), ("lie_up", 4)):
+        assert gname in names
+        g = next(g for g in cells["groups"] if g["name"] == gname)
+        assert g["count"] == count and len(g["svg_files"]) == count
+        for rel in g["svg_files"]:
+            assert (ROOT.parent / rel).is_file(), f"missing transition svg {rel}"
+    assert "gen_transition_cells.mjs" in sorted(p.name for p in (ROOT.parent / "tools").iterdir())
     print("PASS")
 
 

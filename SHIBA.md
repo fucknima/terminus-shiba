@@ -1493,3 +1493,25 @@ v7.7:
   20 组/134 格，527 seeds × 3 尺寸扫描通过；`RC DUO AKAMUGI ... cells=134`
   与两份 workflow grep / `audit_static.py` 同步。
 - 版本 7.20 / 90。
+
+## v7.21: 真正的姿态过渡帧（stand↔sit / stand↔lounge，自绘中间姿态）
+
+- 原因：v7.20 只加了 settle 时间、地面基线和同骨架动作链，stand→sit/趴 这种
+  跨骨架切换仍是 contentsRect 单帧换图（用户反馈“还是硬换动作”）。
+- 新增 `tools/gen_transition_cells.mjs`（Node，复用 `art/Mugi` 的 stand rig + 2 骨 IK）
+  生成 8 张中间姿态 SVG 到 `tools/akamugi_transitions/`：
+  - `sit_down_0..3`：s = 0.30/0.55/0.76/0.92，后腿折叠坐下、前腿站直、躯干降低
+    上仰、尾巴下落；
+  - `lie_down_0..3`：s = 0.30/0.55/0.76/0.92，四腿折叠、腹部落地、胸/头保持
+    抬起，最后一帧脚底与 lounge 基线一致（shift -3）。
+- 图集 134 → 150 格（16×10 仍留 10 格备用）：新增 4 组 `sit_down`/`sit_up`
+  (4 格, hold 2, 8 槽)/`lie_down`/`lie_up` (4 格, hold 3, 12 槽)；`sit_up`/`lie_up`
+  用同一组 SVG 逆序排列。`akamugi_render.py` 支持 cells.json 里 `svg_files`
+  的 bitmap 过渡格；报告/`--check` 同步。
+- 影片（`akamugi_film.h`）：
+  - 所有坐姿族 block 配方自动在头尾加 `SIT_DOWN 8` / `SIT_UP 8`；
+  - 所有躺姿族 block（LOUNGE/LAZE/SLEEP）加 `LIE_DOWN 12` / `LIE_UP 12`；
+  - 片尾（纯 lounge 尾或入睡序列）先播 `LIE_DOWN 12` 再趴下；
+  - `AKA_GRP_SIT_DOWN..LIE_UP` 纳入 activity 族，block 分类/自检/check/dump
+    全部支持配方与 150 格；527 seeds × 3 尺寸扫描通过。
+- 版本 7.21 / 91。

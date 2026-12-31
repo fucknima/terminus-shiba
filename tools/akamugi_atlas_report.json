@@ -9,8 +9,8 @@
  },
  "atlas": {
   "path": "demo/app/akamugi_film.png",
-  "bytes": 2029487,
-  "sha256": "3bb20e8bacd4d53917944bfa1349eae61bd3c8b2fe2fd8e06c5f7fcf093f3833",
+  "bytes": 2224910,
+  "sha256": "d0de966a3a27aca7b6a3bbf265b368c65f4979ffef0bc06dafadb70d75cf2098",
   "size": [
    3072,
    1920
@@ -19,25 +19,25 @@
   "cols": 16,
   "rows": 10,
   "cell_px": 192,
-  "used_cells": 134,
+  "used_cells": 150,
   "empty_cells": [],
-  "nonempty_cells": 134,
+  "nonempty_cells": 150,
   "min_ink_px_alpha16": 9517,
   "empty_threshold_alpha16": 200,
   "spare_cells_106_159_transparent": true,
   "shape_count_total": 9706,
-  "shape_count_min": 36,
+  "shape_count_min": 0,
   "shape_count_max": 89
  },
  "ink_bbox_64": {
   "x0": 3.333,
-  "y0": 1.667,
+  "y0": 1.333,
   "x1": 62.667,
   "y1": 59.667
  },
  "ink_bbox_px_within_cell": [
   10,
-  5,
+  4,
   188,
   179
  ],
@@ -46,7 +46,7 @@
  "clipped": false,
  "clipped_note": "ink stays inside 0..64 pt on all four sides; no cell is cut by the canvas edge",
  "colors": {
-  "opaque_px_alpha200": 1620637,
+  "opaque_px_alpha200": 1816029,
   "quantized_top": [
    {
     "rgb": [
@@ -55,7 +55,7 @@
      255
     ],
     "hex": "#ffffff",
-    "share": 0.6843,
+    "share": 0.6469,
     "family": "white_bg"
    },
    {
@@ -65,7 +65,7 @@
      80
     ],
     "hex": "#d89550",
-    "share": 0.0998,
+    "share": 0.1132,
     "family": "golden"
    },
    {
@@ -75,7 +75,7 @@
      222
     ],
     "hex": "#fff4de",
-    "share": 0.0716,
+    "share": 0.08,
     "family": "cream"
    },
    {
@@ -85,18 +85,8 @@
      216
     ],
     "hex": "#e6ddd8",
-    "share": 0.0229,
+    "share": 0.0262,
     "family": "cream"
-   },
-   {
-    "rgb": [
-     197,
-     129,
-     65
-    ],
-    "hex": "#c58141",
-    "share": 0.0187,
-    "family": "golden"
    },
    {
     "rgb": [
@@ -105,8 +95,18 @@
      190
     ],
     "hex": "#efd8be",
-    "share": 0.0162,
+    "share": 0.0187,
     "family": "other"
+   },
+   {
+    "rgb": [
+     190,
+     119,
+     55
+    ],
+    "hex": "#be7737",
+    "share": 0.0183,
+    "family": "golden"
    },
    {
     "rgb": [
@@ -115,7 +115,7 @@
      24
     ],
     "hex": "#572e18",
-    "share": 0.0158,
+    "share": 0.0178,
     "family": "brown"
    },
    {
@@ -125,52 +125,52 @@
      53
     ],
     "hex": "#825435",
-    "share": 0.0124,
+    "share": 0.0132,
     "family": "brown"
    },
    {
     "rgb": [
-     227,
-     197,
-     166
+     226,
+     196,
+     164
     ],
-    "hex": "#e3c5a6",
-    "share": 0.011,
+    "hex": "#e2c4a4",
+    "share": 0.0122,
     "family": "golden"
    },
    {
     "rgb": [
-     211,
+     210,
      161,
      113
     ],
-    "hex": "#d3a171",
-    "share": 0.0074,
+    "hex": "#d2a171",
+    "share": 0.008,
     "family": "golden"
    }
   ],
   "families_px": {
-   "white_bg": 4052269,
-   "cream": 642149,
-   "golden": 920356,
-   "brown": 166722,
+   "white_bg": 3833927,
+   "cream": 710483,
+   "golden": 1036972,
+   "brown": 182366,
    "dark": 0,
-   "other": 116744
+   "other": 134492
   },
   "families_share_of_ink": {
-   "cream": 0.3479,
-   "golden": 0.4986,
-   "brown": 0.0903,
+   "cream": 0.3442,
+   "golden": 0.5023,
+   "brown": 0.0883,
    "dark": 0.0,
-   "other": 0.0632
+   "other": 0.0652
   },
   "source_swatch_hits_px": {
-   "cream_FFF4DE": 506784,
-   "gold_D89550": 641208,
-   "tan_BC7535": 110239,
-   "brown_784729": 73259,
-   "dark_522610": 93463,
-   "sand_E8BE92": 64911
+   "cream_FFF4DE": 567568,
+   "gold_D89550": 745484,
+   "tan_BC7535": 108019,
+   "brown_784729": 77577,
+   "dark_522610": 104789,
+   "sand_E8BE92": 71920
   }
  },
  "cells": [
@@ -1914,6 +1914,214 @@
     4.667,
     49.667,
     59.333
+   ]
+  },
+  {
+   "cell": 134,
+   "group": "sit_down",
+   "clip": "custom",
+   "frame": 0,
+   "ink_px": 14530,
+   "bbox_64": [
+    6.333,
+    3.667,
+    58.667,
+    56.667
+   ]
+  },
+  {
+   "cell": 135,
+   "group": "sit_down",
+   "clip": "custom",
+   "frame": 1,
+   "ink_px": 14406,
+   "bbox_64": [
+    6.333,
+    2.667,
+    58.667,
+    56.667
+   ]
+  },
+  {
+   "cell": 136,
+   "group": "sit_down",
+   "clip": "custom",
+   "frame": 2,
+   "ink_px": 14162,
+   "bbox_64": [
+    6.333,
+    1.667,
+    58.667,
+    56.667
+   ]
+  },
+  {
+   "cell": 137,
+   "group": "sit_down",
+   "clip": "custom",
+   "frame": 3,
+   "ink_px": 13938,
+   "bbox_64": [
+    6.333,
+    1.333,
+    58.667,
+    56.667
+   ]
+  },
+  {
+   "cell": 138,
+   "group": "sit_up",
+   "clip": "custom",
+   "frame": 0,
+   "ink_px": 13938,
+   "bbox_64": [
+    6.333,
+    1.333,
+    58.667,
+    56.667
+   ]
+  },
+  {
+   "cell": 139,
+   "group": "sit_up",
+   "clip": "custom",
+   "frame": 1,
+   "ink_px": 14162,
+   "bbox_64": [
+    6.333,
+    1.667,
+    58.667,
+    56.667
+   ]
+  },
+  {
+   "cell": 140,
+   "group": "sit_up",
+   "clip": "custom",
+   "frame": 2,
+   "ink_px": 14406,
+   "bbox_64": [
+    6.333,
+    2.667,
+    58.667,
+    56.667
+   ]
+  },
+  {
+   "cell": 141,
+   "group": "sit_up",
+   "clip": "custom",
+   "frame": 3,
+   "ink_px": 14530,
+   "bbox_64": [
+    6.333,
+    3.667,
+    58.667,
+    56.667
+   ]
+  },
+  {
+   "cell": 142,
+   "group": "lie_down",
+   "clip": "custom",
+   "frame": 0,
+   "ink_px": 14047,
+   "bbox_64": [
+    6.333,
+    9.0,
+    58.667,
+    56.667
+   ]
+  },
+  {
+   "cell": 143,
+   "group": "lie_down",
+   "clip": "custom",
+   "frame": 1,
+   "ink_px": 13269,
+   "bbox_64": [
+    6.333,
+    12.333,
+    58.667,
+    56.667
+   ]
+  },
+  {
+   "cell": 144,
+   "group": "lie_down",
+   "clip": "custom",
+   "frame": 2,
+   "ink_px": 12480,
+   "bbox_64": [
+    6.333,
+    15.0,
+    60.0,
+    56.667
+   ]
+  },
+  {
+   "cell": 145,
+   "group": "lie_down",
+   "clip": "custom",
+   "frame": 3,
+   "ink_px": 11972,
+   "bbox_64": [
+    6.333,
+    17.0,
+    61.0,
+    59.667
+   ]
+  },
+  {
+   "cell": 146,
+   "group": "lie_up",
+   "clip": "custom",
+   "frame": 0,
+   "ink_px": 11972,
+   "bbox_64": [
+    6.333,
+    17.0,
+    61.0,
+    59.667
+   ]
+  },
+  {
+   "cell": 147,
+   "group": "lie_up",
+   "clip": "custom",
+   "frame": 1,
+   "ink_px": 12480,
+   "bbox_64": [
+    6.333,
+    15.0,
+    60.0,
+    56.667
+   ]
+  },
+  {
+   "cell": 148,
+   "group": "lie_up",
+   "clip": "custom",
+   "frame": 2,
+   "ink_px": 13269,
+   "bbox_64": [
+    6.333,
+    12.333,
+    58.667,
+    56.667
+   ]
+  },
+  {
+   "cell": 149,
+   "group": "lie_up",
+   "clip": "custom",
+   "frame": 3,
+   "ink_px": 14047,
+   "bbox_64": [
+    6.333,
+    9.0,
+    58.667,
+    56.667
    ]
   }
  ],

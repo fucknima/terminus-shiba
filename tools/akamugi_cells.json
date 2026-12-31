@@ -339,7 +339,83 @@
     83
    ],
    "hold": 10
+  },
+  {
+   "name": "sit_down",
+   "clip": "custom",
+   "first": 134,
+   "count": 4,
+   "frames": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/sit_down_0.svg",
+    "tools/akamugi_transitions/sit_down_1.svg",
+    "tools/akamugi_transitions/sit_down_2.svg",
+    "tools/akamugi_transitions/sit_down_3.svg"
+   ]
+  },
+  {
+   "name": "sit_up",
+   "clip": "custom",
+   "first": 138,
+   "count": 4,
+   "frames": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "hold": 2,
+   "svg_files": [
+    "tools/akamugi_transitions/sit_down_3.svg",
+    "tools/akamugi_transitions/sit_down_2.svg",
+    "tools/akamugi_transitions/sit_down_1.svg",
+    "tools/akamugi_transitions/sit_down_0.svg"
+   ]
+  },
+  {
+   "name": "lie_down",
+   "clip": "custom",
+   "first": 142,
+   "count": 4,
+   "frames": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "hold": 3,
+   "svg_files": [
+    "tools/akamugi_transitions/lie_down_0.svg",
+    "tools/akamugi_transitions/lie_down_1.svg",
+    "tools/akamugi_transitions/lie_down_2.svg",
+    "tools/akamugi_transitions/lie_down_3.svg"
+   ]
+  },
+  {
+   "name": "lie_up",
+   "clip": "custom",
+   "first": 146,
+   "count": 4,
+   "frames": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "hold": 3,
+   "svg_files": [
+    "tools/akamugi_transitions/lie_down_3.svg",
+    "tools/akamugi_transitions/lie_down_2.svg",
+    "tools/akamugi_transitions/lie_down_1.svg",
+    "tools/akamugi_transitions/lie_down_0.svg"
+   ]
   }
  ],
- "used_cells": 134
+ "used_cells": 150
 }

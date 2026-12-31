@@ -35,7 +35,11 @@ enum {
     AKA_CELL_SMILE = 122, AKA_SMILE_CELLS = 4,
     AKA_CELL_TILT = 126,  AKA_TILT_CELLS = 4,
     AKA_CELL_LICK = 130,  AKA_LICK_CELLS = 4,
-    AKA_CELLS_USED = 134
+    AKA_CELL_SIT_DOWN = 134, AKA_SIT_DOWN_CELLS = 4,
+    AKA_CELL_SIT_UP = 138,   AKA_SIT_UP_CELLS = 4,
+    AKA_CELL_LIE_DOWN = 142, AKA_LIE_DOWN_CELLS = 4,
+    AKA_CELL_LIE_UP = 146,   AKA_LIE_UP_CELLS = 4,
+    AKA_CELLS_USED = 150
 };
 
 typedef struct {
@@ -97,7 +101,9 @@ enum {
     AKA_GRP_SIT, AKA_GRP_STAND, AKA_GRP_SNIFF, AKA_GRP_SCRATCH,
     AKA_GRP_LOUNGE, AKA_GRP_DROWSY, AKA_GRP_SLEEP, AKA_GRP_SNACK,
     AKA_GRP_BOW, AKA_GRP_YAWN, AKA_GRP_PET, AKA_GRP_BEG, AKA_GRP_WAVE,
-    AKA_GRP_SMILE, AKA_GRP_TILT, AKA_GRP_LICK, AKA_GRP_COUNT
+    AKA_GRP_SMILE, AKA_GRP_TILT, AKA_GRP_LICK,
+    AKA_GRP_SIT_DOWN, AKA_GRP_SIT_UP, AKA_GRP_LIE_DOWN, AKA_GRP_LIE_UP,
+    AKA_GRP_COUNT
 };
 
 typedef struct { int base, cells; } AkaGrpDef;
@@ -122,7 +128,11 @@ static const AkaGrpDef aka_grp_def[AKA_GRP_COUNT] = {
     { AKA_CELL_WAVE,    AKA_WAVE_CELLS    },
     { AKA_CELL_SMILE,   AKA_SMILE_CELLS   },
     { AKA_CELL_TILT,    AKA_TILT_CELLS    },
-    { AKA_CELL_LICK,    AKA_LICK_CELLS    }
+    { AKA_CELL_LICK,    AKA_LICK_CELLS    },
+    { AKA_CELL_SIT_DOWN, AKA_SIT_DOWN_CELLS },
+    { AKA_CELL_SIT_UP,   AKA_SIT_UP_CELLS   },
+    { AKA_CELL_LIE_DOWN, AKA_LIE_DOWN_CELLS },
+    { AKA_CELL_LIE_UP,   AKA_LIE_UP_CELLS   }
 };
 
 static int aka_cell_group(int cell) {
@@ -137,7 +147,8 @@ static int aka_cell_group(int cell) {
 
 /* slots per cell: slow breathing for idle poses; gaits are phase-driven */
 static const int aka_grp_hold[AKA_GRP_COUNT] = {
-    1, 1, 1, 3, 9, 10, 8, 10, 12, 12, 24, 12, 9, 10, 12, 12, 12, 12, 12, 10
+    1, 1, 1, 3, 9, 10, 8, 10, 12, 12, 24, 12, 9, 10, 12, 12, 12, 12, 12, 10,
+    2, 2, 3, 3
 };
 
 /* v7.20 ground contact: every cell's ink bottom is aligned to the gait
@@ -155,7 +166,8 @@ static const double aka_cell_shift[AKA_CELLS_USED] = {
     -2, -2, -2, -2, -2, -2, 0.0, 0.0, 0.0, 0.0, -3, -3,
     -3, -3, -2.666, -2.666, -2.666, -2.666, -2.666, -1.666, -1.666, -2.666, -2.666, -1.666,
     -1.666, -2.666, -2.666, -2.666, -2.666, -2.666, -2.666, -2.666, -2.666, -2.666, -2.666, -2.666,
-    -2.666, -2.666,
+    -2.666, -2.666, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+    0.0, -3, -3, 0.0, 0.0, 0.0,
 };
 
 static double aka_cell_shift_of(int cell) {
@@ -171,7 +183,7 @@ static int aka_grp_is_gait(int g) { return g >= AKA_GRP_WALK && g <= AKA_GRP_RUN
 static int aka_grp_is_moving(int g) { return g >= AKA_GRP_WALK && g <= AKA_GRP_JUMP; }
 static int aka_grp_is_activity(int g) {
     return (g == AKA_GRP_SIT) ||
-           (g >= AKA_GRP_SNIFF && g <= AKA_GRP_LICK);
+           (g >= AKA_GRP_SNIFF && g <= AKA_GRP_LIE_UP);
 }
 
 /* settle / turn timing (slots at 30 fps) */
@@ -179,6 +191,8 @@ static int aka_grp_is_activity(int g) {
 #define AKA_TURN_PRE     5
 #define AKA_TURN_POST    5
 #define AKA_TURN_SLOTS   (AKA_TURN_PRE + AKA_TURN_POST)
+#define AKA_SIT_TRANS_SLOTS 8   /* 4 cells x hold 2 */
+#define AKA_LIE_TRANS_SLOTS 12  /* 4 cells x hold 3 */
 
 /* ------------------------------------------------------------------ */
 /* gaits                                                               */
@@ -222,7 +236,7 @@ enum {
     AKA_BLK_COUNT
 };
 
-#define AKA_BLK_MAX_SEG 6
+#define AKA_BLK_MAX_SEG 8
 typedef struct { int group; int slots; } AkaBlkSeg;
 typedef struct { int nseg; AkaBlkSeg seg[AKA_BLK_MAX_SEG]; int total; int weight; int once; } AkaBlkDef;
 
@@ -230,21 +244,21 @@ typedef struct { int nseg; AkaBlkSeg seg[AKA_BLK_MAX_SEG]; int total; int weight
  * the lying family (lounge -> yawn -> drowsy -> sleep -> ...); standing
  * blocks (sniff/bow) stay on the standing skeleton.  Sleep/snack once. */
 static const AkaBlkDef aka_blk_def[AKA_BLK_COUNT] = {
-    { 1, { { AKA_GRP_SIT,     54 } }, 54, 5, 0 },
-    { 3, { { AKA_GRP_SIT,     27 }, { AKA_GRP_SCRATCH, 42 }, { AKA_GRP_SIT, 24 } }, 93, 7, 0 },
-    { 3, { { AKA_GRP_SIT,     24 }, { AKA_GRP_PET,     48 }, { AKA_GRP_SIT, 24 } }, 96, 5, 0 },
-    { 3, { { AKA_GRP_SIT,     24 }, { AKA_GRP_TILT,    44 }, { AKA_GRP_SIT, 18 } }, 86, 5, 0 },
-    { 3, { { AKA_GRP_SIT,     24 }, { AKA_GRP_BEG,     48 }, { AKA_GRP_SIT, 18 } }, 90, 3, 0 },
-    { 3, { { AKA_GRP_SIT,     24 }, { AKA_GRP_WAVE,    44 }, { AKA_GRP_SIT, 18 } }, 86, 3, 0 },
-    { 3, { { AKA_GRP_SIT,     24 }, { AKA_GRP_SMILE,   44 }, { AKA_GRP_SIT, 18 } }, 86, 4, 0 },
-    { 3, { { AKA_GRP_SIT,     24 }, { AKA_GRP_LICK,    36 }, { AKA_GRP_SIT, 18 } }, 78, 4, 0 },
-    { 1, { { AKA_GRP_SNIFF,   60 } }, 60, 10, 0 },
-    { 1, { { AKA_GRP_SCRATCH, 42 } }, 42, 4, 0 },
-    { 1, { { AKA_GRP_LOUNGE,  66 } }, 66, 6, 0 },
-    { 4, { { AKA_GRP_LOUNGE,  44 }, { AKA_GRP_YAWN, 24 }, { AKA_GRP_DROWSY, 30 }, { AKA_GRP_LOUNGE, 24 } }, 122, 5, 0 },
-    { 1, { { AKA_GRP_SNACK,   72 } }, 72, 4, 1 },
-    { 1, { { AKA_GRP_BOW,     36 } }, 36, 8, 0 },
-    { 6, { { AKA_GRP_LOUNGE,  30 }, { AKA_GRP_YAWN, 24 }, { AKA_GRP_DROWSY, 30 }, { AKA_GRP_SLEEP, 72 }, { AKA_GRP_DROWSY, 24 }, { AKA_GRP_LOUNGE, 20 } }, 200, 3, 1 }
+    { 3, { { AKA_GRP_SIT_DOWN, 8 }, { AKA_GRP_SIT, 54 }, { AKA_GRP_SIT_UP, 8 } }, 70, 5, 0 },
+    { 5, { { AKA_GRP_SIT_DOWN, 8 }, { AKA_GRP_SIT, 27 }, { AKA_GRP_SCRATCH, 42 }, { AKA_GRP_SIT, 24 }, { AKA_GRP_SIT_UP, 8 } }, 109, 7, 0 },
+    { 5, { { AKA_GRP_SIT_DOWN, 8 }, { AKA_GRP_SIT, 24 }, { AKA_GRP_PET, 48 }, { AKA_GRP_SIT, 24 }, { AKA_GRP_SIT_UP, 8 } }, 112, 5, 0 },
+    { 5, { { AKA_GRP_SIT_DOWN, 8 }, { AKA_GRP_SIT, 24 }, { AKA_GRP_TILT, 44 }, { AKA_GRP_SIT, 18 }, { AKA_GRP_SIT_UP, 8 } }, 102, 5, 0 },
+    { 5, { { AKA_GRP_SIT_DOWN, 8 }, { AKA_GRP_SIT, 24 }, { AKA_GRP_BEG, 48 }, { AKA_GRP_SIT, 18 }, { AKA_GRP_SIT_UP, 8 } }, 106, 3, 0 },
+    { 5, { { AKA_GRP_SIT_DOWN, 8 }, { AKA_GRP_SIT, 24 }, { AKA_GRP_WAVE, 44 }, { AKA_GRP_SIT, 18 }, { AKA_GRP_SIT_UP, 8 } }, 102, 3, 0 },
+    { 5, { { AKA_GRP_SIT_DOWN, 8 }, { AKA_GRP_SIT, 24 }, { AKA_GRP_SMILE, 44 }, { AKA_GRP_SIT, 18 }, { AKA_GRP_SIT_UP, 8 } }, 102, 4, 0 },
+    { 5, { { AKA_GRP_SIT_DOWN, 8 }, { AKA_GRP_SIT, 24 }, { AKA_GRP_LICK, 36 }, { AKA_GRP_SIT, 18 }, { AKA_GRP_SIT_UP, 8 } }, 94, 4, 0 },
+    { 1, { { AKA_GRP_SNIFF, 60 } }, 60, 10, 0 },
+    { 3, { { AKA_GRP_SIT_DOWN, 8 }, { AKA_GRP_SCRATCH, 42 }, { AKA_GRP_SIT_UP, 8 } }, 58, 4, 0 },
+    { 3, { { AKA_GRP_LIE_DOWN, 12 }, { AKA_GRP_LOUNGE, 66 }, { AKA_GRP_LIE_UP, 12 } }, 90, 6, 0 },
+    { 6, { { AKA_GRP_LIE_DOWN, 12 }, { AKA_GRP_LOUNGE, 44 }, { AKA_GRP_YAWN, 24 }, { AKA_GRP_DROWSY, 30 }, { AKA_GRP_LOUNGE, 24 }, { AKA_GRP_LIE_UP, 12 } }, 146, 5, 0 },
+    { 3, { { AKA_GRP_SIT_DOWN, 8 }, { AKA_GRP_SNACK, 72 }, { AKA_GRP_SIT_UP, 8 } }, 88, 4, 1 },
+    { 1, { { AKA_GRP_BOW, 36 } }, 36, 8, 0 },
+    { 8, { { AKA_GRP_LIE_DOWN, 12 }, { AKA_GRP_LOUNGE, 30 }, { AKA_GRP_YAWN, 24 }, { AKA_GRP_DROWSY, 30 }, { AKA_GRP_SLEEP, 72 }, { AKA_GRP_DROWSY, 24 }, { AKA_GRP_LOUNGE, 20 }, { AKA_GRP_LIE_UP, 12 } }, 224, 3, 1 },
 };
 
 static int aka_gait_for_len(double len) {
@@ -559,14 +573,16 @@ static int aka_finish_tail(AkaBuild *b, double homex, double homey) {
     /* v7.20: with enough time left, settle down at home (lounge -> yawn ->
      * drowsy -> sleep -> drowsy -> lounge) and wake into the seam lounge;
      * short remainders stay a simple ground-aligned lounge tail. */
-    if (L >= 168) {
+    if (L >= 168 + AKA_LIE_TRANS_SLOTS) {
+        int trans = AKA_LIE_TRANS_SLOTS;
         int in = 24, out = 48;
-        int avail = L - in - out - 84;   /* yawn 24 + drowsy 36 + drowsy 24 */
+        int avail = L - trans - in - out - 84;   /* yawn 24 + drowsy 36 + drowsy 24 */
         int sleepLen = (avail / 12) * 12;
         if (sleepLen >= 48) {
-            int rest = L - (in + 24 + 36 + sleepLen + 24 + out);
+            int rest = L - (trans + in + 24 + 36 + sleepLen + 24 + out);
             int outLen = out + rest;
             int off = aka_tail_offset(outLen);
+            aka_emit_segment(b, AKA_GRP_LIE_DOWN, trans);
             aka_emit_segment(b, AKA_GRP_LOUNGE, in);
             aka_emit_segment(b, AKA_GRP_YAWN, 24);
             aka_emit_segment(b, AKA_GRP_DROWSY, 36);
@@ -577,8 +593,11 @@ static int aka_finish_tail(AkaBuild *b, double homex, double homey) {
         }
     }
     {
-        int off = aka_tail_offset(L);
-        aka_emit_lounge_tail(b, L, off);
+        int trans = (L >= 4 + AKA_LIE_TRANS_SLOTS) ? AKA_LIE_TRANS_SLOTS : 0;
+        int outLen = L - trans;
+        int off = aka_tail_offset(outLen);
+        if (trans) aka_emit_segment(b, AKA_GRP_LIE_DOWN, trans);
+        aka_emit_lounge_tail(b, outLen, off);
     }
     return b->n == AKA_FILM_SLOTS;
 }
@@ -848,24 +867,33 @@ static int aka_self_check(const AkaFilmSlot *slots, double W, double H,
             if ((int)slots[i].cell != ec) return 0;
         }
         if (ls > ts) {
-            /* tail sleep program: lounge 24, yawn 24, drowsy 36, sleep >=48
-             * (multiple of 12), drowsy 24 */
+            /* optional lie-down transition, then the sleep program:
+             * lounge 24, yawn 24, drowsy 36, sleep >=48 (multiple of 12),
+             * drowsy 24; a plain tail lies down straight into the lounge
+             * suffix. */
             static const int want_g[5] = {
                 AKA_GRP_LOUNGE, AKA_GRP_YAWN, AKA_GRP_DROWSY,
                 AKA_GRP_SLEEP, AKA_GRP_DROWSY
             };
             static const int want_n[5] = { 24, 24, 36, -1, 24 };
             int p = ts, q;
-            for (q = 0; q < 5; q++) {
+            if (aka_cell_group((int)slots[p].cell) == AKA_GRP_LIE_DOWN) {
                 int e = p;
+                while (e < ls && aka_cell_group((int)slots[e].cell) == AKA_GRP_LIE_DOWN) e++;
+                if (e - p != AKA_LIE_TRANS_SLOTS) return 0;
+                p = e;
+            }
+            for (q = 0; q < 5 && p < ls; q++) {
+                int e = p;
+                if (aka_cell_group((int)slots[p].cell) != want_g[q]) return 0;
                 while (e < ls && aka_cell_group((int)slots[e].cell) == want_g[q]) e++;
-                if (e == p || aka_cell_group((int)slots[p].cell) != want_g[q]) return 0;
                 if (want_n[q] < 0) {
                     if (e - p < 48 || ((e - p) % 12) != 0) return 0;
                 } else if (e - p != want_n[q]) return 0;
                 p = e;
+                if (p == ls) { q++; break; }
             }
-            if (p != ls) return 0;
+            if (p != ls || (q != 5 && p < ls)) return 0;
         }
     }
 
@@ -979,7 +1007,8 @@ static int aka_self_check(const AkaFilmSlot *slots, double W, double H,
                     if (i == 0) {
                         if (j != 90) return 0;
                     } else {
-                        if (aka_cell_group((int)slots[i].cell) != AKA_GRP_LOUNGE) return 0;
+                        int g0 = aka_cell_group((int)slots[i].cell);
+                        if (g0 != AKA_GRP_LOUNGE && g0 != AKA_GRP_LIE_DOWN) return 0;
                     }
                 }
                 i = j;
