@@ -9685,6 +9685,81 @@ static BOOL RCDuoRemoteMessage(
         [NSString stringWithFormat:@"objc:%s", selector]);
 }
 
+/* Sends an object-returning message and retains its result in the SAME pump
+ * turn (slot 1 = objc_retain with its frame aliased to slot 0's return x0).
+ * Autoreleased objects created in one pump turn are freed when SpringBoard's
+ * main queue drains its pool before the next turn, so a separate retain turn
+ * would be a use-after-free (seen on device: heap NSString from
+ * stringWithUTF8String: followed by a timed-out retain). */
+static BOOL RCDuoRemoteMessageRetained(
+    RCDuoPACSigner *signer, uint64_t targetThread,
+    uint64_t targetOriginalOptions, mach_port_t exceptionPort,
+    RCDuoExceptionMessage *pending, BOOL *pendingActive,
+    uint64_t objcMsgSend, uint64_t receiver, const char *selector,
+    NSUInteger argumentCount, uint64_t a1, uint64_t a2, uint64_t a3,
+    uint64_t a4, uint64_t *result, krw_log_block_t logger,
+    NSError **error) {
+    if (!gRCDuoPumpMode) {
+        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend, receiver,
+                selector, argumentCount, a1, a2, a3, a4, result, logger,
+                error)) return NO;
+        if (result && *result &&
+            !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend, *result,
+                "retain", 0, 0, 0, 0, 0, NULL, logger, error)) return NO;
+        return YES;
+    }
+    if (!objcMsgSend || !receiver || argumentCount > 4) {
+        if (error && !*error) *error = RCError(165, [NSString stringWithFormat:
+            @"retained message %s: invalid arguments", selector]);
+        return NO;
+    }
+    uint64_t arguments[8] = {
+        receiver, RCDuoSelector(signer, selector), a1, a2, a3, a4, 0, 0,
+    };
+    if (!arguments[1]) {
+        if (error && !*error) *error = RCError(165, [NSString stringWithFormat:
+            @"selector translation failed for %s", selector]);
+        return NO;
+    }
+    uint64_t msgSigned = g_pump_sign ?
+        g_pump_sign(pump_target_addr(objcMsgSend)) : 0;
+    uint64_t retainSigned = pump_fn("objc_retain");
+    if (!g_pumpA.L || !msgSigned || !retainSigned) {
+        if (error && !*error) *error = RCError(237, [NSString stringWithFormat:
+            @"retained message %s: pump not ready", selector]);
+        return NO;
+    }
+    pump_begin(&g_pumpA);
+    uint64_t *frame = pump_frame(&g_pumpA, 0);
+    memset(frame, 0, PUMP_FRAME);
+    for (NSUInteger index = 0; index < 2 + argumentCount; ++index)
+        frame[index] = arguments[index];
+    if (gRCDuoPumpPendingD0) {
+        memcpy((uint8_t *)frame + 0x50, &gRCDuoPumpD0, sizeof(double));
+        gRCDuoPumpPendingD0 = NO;
+    }
+    pump_set(&g_pumpA, 0, msgSigned, -1, PUMP_FRAME);
+    pump_set(&g_pumpA, 1, retainSigned, 0, PUMP_FRAME);
+    int run = pump_run(&g_pumpA, 2, 10000);
+    uint64_t value = 0;
+    if (run == 0) memcpy(&value, pump_ret(&g_pumpA, 0), sizeof(value));
+    pump_end(&g_pumpA);
+    if (run != 0) {
+        if (error && !*error) *error = RCError(238, [NSString stringWithFormat:
+            @"retained message %s failed or timed out", selector]);
+        RCLog(logger, @"RC DUO PUMP FAIL call=objc:%s+retain error=timeout",
+              selector);
+        return NO;
+    }
+    RCLog(logger,
+          @"RC DUO CALL call=objc:%s+retain mode=pump function=0x%016llx return=0x%016llx valid=1",
+          selector, pump_target_addr(objcMsgSend), value);
+    if (result) *result = value;
+    return YES;
+}
+
 static BOOL RCDuoRemotePhasePause(
     RCDuoPACSigner *signer, uint64_t targetThread,
     uint64_t targetOriginalOptions, mach_port_t exceptionPort,
@@ -9922,7 +9997,7 @@ static BOOL RCDuoSetViewStruct(
         return NO;
     }
     uint64_t value = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+    if (!RCDuoRemoteMessageRetained(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, valueClass,
             "valueWithBytes:objCType:", 2, scratch, typeCString, 0, 0,
             &value, logger, error)) {
@@ -9932,11 +10007,6 @@ static BOOL RCDuoSetViewStruct(
         if (error) *error = RCError(172,
             [label stringByAppendingString:@" NSValue creation failed"]);
         return NO;
-    }
-    if (gRCDuoPumpMode) {
-        (void)RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, value,
-            "retain", 0, 0, 0, 0, 0, NULL, logger, error);
     }
     return RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
         exceptionPort, pending, pendingActive, objcMsgSend, object,
@@ -10061,6 +10131,16 @@ static BOOL RCDuoMugiMsg(RCDuoMugiSetup *setup, uint64_t receiver,
         a1, a2, a3, a4, result, setup->logger, RCDuoMugiError(setup));
 }
 
+static BOOL RCDuoMugiMsgRetained(RCDuoMugiSetup *setup, uint64_t receiver,
+                                  const char *selector, NSUInteger argc,
+                                  uint64_t a1, uint64_t a2, uint64_t a3,
+                                  uint64_t a4, uint64_t *result) {
+    return RCDuoRemoteMessageRetained(setup->signer, setup->targetThread,
+        setup->targetOriginalOptions, setup->exceptionPort, setup->pending,
+        setup->pendingActive, setup->objcMsgSend, receiver, selector, argc,
+        a1, a2, a3, a4, result, setup->logger, RCDuoMugiError(setup));
+}
+
 static BOOL RCDuoMugiSeedAtOf(RCDuoMugiSetup *setup, size_t offset) {
     uint64_t arguments[2] = {setup->buffer + offset, 0};
     return RCDuoRemoteDispatch(setup->signer, setup->targetThread,
@@ -10072,13 +10152,12 @@ static BOOL RCDuoMugiSeedAtOf(RCDuoMugiSetup *setup, size_t offset) {
 static BOOL RCDuoMugiString(RCDuoMugiSetup *setup, size_t offset,
                             uint64_t *stringOut) {
     uint64_t value = 0;
-    if (!RCDuoMugiMsg(setup, setup->stringClass, "stringWithUTF8String:", 1,
-            setup->buffer + offset, 0, 0, 0, &value) || !value) {
+    if (!RCDuoMugiMsgRetained(setup, setup->stringClass,
+            "stringWithUTF8String:", 1, setup->buffer + offset, 0, 0, 0,
+            &value) || !value) {
         RCDuoMugiSetError(setup, 181, @"mugi string creation failed");
         return NO;
     }
-    if (gRCDuoPumpMode)
-        (void)RCDuoMugiMsg(setup, value, "retain", 0, 0, 0, 0, 0, NULL);
     *stringOut = value;
     return YES;
 }
@@ -10103,8 +10182,8 @@ static BOOL RCDuoMugiSetDouble(RCDuoMugiSetup *setup, uint64_t object,
 
 static BOOL RCDuoMugiNewArray(RCDuoMugiSetup *setup, uint64_t *arrayOut) {
     uint64_t array = 0;
-    if (!RCDuoMugiMsg(setup, setup->mutableArrayClass, "array", 0, 0, 0, 0,
-            0, &array) || !array) {
+    if (!RCDuoMugiMsgRetained(setup, setup->mutableArrayClass, "array", 0, 0,
+            0, 0, 0, &array) || !array) {
         RCDuoMugiSetError(setup, 184, @"mugi array creation failed");
         return NO;
     }
@@ -10136,14 +10215,12 @@ static BOOL RCDuoMugiArrayFromObjects(RCDuoMugiSetup *setup,
             objects, count * sizeof(uint64_t), setup->logger,
             RCDuoMugiError(setup), label)) return NO;
     uint64_t array = 0;
-    if (!RCDuoMugiMsg(setup, setup->arrayClass,
+    if (!RCDuoMugiMsgRetained(setup, setup->arrayClass,
             "arrayWithObjects:count:", 2, buffer, (uint64_t)count, 0, 0,
             &array) || !array) {
         RCDuoMugiSetError(setup, 184, @"mugi array creation failed");
         return NO;
     }
-    if (gRCDuoPumpMode)
-        (void)RCDuoMugiMsg(setup, array, "retain", 0, 0, 0, 0, 0, NULL);
     *arrayOut = array;
     return YES;
 }
@@ -10188,14 +10265,12 @@ static BOOL RCDuoMugiMakePointValue(RCDuoMugiSetup *setup,
                                     uint64_t bytesAddress,
                                     uint64_t *valueOut) {
     uint64_t value = 0;
-    if (!RCDuoMugiMsg(setup, setup->valueClass, "valueWithBytes:objCType:", 2,
-            bytesAddress, setup->buffer + setup->offsetCGPoint, 0, 0,
-            &value) || !value) {
+    if (!RCDuoMugiMsgRetained(setup, setup->valueClass,
+            "valueWithBytes:objCType:", 2, bytesAddress,
+            setup->buffer + setup->offsetCGPoint, 0, 0, &value) || !value) {
         RCDuoMugiSetError(setup, 188, @"mugi point NSValue failed");
         return NO;
     }
-    if (gRCDuoPumpMode)
-        (void)RCDuoMugiMsg(setup, value, "retain", 0, 0, 0, 0, 0, NULL);
     *valueOut = value;
     return YES;
 }
@@ -10205,14 +10280,12 @@ static BOOL RCDuoMugiMakeStructValue(RCDuoMugiSetup *setup,
                                      size_t typeOffset,
                                      uint64_t *valueOut) {
     uint64_t value = 0;
-    if (!RCDuoMugiMsg(setup, setup->valueClass, "valueWithBytes:objCType:", 2,
-            bytesAddress, setup->buffer + typeOffset, 0, 0, &value) ||
-        !value) {
+    if (!RCDuoMugiMsgRetained(setup, setup->valueClass,
+            "valueWithBytes:objCType:", 2, bytesAddress,
+            setup->buffer + typeOffset, 0, 0, &value) || !value) {
         RCDuoMugiSetError(setup, 188, @"mugi struct NSValue failed");
         return NO;
     }
-    if (gRCDuoPumpMode)
-        (void)RCDuoMugiMsg(setup, value, "retain", 0, 0, 0, 0, 0, NULL);
     *valueOut = value;
     return YES;
 }
@@ -10245,8 +10318,8 @@ static BOOL RCDuoFilmLoadImage(RCDuoMugiSetup *setup, uint64_t imageClass,
     uint64_t pathString = 0;
     if (!RCDuoMugiString(setup, pathOffset, &pathString)) return NO;
     uint64_t image = 0;
-    if (!RCDuoMugiMsg(setup, imageClass, "imageWithContentsOfFile:", 1,
-            pathString, 0, 0, 0, &image) || !image) {
+    if (!RCDuoMugiMsgRetained(setup, imageClass, "imageWithContentsOfFile:",
+            1, pathString, 0, 0, 0, &image) || !image) {
         RCDuoMugiSetError(setup, 187, @"akamugi bundle image failed to load");
         return NO;
     }
@@ -10259,10 +10332,8 @@ static BOOL RCDuoFilmNumberValue(RCDuoMugiSetup *setup, size_t offset,
                                  uint64_t *numberOut) {
     uint64_t value = 0;
     if (!RCDuoMugiSeedAtOf(setup, offset) ||
-        !RCDuoMugiMsg(setup, setup->numberClass, "numberWithDouble:", 0, 0, 0,
-            0, 0, &value) || !value) return NO;
-    if (gRCDuoPumpMode)
-        (void)RCDuoMugiMsg(setup, value, "retain", 0, 0, 0, 0, 0, NULL);
+        !RCDuoMugiMsgRetained(setup, setup->numberClass, "numberWithDouble:",
+            0, 0, 0, 0, 0, &value) || !value) return NO;
     *numberOut = value;
     return YES;
 }
@@ -10287,10 +10358,8 @@ static BOOL RCDuoFilmKeyTimeNumber(RCDuoMugiSetup *setup, double value,
             NULL, 0, NULL, setup->logger, RCDuoMugiError(setup),
             @"amakugi-keytime-atof")) return NO;
     uint64_t number = 0;
-    if (!RCDuoMugiMsg(setup, setup->numberClass, "numberWithDouble:", 0, 0, 0,
-            0, 0, &number) || !number) return NO;
-    if (gRCDuoPumpMode)
-        (void)RCDuoMugiMsg(setup, number, "retain", 0, 0, 0, 0, 0, NULL);
+    if (!RCDuoMugiMsgRetained(setup, setup->numberClass, "numberWithDouble:",
+            0, 0, 0, 0, 0, &number) || !number) return NO;
     *numberOut = number;
     return YES;
 }
@@ -10364,8 +10433,9 @@ static BOOL RCDuoFilmTracks(RCDuoMugiSetup *setup,
             !RCDuoMugiRetain(setup, filmArray)) return NO;
     }
     uint64_t filmAnimation = 0;
-    if (!RCDuoMugiMsg(setup, setup->keyframeClass, "animationWithKeyPath:", 1,
-            keyContentsRect, 0, 0, 0, &filmAnimation) || !filmAnimation ||
+    if (!RCDuoMugiMsgRetained(setup, setup->keyframeClass,
+            "animationWithKeyPath:", 1, keyContentsRect, 0, 0, 0,
+            &filmAnimation) || !filmAnimation ||
         !RCDuoMugiMsg(setup, filmAnimation, "setValues:", 1, filmArray, 0, 0,
             0, NULL) ||
         !RCDuoMugiMsg(setup, filmAnimation, "setValue:forKey:", 2,
@@ -10414,8 +10484,9 @@ static BOOL RCDuoFilmTracks(RCDuoMugiSetup *setup,
             pathArguments, 4, NULL, 0, NULL, setup->logger,
             RCDuoMugiError(setup), @"amakugi-path-lines")) return NO;
     uint64_t moveAnimation = 0;
-    if (!RCDuoMugiMsg(setup, setup->keyframeClass, "animationWithKeyPath:", 1,
-            keyPosition, 0, 0, 0, &moveAnimation) || !moveAnimation ||
+    if (!RCDuoMugiMsgRetained(setup, setup->keyframeClass,
+            "animationWithKeyPath:", 1, keyPosition, 0, 0, 0,
+            &moveAnimation) || !moveAnimation ||
         !RCDuoMugiMsg(setup, moveAnimation, "setPath:", 1, path, 0, 0, 0,
             NULL) ||
         !RCDuoMugiSetDouble(setup, moveAnimation, "setDuration:",
@@ -10474,8 +10545,9 @@ static BOOL RCDuoFilmTracks(RCDuoMugiSetup *setup,
         !mirrorKeyTimesArray ||
         !RCDuoMugiRetain(setup, mirrorKeyTimesArray)) return NO;
     uint64_t mirrorAnimation = 0;
-    if (!RCDuoMugiMsg(setup, setup->keyframeClass, "animationWithKeyPath:", 1,
-            keyScaleX, 0, 0, 0, &mirrorAnimation) || !mirrorAnimation ||
+    if (!RCDuoMugiMsgRetained(setup, setup->keyframeClass,
+            "animationWithKeyPath:", 1, keyScaleX, 0, 0, 0,
+            &mirrorAnimation) || !mirrorAnimation ||
         !RCDuoMugiMsg(setup, mirrorAnimation, "setValues:", 1,
             mirrorValuesArray, 0, 0, 0, NULL) ||
         !RCDuoMugiMsg(setup, mirrorAnimation, "setKeyTimes:", 1,
@@ -10847,23 +10919,17 @@ static BOOL RCDuoRunOverlay(
 
     /* ---- the window, the film view and the three speech-bubble views ---- */
     uint64_t app = 0, windows = 0, firstWindow = 0, scene = 0;
-    if (!RCDuoMugiMsg(&setup, setup.appClass, "sharedApplication", 0, 0, 0, 0,
-            0, &app) || !app ||
-        !RCDuoMugiMsg(&setup, app, "windows", 0, 0, 0, 0, 0, &windows) ||
-        !windows ||
-        !RCDuoMugiMsg(&setup, windows, "firstObject", 0, 0, 0, 0, 0,
+    if (!RCDuoMugiMsgRetained(&setup, setup.appClass, "sharedApplication", 0,
+            0, 0, 0, 0, &app) || !app ||
+        !RCDuoMugiMsgRetained(&setup, app, "windows", 0, 0, 0, 0, 0,
+            &windows) || !windows ||
+        !RCDuoMugiMsgRetained(&setup, windows, "firstObject", 0, 0, 0, 0, 0,
             &firstWindow) || !firstWindow ||
-        !RCDuoMugiMsg(&setup, firstWindow, "windowScene", 0, 0, 0, 0, 0,
-            &scene) || !scene) {
+        !RCDuoMugiMsgRetained(&setup, firstWindow, "windowScene", 0, 0, 0, 0,
+            0, &scene) || !scene) {
         if (error && !*error)
             *error = RCError(167, @"mugi window scene was unavailable");
         return NO;
-    }
-    if (gRCDuoPumpMode) {
-        (void)RCDuoMugiRetain(&setup, app);
-        (void)RCDuoMugiRetain(&setup, windows);
-        (void)RCDuoMugiRetain(&setup, firstWindow);
-        (void)RCDuoMugiRetain(&setup, scene);
     }
 
     /* Reuse the newest leftover tagged pet window from a previous install.
@@ -10901,9 +10967,8 @@ static BOOL RCDuoRunOverlay(
         (void)RCDuoMugiMsg(&setup, window, "setHidden:", 1, 1, 0, 0, 0,
             NULL);
         uint64_t oldSubviews = 0;
-        if (RCDuoMugiMsg(&setup, window, "subviews", 0, 0, 0, 0, 0,
+        if (RCDuoMugiMsgRetained(&setup, window, "subviews", 0, 0, 0, 0, 0,
                 &oldSubviews) && oldSubviews) {
-            if (gRCDuoPumpMode) (void)RCDuoMugiRetain(&setup, oldSubviews);
             uint64_t subCount = 0;
             if (RCDuoMugiMsg(&setup, oldSubviews, "count", 0, 0, 0, 0, 0,
                     &subCount) && subCount > 0) {
@@ -10958,11 +11023,11 @@ static BOOL RCDuoRunOverlay(
     {
         /* 192 px cells for a 64 pt (3x) layer: keep the atlas pixel-exact. */
         uint64_t scaleNumber = 0;
-        if (!RCDuoMugiMsg(&setup, setup.numberClass, "numberWithInt:", 1, 3, 0,
-                0, 0, &scaleNumber) || !scaleNumber ||
+        if (!RCDuoMugiMsgRetained(&setup, setup.numberClass,
+                "numberWithInt:", 1, 3, 0, 0, 0, &scaleNumber) ||
+            !scaleNumber ||
             !RCDuoMugiMsg(&setup, containerLayer, "setValue:forKey:", 2,
                 scaleNumber, keyContentsScale, 0, 0, NULL)) return NO;
-        if (gRCDuoPumpMode) (void)RCDuoMugiRetain(&setup, scaleNumber);
     }
 
     uint64_t bubbleViews[RCDuoBubblePick] = {0};
@@ -10983,12 +11048,11 @@ static BOOL RCDuoRunOverlay(
                         &pathString)) {
                     bubbleStep = "path"; bubbleOK = NO; break;
                 }
-                if (!RCDuoMugiMsg(&setup, imageClass,
+                if (!RCDuoMugiMsgRetained(&setup, imageClass,
                         "imageWithContentsOfFile:", 1, pathString, 0, 0, 0,
                         &image) || !image) {
                     bubbleStep = "image"; bubbleOK = NO; break;
                 }
-                if (gRCDuoPumpMode) (void)RCDuoMugiRetain(&setup, image);
                 imagePtrs[f] = image;
             }
             if (!bubbleOK) break;
@@ -11070,10 +11134,8 @@ static BOOL RCDuoRunOverlay(
     } \
 } while (0)
         uint64_t keyWindow = 0;
-        (void)RCDuoMugiMsg(&setup, app, "keyWindow", 0, 0, 0, 0, 0,
+        (void)RCDuoMugiMsgRetained(&setup, app, "keyWindow", 0, 0, 0, 0, 0,
             &keyWindow);
-        if (gRCDuoPumpMode && keyWindow)
-            (void)RCDuoMugiRetain(&setup, keyWindow);
         RC_PET_ADD_HOST(keyWindow);
         RC_PET_ADD_HOST(firstWindow);
         {
@@ -11265,15 +11327,11 @@ static BOOL RCDuoRunHideOverlay(
             exceptionPort, pending, pendingActive, objcMsgSend, appClass,
             "sharedApplication", 0, 0, 0, 0, 0, &app, logger, error) ||
         !app ||
-        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, app,
-            "windows", 0, 0, 0, 0, 0, &windows, logger, error) || !windows) {
+        !RCDuoRemoteMessageRetained(signer, targetThread,
+            targetOriginalOptions, exceptionPort, pending, pendingActive,
+            objcMsgSend, app, "windows", 0, 0, 0, 0, 0, &windows, logger,
+            error) || !windows) {
         return NO;
-    }
-    if (gRCDuoPumpMode) {
-        (void)RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, windows,
-            "retain", 0, 0, 0, 0, 0, NULL, logger, error);
     }
     uint64_t windowCount = 0;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,

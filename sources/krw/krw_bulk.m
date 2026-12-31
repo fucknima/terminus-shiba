@@ -1,4 +1,5 @@
 #import "krw_internal.h"
+#import "krw_ext.h"
 
 #import <mach/mach.h>
 #import <mach/mach_host.h>
@@ -307,6 +308,12 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
                          code:84 error:error];
     }
 
+    // [ext] The frozen ack record makes a store observable from user space:
+    // measure how long this device's stores take to become visible.
+    KRWExtCalibrateStores(self, _target.bulkReadAckFlavor,
+                          _target.bulkReadAckCount, ackOriginalData,
+                          ackFrozen);
+
     _bulk.ackPointerUncertain = YES;
     _bulk.ackCurrentData = primaryPointerField;
     KRWModelLoadResult *ackZeroResult = nil;
@@ -330,7 +337,7 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
                 // measured bound, then release the carrier slots and restore
                 // and verify the count.
                 if (_target.zeroMapCount == 2) {
-                    usleep(1200 * 1000);
+                    KRWExtSettleAsyncStores(1200);  // [ext] measured store visibility bound
                 }
                 [self releaseObservedLoadResult:ackZeroResult];
                 [self releaseObservedLoadResult:ackMaxResult];
@@ -694,7 +701,7 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
                          code:93 error:error];
     }
     if (_target.zeroMapCount == 2) {
-        usleep(1200 * 1000);
+        KRWExtSettleAsyncStores(1200);  // [ext] measured store visibility bound
     } else {
         usleep(50 * 1000);
     }
@@ -714,7 +721,7 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
     if (![self waitForHostStatsFlavor:flavor inputCount:count
                         returnedCount:count label:label error:&waitError]) {
         if (_target.zeroMapCount == 2) {
-            usleep(1200 * 1000);
+            KRWExtSettleAsyncStores(1200);  // [ext] measured store visibility bound
             if ([self waitForHostStatsFlavor:flavor inputCount:count
                                returnedCount:count label:label
                                        error:&waitError]) {
@@ -790,7 +797,7 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
     if (!observedZero) {
         // The two-map carrier can report completion before its mapped zero is
         // visible.  Hold the gate closed for the measured visibility bound.
-        if (_target.zeroMapCount == 2) usleep(1200 * 1000);
+        if (_target.zeroMapCount == 2) KRWExtSettleAsyncStores(1200);  // [ext] measured store visibility bound
         else usleep(50 * 1000);
     }
     [self releaseObservedLoadResult:zeroResult];
@@ -1347,7 +1354,7 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
                                                value:_bulk.ackOriginalData
                                                error:&partialError];
                 if (restored && _target.zeroMapCount == 2) {
-                    usleep(1200 * 1000);
+                    KRWExtSettleAsyncStores(1200);  // [ext] measured store visibility bound
                 }
             } else if (BulkUsesComposedExactWrite(&_target)) {
                 if ([self closeAckCacheCountGate:&partialError]) {
@@ -1357,7 +1364,7 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
                                                        error:&partialError];
                     if (restored) {
                         if (_target.zeroMapCount == 2) {
-                            usleep(1200 * 1000);
+                            KRWExtSettleAsyncStores(1200);  // [ext] measured store visibility bound
                         }
                         restored = [self openAckCacheCountGate:&partialError];
                     }
@@ -1447,7 +1454,7 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
             if (ackRestored && _target.zeroMapCount == 2) {
                 // This cache cannot acknowledge its own pointer. Only H18's
                 // asynchronous carrier needs the measured visibility bound.
-                usleep(1200 * 1000);
+                KRWExtSettleAsyncStores(1200);  // [ext] measured store visibility bound
             }
         } else if (BulkUsesComposedExactWrite(&_target)) {
             // Lowering the ack pointer with the composed zero+max pair is
@@ -1460,7 +1467,7 @@ static BOOL KRWSessionWrite(KRWContext *context, uint64_t address,
                                                maxLoadResult:&ackRestoreMax
                                                        error:&restoreError];
                 if (ackRestored) {
-                    if (_target.zeroMapCount == 2) usleep(1200 * 1000);
+                    if (_target.zeroMapCount == 2) KRWExtSettleAsyncStores(1200);  // [ext] measured store visibility bound
                     [self releaseObservedLoadResult:ackRestoreZero];
                     [self releaseObservedLoadResult:ackRestoreMax];
                     ackRestoreZero = nil;

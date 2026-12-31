@@ -1,4 +1,5 @@
 #import "krw_internal.h"
+#import "krw_ext.h"
 
 #import <string.h>
 #import <unistd.h>
@@ -723,7 +724,7 @@ static BOOL UsesH12Carrier(const KRWTarget *target) {
         // Its bounded completion window does not apply to the synchronous
         // H12 post-store reject.
         if (_target.zeroMapCount == 2) {
-            usleep(1200 * 1000);
+            KRWExtSettleAsyncStores(1200);  // [ext] measured store visibility bound
         }
         return YES;
     }
@@ -818,7 +819,7 @@ static BOOL UsesH12Carrier(const KRWTarget *target) {
     // forged end pointer.  Let every control store, especially logVector+0x10,
     // become visible before consuming the graph.
     if (_target.zeroMapCount == 2) {
-        usleep(1200 * 1000);
+        KRWExtSettleAsyncStores(1200);  // [ext] measured store visibility bound
     }
 
     if (_exactWriteTemplate.length != _target.exactWriteTemplateSize ||

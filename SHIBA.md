@@ -1308,3 +1308,42 @@ v7.7:
   - 游戏逻辑（akamugi film、bubble、tap recognizers、窗口复用）不变；二狗仍是
     安装在 SpringBoard 里的 CA 动画/UIKit recognizer，关掉 Demo App 后继续玩。
 - **版本 7.15 / build 85**；audit/workflow 增加 pump 源文件/关键符号/版本检查。
+
+## v7.16: pump 首跑修复（同轮 retain，修 UAF）+ 移植 jinsb store 校准
+
+- **v7.15 真机日志定位**（Demo.log）：bootstrap 全通——sandbox token 2 个、
+  kpf layout、`shared cache slide app=0x1e648000 target=0x17990000
+  bias=-113999872`、signer 借用线程、getpid=37、pump A/B 建好、bulk 收尾；
+  随后 malloc/memset/写表都成功，第 1–4 个 `stringWithUTF8String:` 返回
+  tagged pointer 后紧跟的 retain 正常；第 5 个（contentsRect，12 字符）
+  返回堆对象 `0x0b000079187f56a0`，下一轮 `objc:retain` 超时（SpringBoard
+  不再应答）。根因：pump 每轮是 SpringBoard 主队列的一次独立 dispatch 事件，
+  SpringBoard 主队列的自动释放池在两轮之间就把 `stringWithUTF8String:` 等
+  工厂方法返回的 autoreleased 对象释放了；下一轮再 retain 是 use-after-free，
+  目标进程崩溃/卡死（pump 超时）。
+- **修复：对象工厂/返回对象一律在同一个 pump turn 内 retain**：
+  - 新增 `RCDuoRemoteMessageRetained` / `RCDuoMugiMsgRetained`：pump 模式用
+    2 个 slot 的一轮（slot0 = objc_msgSend 带参数；slot1 = `objc_retain`，
+    frame alias 到 slot0 的返回寄存器 x0，与 jinsb Bridge rl_raw retain 机制
+    相同）；slot0 带 d0 待定值（numberWithDouble: 等）。非 pump 旧路径仍按
+    原顺序发送再 retain。
+  - 全部改用同轮 retain 的调用点：`stringWithUTF8String:`、`array`/
+    `arrayWithObjects:count:`、`valueWithBytes:objCType:`（view struct 和
+    NSValue cells/points）、`imageWithContentsOfFile:`（atlas + 56 bubble
+    images）、`numberWithDouble:`、`numberWithInt:`、`animationWithKeyPath:`
+    （film/move/mirror）、`sharedApplication`/`windows`/`firstObject`/
+    `windowScene`/`subviews`/`keyWindow`，以及收走流程的 `windows`。
+    alloc/init 家族（UIWindow/UIView/UIImageView/UITapGestureRecognizer）
+    本身 +1，无需同轮 retain；layer/CGImage 由已持有对象保活。
+  - 删掉之前“下一轮再 retain”的 pump 专属调用，避免无谓轮次与窗口。
+- **移植 jinsb store 校准**（v7.15 日志里 bootstrap 用了 83.8 s：52 个慢调用
+  每个都走 `krw_kwrite64_exact` 的固定 1.2 s two-map settle，正好 64 s）：
+  - `krw_bulk.m` 的 `beginBulkReadSession` 在冻结 ack host_statistics64 cache
+    之后调用 `KRWExtCalibrateStores`（jinsb `krw_ext.m`，用冻结 cache 实测一次
+    max store 可见延迟；同步则 0，异步取 3×最坏+20 ms）。
+  - `krw_ane_write.m` 两处 `usleep(1200*1000)` 与 `krw_bulk.m` 八处
+    two-map 1.2 s 等待改为 `KRWExtSettleAsyncStores(1200)`（校准失败则回退
+    原 1200 ms 固定等待）；保留 v7.11–v7.13 计数门逻辑与所有锁存顺序。
+  - 预计 bootstrap 由 ~84 s 降到数秒级；日志会多出
+    `KRW store timing: worst ... us over 3 stores (visible on return/asynchronous)`。
+- 版本 7.16 / build 86；audit 增加同轮 retain/校准断言；workflow 版本同步。

@@ -182,10 +182,12 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.15;" in project
-    assert "CURRENT_PROJECT_VERSION = 85;" in project
-    assert project.count("MARKETING_VERSION = 7.15;") == 4
-    assert project.count("CURRENT_PROJECT_VERSION = 85;") == 4
+    assert "MARKETING_VERSION = 7.16;" in project
+    assert "CURRENT_PROJECT_VERSION = 86;" in project
+    assert project.count("MARKETING_VERSION = 7.16;") == 4
+    assert project.count("CURRENT_PROJECT_VERSION = 86;") == 4
+    assert "MARKETING_VERSION = 7.15;" not in project
+    assert "CURRENT_PROJECT_VERSION = 85;" not in project
     assert "MARKETING_VERSION = 7.14;" not in project
     assert "CURRENT_PROJECT_VERSION = 84;" not in project
     assert "MARKETING_VERSION = 7.13;" not in project
@@ -303,7 +305,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.15"' in view
+    assert '"7.16"' in view
+    assert '"7.15"' not in view
     assert '"7.14"' not in view
     assert '"7.13"' not in view
     assert '"7.12"' not in view
@@ -319,7 +322,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"85"' in view
+    assert '"86"' in view
+    assert '"85"' not in view
     assert '"84"' not in view
     assert '"83"' not in view
     assert '"82"' not in view
@@ -405,6 +409,24 @@ def main() -> None:
     ):
         assert token in duo, f"missing v7.15 pump token in duo_milestone.m: {token}"
     assert "CATransaction" not in duo, "unexpected transaction dependency in duo_milestone.m"
+    # v7.16: same-turn retain for autoreleased objects + store calibration
+    for token in (
+        "RCDuoRemoteMessageRetained",
+        "pump_set(&g_pumpA, 1, retainSigned, 0, PUMP_FRAME)",
+        "objc_retain",
+        "RCDuoMugiMsgRetained(setup, setup->stringClass",
+        "RCDuoMugiMsgRetained(setup, setup->arrayClass",
+        "RCDuoMugiMsgRetained(setup, setup->valueClass",
+        "RCDuoMugiMsgRetained(setup, setup->keyframeClass",
+        "RCDuoMugiMsgRetained(&setup, imageClass",
+    ):
+        assert token in duo, f"missing v7.16 token in duo_milestone.m: {token}"
+    bulk_cal = read(KRW / "krw_bulk.m")
+    assert "KRWExtCalibrateStores(self, _target.bulkReadAckFlavor" in bulk_cal
+    assert "KRWExtSettleAsyncStores(1200)" in bulk_cal
+    ane_cal = read(KRW / "krw_ane_write.m")
+    assert "KRWExtSettleAsyncStores(1200)" in ane_cal
+    assert "usleep(1200 * 1000)" not in ane_cal
     print("PASS")
 
 
