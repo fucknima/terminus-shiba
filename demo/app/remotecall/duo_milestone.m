@@ -9689,6 +9689,21 @@ static BOOL RCDuoRemoteMessage(
         [NSString stringWithFormat:@"objc:%s", selector]);
 }
 
+/* v7.25: every +1 reference the overlay takes in SpringBoard is tracked
+ * here so hide can release the whole install (atlas image, film arrays,
+ * bubble UIImages, CAAnimations, repeated NSStrings/NSValues and the
+ * container/bubble views).  Before this, each 放/收 cycle leaked at least
+ * the 30.7 MB decoded film atlas plus ~84 bubble UIImages and every helper
+ * object, which pushed SpringBoard toward its jetsam highwater mark. */
+#define RCDuoOverlayOwnedMax 4096
+static uint64_t gRCDuoOverlayOwned[RCDuoOverlayOwnedMax];
+static unsigned gRCDuoOverlayOwnedCount;
+
+static void RCDuoOverlayOwnedAdd(uint64_t object) {
+    if (!object || gRCDuoOverlayOwnedCount >= RCDuoOverlayOwnedMax) return;
+    gRCDuoOverlayOwned[gRCDuoOverlayOwnedCount++] = object;
+}
+
 /* Sends an object-returning message and retains its result in the SAME pump
  * turn (slot 1 = objc_retain with its frame aliased to slot 0's return x0).
  * Autoreleased objects created in one pump turn are freed when SpringBoard's
@@ -9712,6 +9727,7 @@ static BOOL RCDuoRemoteMessageRetained(
             !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
                 exceptionPort, pending, pendingActive, objcMsgSend, *result,
                 "retain", 0, 0, 0, 0, 0, NULL, logger, error)) return NO;
+        if (result && *result) RCDuoOverlayOwnedAdd(*result);
         return YES;
     }
     if (!objcMsgSend || !receiver || argumentCount > 4) {
@@ -9760,8 +9776,30 @@ static BOOL RCDuoRemoteMessageRetained(
     RCLog(logger,
           @"RC DUO CALL call=objc:%s+retain mode=pump function=0x%016llx return=0x%016llx valid=1",
           selector, pump_target_addr(objcMsgSend), value);
-    if (result) *result = value;
+    if (result) {
+        *result = value;
+        if (value) RCDuoOverlayOwnedAdd(value);
+    }
     return YES;
+}
+
+/* Release every +1 reference taken since the last hide/start, after the
+ * window's subviews are gone so no layer or animation is using them. */
+static unsigned RCDuoOverlayReleaseOwned(
+    RCDuoPACSigner *signer, uint64_t targetThread,
+    uint64_t targetOriginalOptions, mach_port_t exceptionPort,
+    RCDuoExceptionMessage *pending, BOOL *pendingActive,
+    uint64_t objcMsgSend) {
+    unsigned count = gRCDuoOverlayOwnedCount;
+    gRCDuoOverlayOwnedCount = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        uint64_t object = gRCDuoOverlayOwned[i];
+        if (!object) continue;
+        (void)RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, object,
+            "release", 0, 0, 0, 0, 0, NULL, NULL, NULL);
+    }
+    return count;
 }
 
 static BOOL RCDuoRemotePhasePause(
@@ -10154,8 +10192,9 @@ static BOOL RCDuoMugiCopyList(RCDuoMugiSetup *setup, uint64_t list,
                               uint64_t *snapshot) {
     if (!setup || !list || !snapshot) return NO;
     uint64_t copy = 0;
-    if (!RCDuoMugiMsgRetained(setup, list, "copy", 0, 0, 0, 0, 0, &copy) ||
+    if (!RCDuoMugiMsg(setup, list, "copy", 0, 0, 0, 0, 0, &copy) ||
         !copy) return NO;
+    RCDuoOverlayOwnedAdd(copy);
     *snapshot = copy;
     return YES;
 }
@@ -10188,7 +10227,10 @@ static BOOL RCDuoMugiString(RCDuoMugiSetup *setup, size_t offset,
  * surviving the slices. */
 static BOOL RCDuoMugiRetain(RCDuoMugiSetup *setup, uint64_t object) {
     if (!object) return NO;
-    return RCDuoMugiMsg(setup, object, "retain", 0, 0, 0, 0, 0, NULL);
+    if (!RCDuoMugiMsg(setup, object, "retain", 0, 0, 0, 0, 0, NULL))
+        return NO;
+    RCDuoOverlayOwnedAdd(object);
+    return YES;
 }
 
 /* Leaves the double of a numeric literal (atof on the remote string) in d0
@@ -10755,6 +10797,12 @@ static BOOL RCDuoRunOverlay(
     setup.logger = logger;
     setup.errorRef = (void *)error;
 
+    if (!gRCDuoOverlayWindow) {
+        (void)RCDuoOverlayReleaseOwned(signer, targetThread,
+            targetOriginalOptions, exceptionPort, pending, pendingActive,
+            objcMsgSend);
+    }
+
     if (progress) progress(3);
     uint64_t arguments[8] = {0};
     uint64_t result = 0;
@@ -11015,12 +11063,16 @@ static BOOL RCDuoRunOverlay(
             }
         }
         RCLog(logger, @"RC DUO WINDOW reuse=1 window=0x%016llx", window);
-    } else if (!RCDuoMugiMsg(&setup, setup.windowClass, "alloc", 0, 0, 0, 0,
-            0, &window) ||
-        !RCDuoMugiMsg(&setup, window, "initWithWindowScene:", 1, scene, 0, 0,
-            0, &window) || !window ||
-        !RCDuoMugiSetViewRect(&setup, window, 0.0, 0.0,
-            screenWidth, screenHeight)) return NO;
+    } else {
+        if (!RCDuoMugiMsg(&setup, setup.windowClass, "alloc", 0, 0, 0, 0,
+                0, &window) || !window)
+            return NO;
+        RCDuoOverlayOwnedAdd(window);
+        if (!RCDuoMugiMsg(&setup, window, "initWithWindowScene:", 1, scene,
+                0, 0, 0, &window) || !window ||
+            !RCDuoMugiSetViewRect(&setup, window, 0.0, 0.0,
+                screenWidth, screenHeight)) return NO;
+    }
     {
         uint64_t levelArguments[2] = {1000000, 0};
         if (!RCDuoRemoteDispatch(signer, targetThread, targetOriginalOptions,
@@ -11037,8 +11089,10 @@ static BOOL RCDuoRunOverlay(
 
     uint64_t container = 0, containerLayer = 0;
     if (!RCDuoMugiMsg(&setup, setup.viewClass, "alloc", 0, 0, 0, 0, 0,
-            &container) ||
-        !RCDuoMugiMsg(&setup, container, "init", 0, 0, 0, 0, 0, &container) ||
+            &container) || !container)
+        return NO;
+    RCDuoOverlayOwnedAdd(container);
+    if (!RCDuoMugiMsg(&setup, container, "init", 0, 0, 0, 0, 0, &container) ||
         !container ||
         !RCDuoMugiSetViewRect(&setup, container, homeX - half,
             homeY - half, petSize, petSize) ||
@@ -11093,8 +11147,11 @@ static BOOL RCDuoRunOverlay(
                 bubbleStep = "array"; bubbleOK = NO; break;
             }
             if (!RCDuoMugiMsg(&setup, imageViewClass, "alloc", 0, 0, 0, 0, 0,
-                    &view) || !view ||
-                !RCDuoMugiMsg(&setup, view, "init", 0, 0, 0, 0, 0, &view) ||
+                    &view) || !view) {
+                bubbleStep = "view"; bubbleOK = NO; break;
+            }
+            RCDuoOverlayOwnedAdd(view);
+            if (!RCDuoMugiMsg(&setup, view, "init", 0, 0, 0, 0, 0, &view) ||
                 !view ||
                 !RCDuoMugiSetViewRect(&setup, view, RCDuoBubbleFrameX,
                     RCDuoBubbleFrameY, RCDuoBubbleFrameW,
@@ -11202,10 +11259,11 @@ static BOOL RCDuoRunOverlay(
             uint64_t hostRecognizers[RCDuoBubblePick] = {0};
             for (unsigned r = 0; r < RCDuoBubblePick; ++r) {
                 uint64_t recognizer = 0;
-                if (recCount >= RCDuoPetMaxRecognizers ||
-                    !RCDuoMugiMsg(&setup, tapClass, "alloc", 0, 0, 0, 0, 0,
-                        &recognizer) ||
-                    !RCDuoMugiMsg(&setup, recognizer,
+                if (recCount >= RCDuoPetMaxRecognizers) return NO;
+                if (!RCDuoMugiMsg(&setup, tapClass, "alloc", 0, 0, 0, 0, 0,
+                        &recognizer) || !recognizer) return NO;
+                RCDuoOverlayOwnedAdd(recognizer);
+                if (!RCDuoMugiMsg(&setup, recognizer,
                         "initWithTarget:action:", 2, bubbleViews[r],
                         startAnimatingSelector, 0, 0, &recognizer) ||
                     !recognizer ||
@@ -11373,11 +11431,12 @@ static BOOL RCDuoRunHideOverlay(
     uint64_t hideList = windows;
     {
         uint64_t copied = 0;
-        NSError *copyError = nil;
-        if (RCDuoRemoteMessageRetained(signer, targetThread,
-                targetOriginalOptions, exceptionPort, pending, pendingActive,
-                objcMsgSend, windows, "copy", 0, 0, 0, 0, 0, &copied, logger,
-                &copyError) && copied) hideList = copied;
+        if (RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend, windows,
+                "copy", 0, 0, 0, 0, 0, &copied, NULL, NULL) && copied) {
+            RCDuoOverlayOwnedAdd(copied);
+            hideList = copied;
+        }
     }
     uint64_t windowCount = 0;
     if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
@@ -11402,6 +11461,42 @@ static BOOL RCDuoRunHideOverlay(
                 "setHidden:", 1, 1, 0, 0, 0, NULL, logger, error)) {
             hidden = YES;
         }
+        /* v7.25: tear the overlay subviews down while hidden so the decoded
+         * atlas and the layer tree are freed now; hiding no longer leaves
+         * ~40 MB resident and repeated 放/收 no longer accumulates memory. */
+        {
+            uint64_t subviews = 0, subCopy = 0;
+            if (RCDuoRemoteMessageRetained(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, win, "subviews", 0, 0, 0, 0,
+                    0, &subviews, NULL, NULL) && subviews &&
+                RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                    exceptionPort, pending, pendingActive, objcMsgSend,
+                    subviews, "copy", 0, 0, 0, 0, 0, &subCopy, NULL, NULL) &&
+                subCopy) {
+                RCDuoOverlayOwnedAdd(subCopy);
+                uint64_t subCount = 0;
+                if (RCDuoRemoteMessage(signer, targetThread,
+                        targetOriginalOptions, exceptionPort, pending,
+                        pendingActive, objcMsgSend, subCopy, "count", 0, 0,
+                        0, 0, 0, &subCount, NULL, NULL) && subCount > 0) {
+                    if (subCount > 32) subCount = 32;
+                    for (uint64_t si = 0; si < subCount; ++si) {
+                        uint64_t view = 0;
+                        if (!RCDuoRemoteMessage(signer, targetThread,
+                                targetOriginalOptions, exceptionPort, pending,
+                                pendingActive, objcMsgSend, subCopy,
+                                "objectAtIndex:", 1, si, 0, 0, 0, &view,
+                                NULL, NULL) || !view) continue;
+                        (void)RCDuoRemoteMessage(signer, targetThread,
+                            targetOriginalOptions, exceptionPort, pending,
+                            pendingActive, objcMsgSend, view,
+                            "removeFromSuperview", 0, 0, 0, 0, 0, NULL,
+                            NULL, NULL);
+                    }
+                }
+            }
+        }
     }
     uint64_t associators[4] = {app, RCDuoPetAssocKey, 0, 0};
     uint64_t recognizers = 0;
@@ -11414,12 +11509,13 @@ static BOOL RCDuoRunHideOverlay(
         uint64_t recList = recognizers;
         {
             uint64_t copied = 0;
-            NSError *copyError = nil;
-            if (RCDuoRemoteMessageRetained(signer, targetThread,
+            if (RCDuoRemoteMessage(signer, targetThread,
                     targetOriginalOptions, exceptionPort, pending,
                     pendingActive, objcMsgSend, recognizers, "copy", 0, 0, 0,
-                    0, 0, &copied, logger, &copyError) && copied)
+                    0, 0, &copied, NULL, NULL) && copied) {
+                RCDuoOverlayOwnedAdd(copied);
                 recList = copied;
+            }
         }
         uint64_t recCount = 0;
         if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
@@ -11455,9 +11551,12 @@ static BOOL RCDuoRunHideOverlay(
                 @"hide-assoc-clear")) return NO;
     }
     gRCDuoOverlayWindow = 0;
+    unsigned released = RCDuoOverlayReleaseOwned(signer, targetThread,
+        targetOriginalOptions, exceptionPort, pending, pendingActive,
+        objcMsgSend);
     RCLog(logger,
-        @"RC DUO HIDE window=0x%016llx found=%d hidden=%d gestures_removed=%u",
-        targetWindow, targetWindow ? 1 : 0, hidden ? 1 : 0, removed);
+        @"RC DUO HIDE window=0x%016llx found=%d hidden=%d gestures_removed=%u released=%u",
+        targetWindow, targetWindow ? 1 : 0, hidden ? 1 : 0, removed, released);
     return YES;
 }
 

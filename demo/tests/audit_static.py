@@ -182,11 +182,11 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.24;" in project
-    assert "CURRENT_PROJECT_VERSION = 94;" in project
-    assert project.count("MARKETING_VERSION = 7.24;") == 4
-    assert project.count("CURRENT_PROJECT_VERSION = 94;") == 4
-    assert "MARKETING_VERSION = 7.23;" not in project
+    assert "MARKETING_VERSION = 7.25;" in project
+    assert "CURRENT_PROJECT_VERSION = 95;" in project
+    assert project.count("MARKETING_VERSION = 7.25;") == 4
+    assert project.count("CURRENT_PROJECT_VERSION = 95;") == 4
+    assert "MARKETING_VERSION = 7.24;" not in project
     assert "CURRENT_PROJECT_VERSION = 91;" not in project
     assert "CURRENT_PROJECT_VERSION = 90;" not in project
     assert "CURRENT_PROJECT_VERSION = 87;" not in project
@@ -312,8 +312,8 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.24"' in view
-    assert '"7.23"' not in view
+    assert '"7.25"' in view
+    assert '"7.24"' not in view
     assert '"7.20"' not in view
     assert '"7.19"' not in view
     assert '"7.16"' not in view
@@ -333,8 +333,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"94"' in view
-    assert '"93"' not in view
+    assert '"95"' in view
+    assert '"94"' not in view
     assert '"90"' not in view
     assert '"89"' not in view
     assert '"86"' not in view
@@ -553,11 +553,24 @@ def main() -> None:
     assert "URLsForDirectory:NSDocumentDirectory" in krw_ext_m
     # - jinsb 2.2.1 #99: read SpringBoard lists from a one-turn copy
     assert "RCDuoMugiCopyList" in duo
-    assert 'RCDuoMugiMsgRetained(setup, list, "copy"' in duo
+    assert 'RCDuoMugiMsg(setup, list, "copy"' in duo
     for token in ("uint64_t scanWindows = windows;", "uint64_t scanSubviews = oldSubviews;",
                   "uint64_t hostList = windows;", "uint64_t hideList = windows;",
                   "uint64_t recList = recognizers;"):
         assert token in duo, f"missing v7.24 list-copy token: {token}"
+    # v7.25: hide tears down the overlay and releases every SpringBoard +1
+    # (fixes the per-install 30.7 MB atlas / bubble image leak behind a
+    # SpringBoard highwater jetsam after repeated 放/收 cycles)
+    for token in ("RCDuoOverlayOwnedMax 4096", "RCDuoOverlayOwnedAdd(",
+                  "RCDuoOverlayReleaseOwned(", "released=%u",
+                  "RCDuoOverlayOwnedAdd(*result);", "RCDuoOverlayOwnedAdd(copy);",
+                  "RCDuoOverlayOwnedAdd(container);", "RCDuoOverlayOwnedAdd(view);",
+                  "RCDuoOverlayOwnedAdd(recognizer);", "RCDuoOverlayOwnedAdd(window);",
+                  "RCDuoOverlayReleaseOwned(signer, targetThread,",
+                  "RC DUO HIDE window=0x%016llx found=%d hidden=%d gestures_removed=%u released=%u",
+                  "tear the overlay subviews down while hidden"):
+        assert token in duo, f"missing v7.25 token: {token}"
+    assert duo.count('"release", 0, 0, 0, 0, 0, NULL, NULL, NULL') >= 1
     print("PASS")
 
 

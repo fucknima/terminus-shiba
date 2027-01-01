@@ -1609,3 +1609,37 @@ v7.7:
   5120 MB（5 GiB），余量约 1.4 GB，且低于一半余量时按 256 MiB/轮限速释放。
   日志新增 `squeeze: %zu MB held, %zu MB target headroom, ...`。
 - 版本 7.24 / 94。
+
+## v7.25: 修 SpringBoard 内存 highwater（反复“放/收”每轮泄漏 30MB 图集 + 一堆对象）
+
+- 用户提供的 2027-01-01 12:19 memorystatus 报告（bug_type 298，iPhone19,2 /
+  24A446）显示：`largestProcess=Aweme`，但 **SpringBoard（pid 916）带
+  `"reason":"highwater"`**（rpages 37681 ≈ 589 MB，lifetimeMax 44357 ≈ 693 MB）。
+  这是 jetsam 因 SpringBoard 超过自身 highwater 上限把它杀掉（respring），
+  不是内核 panic，也不是 KASLR/exploit 崩溃。
+- 根因在 overlay 的 SpringBoard 侧内存：
+  - 每次“放”都在 SpringBoard 里新建 UIKit/CA 对象，并通过
+    `RCDuoMugiRetain` / `RCDuoRemoteMessageRetained` 取 +1 引用；v7.6 起窗口
+    地址会复用（`window=0x07000077a98a9400` 跨版本一直是同一个），但窗口里的
+    旧 subview 被移除后，**我们额外持有的引用从未 release**。
+  - 最大的一个是 `atlasImage`（UIImage，3072×2496 解码 30.7 MB），每轮“放”至少
+    泄漏一份；另外 28 张气泡 UIImage（84 PNG 里按 pick=2 加载）、CAAnimation、
+    200 个 cell NSValue、84 个路径 NSString、NSValue KVC 临时值、数组、
+    recognizer 等都各留一份 +1。
+  - 同一个 SpringBoard 连续经历多个测试会话/多次放收后，累积几百 MB，最终
+    在系统本身被 Aweme/WeChat 占满时撞到 SpringBoard highwater 被杀。
+- v7.25 修复：
+  - 新增 `gRCDuoOverlayOwned[]`（4096 槽）记录 overlay 在 SpringBoard 取的每个
+    +1：`RCDuoRemoteMessageRetained` 的返回值、`RCDuoMugiRetain` 的额外 retain、
+    alloc 出来的 window/container/bubble view/recognizer，以及 copy 出来的列表
+    快照（copy 本身 +1，只记一次，不再用 Retained 造成双重持有）。
+  - 收起时先照旧隐藏、移除 recognizer 和 assoc，然后**移除 tagged 窗口的所有
+    subview**（先 copy 快照再遍历，避免列表变化），再逐个向这些对象发 `release`
+    释放我们持有的引用；`RC DUO HIDE ...` 日志新增 `released=N`。
+  - 释放后图集 CGImage、layer tree、动画、气泡图、字符串/NSValue 等全部回收，
+    SpringBoard 回到安装前基线；反复放/收不再累积。
+  - 每次“放”开始时若没有在显隐藏的 overlay（`gRCDuoOverlayWindow == 0`），也先
+    释放上一轮失败 setup 留下的引用。
+  - 注意：7.24 及更早版本已经泄漏在 SpringBoard 里的引用无法从新进程定位，
+    安装 7.25 后重启一次（或用一次导致 SpringBoard 重启的操作）即可清掉旧账。
+- 版本 7.25 / 95。
