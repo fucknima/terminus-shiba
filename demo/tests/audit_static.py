@@ -25,7 +25,10 @@ def png_size(path: Path) -> tuple[int, int]:
 
 def main() -> None:
     project = read(ROOT / "Demo.xcodeproj" / "project.pbxproj")
-    assert "PRODUCT_BUNDLE_IDENTIFIER = com.forcequit.demo;" in project
+    assert "PRODUCT_BUNDLE_IDENTIFIER = com.er.gou;" in project
+    assert project.count("PRODUCT_BUNDLE_IDENTIFIER = com.er.gou;") == 2
+    assert project.count("PRODUCT_BUNDLE_IDENTIFIER = com.er.gou.widgets;") == 2
+    assert "com.forcequit.demo" not in project
     assert "name = Demo;" in project
     assert "DEVELOPMENT_TEAM" not in project
     assert "/Users/" not in project
@@ -182,11 +185,11 @@ def main() -> None:
     assert cells["atlas"] == "akamugi_film.png"
     assert "fx" not in cells, "v7.2 cells json must not carry an fx section"
 
-    assert "MARKETING_VERSION = 7.25;" in project
-    assert "CURRENT_PROJECT_VERSION = 95;" in project
-    assert project.count("MARKETING_VERSION = 7.25;") == 4
-    assert project.count("CURRENT_PROJECT_VERSION = 95;") == 4
-    assert "MARKETING_VERSION = 7.24;" not in project
+    assert "MARKETING_VERSION = 1.0;" in project
+    assert "CURRENT_PROJECT_VERSION = 96;" in project
+    assert project.count("MARKETING_VERSION = 1.0;") == 4
+    assert project.count("CURRENT_PROJECT_VERSION = 96;") == 4
+    assert "MARKETING_VERSION = 7.25;" not in project
     assert "CURRENT_PROJECT_VERSION = 91;" not in project
     assert "CURRENT_PROJECT_VERSION = 90;" not in project
     assert "CURRENT_PROJECT_VERSION = 87;" not in project
@@ -235,7 +238,7 @@ def main() -> None:
     run_src = read(APP / "demo_run.m")
     assert "DemoAdoptCachedSpringBoardPID" in run_src
     assert "RCDuoLastKnownSpringBoardPID" in run_src
-    assert "mugi.pet.sbpid" in run_src
+    assert "ergou.pet.sbpid" in run_src
     assert "RCDuoSetCachedSpringBoardPID(pid_t pid)" in duo
     assert "RCDuoLastKnownSpringBoardPID(void)" in duo
     # v7.10: embedded WidgetKit extension for the Dynamic Island Live Activity
@@ -312,8 +315,10 @@ def main() -> None:
 
     view = read(APP / "content_view.swift")
     assert "CFBundleShortVersionString" in view
-    assert '"7.25"' in view
-    assert '"7.24"' not in view
+    assert "com.er.gou.kernelcache" in view
+    assert "com.forcequit.demo" not in view
+    assert '"1.0"' in view
+    assert '"7.25"' not in view
     assert '"7.20"' not in view
     assert '"7.19"' not in view
     assert '"7.16"' not in view
@@ -333,8 +338,8 @@ def main() -> None:
     assert '"7.2"' not in view
     assert '"7.1"' not in view
     assert '"7.0"' not in view
-    assert '"95"' in view
-    assert '"94"' not in view
+    assert '"96"' in view
+    assert '"95"' not in view
     assert '"90"' not in view
     assert '"89"' not in view
     assert '"86"' not in view
@@ -363,7 +368,7 @@ def main() -> None:
     assert "<string>二狗</string>" in plist_text
     assert "麦麦" not in plist_text
     assert "载入阿卡姆吉矢量与身体动画" not in view
-    for ui in ("实时日志", "LogStore", "MugiBadge", "DemoSetLogSink"):
+    for ui in ("实时日志", "LogStore", "ErGouBadge", "DemoSetLogSink"):
         assert ui in view, f"missing in content_view.swift: {ui}"
     for ui in ("KernelCacheStore", "KernelImportPresenter",
                "UIDocumentPickerViewController", "forOpeningContentTypes",
@@ -536,7 +541,7 @@ def main() -> None:
     assert "4.5 + 1e-3" in film_header
     assert "16.0 + 1e-3" in film_header
     assert "12.0 / 0.62 / 16.0" in check_c
-    # v7.24: catch up with upstream fixes
+    # v7.24/1.0: upstream fixes kept in 1.0
     # - Terminus #60: bound the KASLR memory hold (max 5 GiB, dynamic headroom,
     #   bounded emergency release) instead of filling the full 6.5 GiB allowance
     slide_c = read(KRW.parent / "kaslr" / "kaslr_slide.c")
@@ -558,7 +563,7 @@ def main() -> None:
                   "uint64_t hostList = windows;", "uint64_t hideList = windows;",
                   "uint64_t recList = recognizers;"):
         assert token in duo, f"missing v7.24 list-copy token: {token}"
-    # v7.25: hide tears down the overlay and releases every SpringBoard +1
+    # v7.25/1.0: hide tears down the overlay and releases every SpringBoard +1
     # (fixes the per-install 30.7 MB atlas / bubble image leak behind a
     # SpringBoard highwater jetsam after repeated 放/收 cycles)
     for token in ("RCDuoOverlayOwnedMax 4096", "RCDuoOverlayOwnedAdd(",
@@ -571,6 +576,18 @@ def main() -> None:
                   "tear the overlay subviews down while hidden"):
         assert token in duo, f"missing v7.25 token: {token}"
     assert duo.count('"release", 0, 0, 0, 0, 0, NULL, NULL, NULL') >= 1
+    # 1.0 cleanup / official release invariants
+    assert "MugiBadge" not in view
+    assert "MugiBadge" not in project
+    assert (ROOT.parent / "docs" / "experience.md").is_file()
+    assert (ROOT.parent / "readme.md").is_file()
+    assert not (ROOT.parent / "SHIBA.md").exists()
+    assert not (ROOT.parent / "PLAN-v7-living-dog.md").exists()
+    assert not (ROOT.parent / "Terminus.xcodeproj").exists()
+    assert not (ROOT.parent / "device_profiles").exists()
+    assert not (APP / "remotecall" / "preflight.m").exists()
+    assert not (ROOT.parent / "tools" / "model_building").exists()
+    assert not (ROOT.parent / "tools" / "remotecall_layout").exists()
     print("PASS")
 
 

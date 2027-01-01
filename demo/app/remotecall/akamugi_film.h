@@ -8,12 +8,11 @@
 
 #define AKA_ATLAS_COLS 16
 #define AKA_ATLAS_ROWS 13
-#define AKA_ATLAS_CELLS 160
 #define AKA_FILM_FPS 30
 #define AKA_FILM_SLOTS 2700         /* 90 s */
 #define AKA_FILM_DURATION 90.0
 
-/* cell 基址（= tools/akamugi_cells.json，v7.22 布局：200 格 / 208，16x13） */
+/* cell 基址（= tools/akamugi_cells.json，200 格 / 208，16x13） */
 enum {
     AKA_CELL_WALK = 0,    AKA_WALK_CELLS = 16,
     AKA_CELL_TROT = 16,   AKA_TROT_CELLS = 12,

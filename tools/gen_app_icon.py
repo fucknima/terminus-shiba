@@ -12,8 +12,8 @@ then composes:
       appicon-dark-1024.png     dark appearance  (warm deep brown)
       appicon-tinted-1024.png   tinted appearance (grey tile + light dog)
       Contents.json             three appearance entries (iOS 18+ format)
-  * demo/app/Assets.xcassets/MugiBadge.imageset/
-      MugiBadge.png (1x), MugiBadge@2x.png (2x), MugiBadge@3x.png (3x)
+  * demo/app/Assets.xcassets/ErGouBadge.imageset/
+      ErGouBadge.png (1x), ErGouBadge@2x.png (2x), ErGouBadge@3x.png (3x)
       Contents.json             transparent dog for the in-app badge
 
 Idempotent: re-running rewrites the same bytes.  Needs gcc + cairosvg +
@@ -32,7 +32,7 @@ import akamugi_render as R  # noqa: E402
 APP = ROOT / "demo" / "app"
 ASSETS = APP / "Assets.xcassets"
 ICON_DIR = ASSETS / "AppIcon.appiconset"
-BADGE_DIR = ASSETS / "MugiBadge.imageset"
+BADGE_DIR = ASSETS / "ErGouBadge.imageset"
 
 ICON_SIZE = 1024
 POSE = ("sit", 120)          # the smiling "look up" sit frame from the film
@@ -124,14 +124,14 @@ def write_badge(dog):
     canvas.alpha_composite(sized, ((master - sized.width) // 2, 0))
     files = []
     for suffix, px in (("", 256), ("@2x", 512), ("@3x", 768)):
-        out = BADGE_DIR / ("MugiBadge%s.png" % suffix)
+        out = BADGE_DIR / ("ErGouBadge%s.png" % suffix)
         canvas.resize((px, px), Image.LANCZOS).save(out, optimize=True)
         files.append((out.name, suffix))
     contents = {
         "images": [
-            {"filename": "MugiBadge.png", "idiom": "universal", "scale": "1x"},
-            {"filename": "MugiBadge@2x.png", "idiom": "universal", "scale": "2x"},
-            {"filename": "MugiBadge@3x.png", "idiom": "universal", "scale": "3x"},
+            {"filename": "ErGouBadge.png", "idiom": "universal", "scale": "1x"},
+            {"filename": "ErGouBadge@2x.png", "idiom": "universal", "scale": "2x"},
+            {"filename": "ErGouBadge@3x.png", "idiom": "universal", "scale": "3x"},
         ],
         "info": {"author": "xcode", "version": 1},
     }
@@ -175,7 +175,7 @@ def main():
     write_icon_contents()
     badge_files = write_badge(dog)
     print("wrote AppIcon (light/dark/tinted) 1024x1024 from %s %d" % POSE)
-    print("wrote MugiBadge.imageset:", ", ".join(name for name, _ in badge_files))
+    print("wrote ErGouBadge.imageset:", ", ".join(name for name, _ in badge_files))
 
 
 if __name__ == "__main__":

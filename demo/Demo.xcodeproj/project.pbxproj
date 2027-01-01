@@ -901,7 +901,7 @@
 				ARCHS = arm64e;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 95;
+				CURRENT_PROJECT_VERSION = 96;
 				GENERATE_INFOPLIST_FILE = NO;
 				HEADER_SEARCH_PATHS = (
 					"$(SRCROOT)/App",
@@ -911,13 +911,13 @@
 					"$(SRCROOT)/../third_party/partial/include",
 				);
 				INFOPLIST_FILE = app/info.plist;
-				MARKETING_VERSION = 7.25;
+				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lcompression",
 					"-lz",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.forcequit.demo;
+				PRODUCT_BUNDLE_IDENTIFIER = com.er.gou;
 				PRODUCT_NAME = Demo;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -935,7 +935,7 @@
 				ARCHS = arm64e;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 95;
+				CURRENT_PROJECT_VERSION = 96;
 				GENERATE_INFOPLIST_FILE = NO;
 				HEADER_SEARCH_PATHS = (
 					"$(SRCROOT)/App",
@@ -945,13 +945,13 @@
 					"$(SRCROOT)/../third_party/partial/include",
 				);
 				INFOPLIST_FILE = app/info.plist;
-				MARKETING_VERSION = 7.25;
+				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lcompression",
 					"-lz",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.forcequit.demo;
+				PRODUCT_BUNDLE_IDENTIFIER = com.er.gou;
 				PRODUCT_NAME = Demo;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -970,7 +970,7 @@
 				ARCHS = arm64e;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 95;
+				CURRENT_PROJECT_VERSION = 96;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = app/widgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
@@ -979,8 +979,8 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 7.25;
-				PRODUCT_BUNDLE_IDENTIFIER = com.forcequit.demo.widgets;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.er.gou.widgets;
 				PRODUCT_NAME = DemoWidgets;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;
@@ -998,7 +998,7 @@
 				ARCHS = arm64e;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 95;
+				CURRENT_PROJECT_VERSION = 96;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = app/widgets/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
@@ -1007,8 +1007,8 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 7.25;
-				PRODUCT_BUNDLE_IDENTIFIER = com.forcequit.demo.widgets;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.er.gou.widgets;
 				PRODUCT_NAME = DemoWidgets;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;

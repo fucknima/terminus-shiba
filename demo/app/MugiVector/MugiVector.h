@@ -222,7 +222,7 @@ static inline CALayer *MGVMakeLayer(CGFloat side, CGFloat displayScale, MGVClip 
     return MGVPlay(layer,clip,mirror,playback) ? layer : nil;
 }
 
-// Mirrors the slot order in tools/gen_film_atlas.py, without opening an atlas.
+// Mirrors the slot order in tools/akamugi_cells.json, without opening an atlas.
 // This returns a vector still; use MGVWalk for continuous motion.
 static inline BOOL MGVShowSlot(CALayer *host, int slot) {
     if ((unsigned)slot>=MGVSlotCount) return NO;

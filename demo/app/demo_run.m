@@ -175,7 +175,7 @@ static BOOL RunDuo(void (^report)(DemoPhase))
 static void DemoAdoptCachedSpringBoardPID(void)
 {
     NSInteger cached = [[NSUserDefaults standardUserDefaults]
-        integerForKey:@"mugi.pet.sbpid"];
+        integerForKey:@"ergou.pet.sbpid"];
     if (cached > 1 && cached <= INT32_MAX) {
         RCDuoSetCachedSpringBoardPID((pid_t)cached);
     }
@@ -360,7 +360,7 @@ void RemoteCallRun(void (^phase)(DemoPhase))
             pid_t known = RCDuoLastKnownSpringBoardPID();
             if (known > 1) {
                 [[NSUserDefaults standardUserDefaults]
-                    setInteger:(NSInteger)known forKey:@"mugi.pet.sbpid"];
+                    setInteger:(NSInteger)known forKey:@"ergou.pet.sbpid"];
             }
         }
         /* The pet's animations and gesture recognisers live inside

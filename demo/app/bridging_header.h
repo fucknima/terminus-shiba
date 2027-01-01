@@ -1,8 +1,9 @@
 #import <Foundation/Foundation.h>
 
-// UI steps reported to SwiftUI.  The numeric value is the step number shown in
-// the live list (1...9); Done/Failed are terminal states.  Keep in sync with
-// content_view.swift and RCDuoProgressStage in duo_milestone.h.
+// UI steps reported to SwiftUI.  The numeric value is the step number used by
+// the status line and live log (1...9); Done/Failed are terminal states.
+// Keep in sync with content_view.swift and RCDuoProgressStage in
+// duo_milestone.h.
 typedef NS_ENUM(NSInteger, DemoPhase) {
     DemoPhaseIdle = 0,
     DemoPhaseKASLR = 1,        // 1. 解析内核滑动 (KASLR)
@@ -10,8 +11,8 @@ typedef NS_ENUM(NSInteger, DemoPhase) {
     DemoPhaseFind = 3,         // 3. 查找 SpringBoard 进程
     DemoPhaseTakeOver = 4,     // 4. 接管 SpringBoard 线程
     DemoPhaseRemoteTest = 5,   // 5. 远程调用测试
-    DemoPhaseWindow = 6,       // 6. 搭建麦麦窗口
-    DemoPhaseImage = 7,        // 7. 载入图集影片与身体动画
+    DemoPhaseWindow = 6,       // 6. 搭建二狗窗口
+    DemoPhaseImage = 7,        // 7. 载入二狗图集与物理影片
     DemoPhaseAnimation = 8,    // 8. 植入点击互动
     DemoPhaseRestore = 9,      // 9. 恢复现场并完成
     DemoPhaseDone = 10,

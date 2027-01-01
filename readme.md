@@ -1,133 +1,91 @@
-# Terminus
+# 二狗 · 桌面柴犬（ErGou）
 
-Terminus uses the Apple Neural Engine (ANE) to establish kernel access on iOS
-27.0 through 27.2.1. It derives addresses from the exact kernelcache and
-selects a carrier from the live ANE architecture. Compatible targets create
-one persistent socket, so later reads and writes load no ANE models. Terminus
-has no runtime device-profile table or dependency on another kernel-access
-project. iOS 26.x and iOS 18.x are not susceptible to this bug.
+二狗是一只住在 iOS SpringBoard 里的桌面柴犬：
 
-The repository also includes a demo that uses Terminus to demonstrate
-RemoteCall access to and interaction with SpringBoard.
+- 基于 [Terminus](https://github.com/Revealer-team/Terminus) 的 ANE 内核读写与 SpringBoard RemoteCall；
+- 用一个 64 pt 的 `UIWindow` 和三条锁在同一时钟上的 `CAKeyframeAnimation` 轨道，播放 **90 秒 / 30 fps / 2700 槽**的物理烘焙矢量影片（16×13 图集、200 格）；
+- 会自己散步、小跑、奔跑、坐下、趴下、打盹、睡觉、伸懒腰、嗅闻、作揖、招手、舔爪、讨摸摸；动作之间用同一套索具的矢量过渡帧衔接，不会硬切；
+- 轻点桌面的二狗会在头顶弹出俏皮气泡（6 组预设、84 张 PNG）；
+- 狗跑在 SpringBoard 里，不依赖 App 前台常驻，关掉 App 也会继续活动。
 
-## Device support
+当前正式版：**1.0（build 96）**  
+应用 Bundle ID：`com.er.gou`（小组件 `com.er.gou.widgets`）  
+目标设备：iPhone 18 Pro（`iPhone19,2`）/ iOS 27.0.1（`24A446`）  
+发布：`v1.0`
 
-Terminus checks support from the exact kernelcache and the live ANE hardware
-description at runtime. The following device/build pairs have completed
-separate hardware validation:
+> 仓库同时保留了 Terminus 的其他目标构建代码（`demo/app/demo_target.m`），但 1.0 只在 iPhone 18 Pro / 24A446 上做过完整设备验证。
 
-| Device | iOS version | Build |
-| --- | --- | --- |
-| iPad mini (A17 Pro, `iPad16,1`) | 27.2.1 | `24B156` |
-| iPhone 11 (`iPhone12,1`) | 27.2.1 | `24B156` |
-| iPhone 11 Pro (`iPhone12,3`) | 27.2.1 | `24B156` |
-| iPhone 11 Pro Max (`iPhone12,5`) | 27.2.1 | `24B156` |
-| iPhone SE (2nd generation, `iPhone12,8`) | 27.0.1 | `24A446` |
-| iPhone SE (2nd generation, `iPhone12,8`) | 27.2.1 | `24B156` |
-| iPhone 18 Pro (`iPhone19,2`) | 27.0.1 | `24A446` |
-| iPhone Duo (`iPhone19,4`) | 27.1 | `24A94425` |
+## 使用
 
-The app does not load [device_profiles](device_profiles/). It derives moving
-kernel globals from instructions, Mach-O ownership and chained pointers. It
-derives HWX patch locations from model symbols, relocations and graph shape.
-The live ANE subtype and the derived driver geometry select one sealed model
-set. Unknown or ambiguous layouts fail before the first model load.
+1. 安装未签名的 `ErGou-unsigned.ipa`（按你平时的方式签名/安装）。
+2. 打开“二狗”。首次使用需要**内核缓存**（约 23 MB）：
+   - 点“下载内核缓存”，App 按 `hw.machine + kern.osversion` 从 `kernelcaches` release 的清单匹配并下载；
+   - 清单没有对应条目时，自行寻找 `kernelcache.<machine>-<build>`，放进“文件”App 的“我的 iPhone → 二狗”，再点“从文件导入”。
+3. 内核缓存就绪后点 **“放二狗出去”**。几秒后二狗会出现在桌面上；轻点它会有气泡。
+4. 想收回来点 **“收走二狗”**。收走会移除互动、清空窗口内容并释放 SpringBoard 侧内存。
+5. 如果启动失败或收走失败，建议重启手机后再试一次。
 
-## ANE parser bug
+放/收过程中请保持屏幕亮着；App 会用后台任务、静默音频和灵动岛 Live Activity 保住这次远程调用。
 
-ANE models describe their inputs and outputs as numbered planes. As of iOS
-27.2.1, the HWX parser trusted the plane ID supplied by each `PlanarMap`
-through property `0x581`, even though only values 0 through 3 were valid. It
-then used that number as an index into temporary stack and heap tables. A much
-larger ID could therefore make the parser read or overwrite 32-bit values
-outside those tables.
+## 内核缓存
 
-Terminus arranges otherwise valid HWX graphs so those misplaced writes become
-useful zero and unsigned-max kernel stores. It combines them with a normal
-kernel copyout path to provide the read/write primitive below.
+内核缓存不打包进 IPA（避免安装包多 23 MB，也方便按机型分发）。`kernelcaches/manifest.json` 是唯一清单：
 
-Apple fixed the issue in iOS 27.3 beta 1 (`24C5037i`) by rejecting plane IDs
-above 3 before they reach the vulnerable code.
+- release tag：`kernelcaches`，资产 `manifest.json` 与 `kernelcache.iPhone19.2-24A446`；
+- 当前条目：`iPhone19,2` / `24A446`，23,847,493 字节，SHA-256 `ce84f1d4f833d8a92a08f82f24f1d89d990d6f380870f08b60627ef45f7f6b33`；
+- App 自动把缓存存到 `Documents/kernelcache.<machine>-<build>`，同时在 `Documents` 保存 `krw-process-layout.plist` 与 `krw-slide-cache.plist`；iOS 清空 `Library/Caches` 不会影响下一次启动。
 
-## Primitive
+## 仓库结构
 
-ANE redirects a `host_statistics64` cache for temporary reads and composes
-kernel writes. It restores the cache before it returns. The public API in
-[krw.h](sources/krw/krw.h) exposes initialization, deinitialization, one buffer
-read and one buffer write. Buffer operations accept unaligned ranges across
-kernel pages. The caller supplies a mapped kernel address.
+```
+demo/                 iOS App（SwiftUI 界面 + Objective-C 装配 / 内核调用）
+  app/                App 源码、资源、图集、84 张气泡 PNG、小组件
+  Demo.xcodeproj      工程（Bundle ID: com.er.gou）
+  tests/audit_static.py  静态不变量检查
+sources/              Terminus 内核层（kaslr / krw / kpf / transport）
+resources/            ANE HWX 模板
+third_party/          libgrabkernel2、partial
+tools/                图集/气泡/过渡帧生成与宿主检查工具
+art/Mugi/             Akamugi 柴犬矢量源（动作、索具、导出脚本）
+docs/experience.md    从早期版本到 1.0 的全部经验汇总
+kernelcaches/         内核缓存清单与说明
+```
 
-Compatible 39-bit targets use ANE during `krw_init` to inspect the process,
-page tables and socket, then create a persistent socket carrier. Terminus
-closes the temporary read session and waits for ANE to stop. Each later socket
-operation copies at most eight bytes within one 16 KiB kernel page. Writes use
-readback and attempt restoration on failure. `krw_deinit` restores the socket
-queue and releases the sockets, mapping and locked page.
+## 构建与验证
 
-An iPhone 11 Pro Max on `24B156` passed cold and same-boot cached launches,
-socket read/write activation and background cleanup without a device profile.
+GitHub Actions：
 
-### How the stable carrier works
+- `.github/workflows/build-shiba-ipa.yml`：push 到 `main` 时运行 `audit_static.py`、`akamugi_check.c`（527 seeds × 3 屏幕尺寸）、构建未签名 Demo、校验 bundle 内容、打包 `ErGou-unsigned.ipa` 并发布 `vX.Y` release；
+- `.github/workflows/build-shiba-ipa-m15.yml`：macOS 15 手动兜底构建（只上传 artifact）。
 
-During `krw_init`, ANE finds the app's socket and the kernel address that
-maps the same physical memory as one locked 16 KiB app page. The app puts a
-synthetic `mbuf` header, the metadata for a socket message, on that page.
-One ANE write points the kernel-owned receive queue's tail at this header.
-Terminus then stops ANE.
+本地可用：
 
-For each chunk, the app sets the header's data address to a mapped kernel
-address supplied by the caller. `recv(MSG_PEEK)` copies up to eight bytes
-from that address; `send` copies up to eight bytes to it. Writes are read
-back, with a restore attempt on failure. `krw_deinit` restores the queue,
-closes the sockets, and unlocks and unmaps the page.
+```bash
+python3 demo/tests/audit_static.py
+clang -O1 -I demo/app/remotecall tools/akamugi_check.c -o /tmp/akamugi_check && /tmp/akamugi_check
+python3 tools/akamugi_render.py --check
+```
 
-## Demo
+主机工具需要 `gcc`、`clang`、Node.js、Python 3（Pillow、cairosvg）。图集/过渡帧的生成方式见 `tools/readme.md` 与 `art/Mugi/README.md`。
 
-`Demo` contains a SpringBoard remote-call demonstration built on
-Terminus. It installs an animated overlay that remains active after Demo exits.
-Reboot before retrying if `Documents/bulk_session.open` survives a run.
+## 经验汇总
 
-## KASLR slide recovery
+从 v1 到 v7.25 再到 1.0 踩过的坑、有效方案和验证方法整理在 [`docs/experience.md`](docs/experience.md)，包括：
 
-Terminus recovers the slide from freed kernel-stack pages. A truncated
-LZFSE `bvxn` stream makes a sandboxed compressed-file read return pages that
-the decompressor did not initialize. The resolver grooms freed kernel stacks,
-recognizes frame chains, and votes their saved return addresses against the
-exact kernelcache. It publishes a slide only when the leading vote has at
-least 12 distinct return addresses and twice the runner-up's support.
+- ANE / KRW 载入延迟校准、模型副本清理、host_statistics 计数门、KASLR 内存余量与缓存位置；
+- jinsb pump 引导、同轮 retain、TRO 链表手术、看门狗 check-in、陈旧目标防护与 SpringBoard 列表快照；
+- 90 秒影片、步态落脚锁、同索具矢量过渡帧、点击气泡；
+- SpringBoard 侧内存所有权与 highwater 教训、放/收清理流程；
+- UI 与发布流程的收敛经验。
 
-On a cold run, `libgrabkernel2` downloads and caches the exact kernelcache. A
-bundled `kernelcache.<machine>-<build>` or `kernelcache` also works. Terminus
-checks the kernel UUID or `kern.version`, then derives the target descriptor.
-It binds the recovered slide and layout to the current boot.
+## 许可与致谢
 
-The LZFSE disclosure is fixed in iOS 27.3. Terminus's supported 27.0 through
-27.2.1 builds remain in range; a fixed build fails closed after the trigger
-stops returning pages.
+本仓库是 [Revealer-team/Terminus](https://github.com/Revealer-team/Terminus) 的衍生作品，遵循 GPL-3.0（含上游 Dopamine / MIT 例外），详见 `LICENSE.txt`。
 
-
-## Credits
-
-- [0xjohnny](https://x.com/0xjohnny) for developing the ANE kernel exploit.
-- [@ecc521](https://x.com/ecc521) for the freed-page KASLR slide resolver.
-- [forcequit](https://x.com/forcequitOS) for the RemoteCall work.
-- [htrowii](https://x.com/htrowii) for ANE research that helped exploit the
-  bug.
-- [weezerOSINT](https://x.com/weezerOSINT) for facilitating the team effort
-  and creating [Zword](https://github.com/sai2fast/zword), used for high-speed
-  reverse engineering.
-
-### Additional credits
-
-- [libgrabkernel2](https://github.com/alfiecg24/libgrabkernel2) by
-  [Alfie CG](https://github.com/alfiecg24) for exact-build kernelcache
-  downloading.
-- [XPF](https://github.com/opa334/XPF) by opa334.
-- [darksword-kexploit-fun](https://github.com/wh1te4ever/darksword-kexploit-fun)
-  by wh1te4ever.
-- [Dopamine](https://github.com/opa334/Dopamine) by opa334.
-- [libkrw](https://github.com/Siguza/libkrw) by Siguza.
-
-## License
-
-Terminus is licensed under the GNU General Public License 3.0, with exceptions to [Dopamine](https://github.com/opa334/Dopamine) and any **open-source, MIT licensed** forks derived from Dopamine.
+- [0xjohnny](https://x.com/0xjohnny)：ANE 内核利用
+- [@ecc521](https://x.com/ecc521)：KASLR slide 恢复
+- [forcequit](https://x.com/forcequitOS)：RemoteCall
+- [34306](https://github.com/34306)：jinsb pump / 跨进程调用通道
+- [htrowii](https://x.com/htrowii)、[weezerOSINT](https://x.com/weezerOSINT)：ANE 研究与逆向工具
+- [alfiecg24](https://github.com/alfiecg24)：libgrabkernel2
+- Akamugi 柴犬矢量原画与特效素材（PR #1）

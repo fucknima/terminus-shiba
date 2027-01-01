@@ -298,7 +298,7 @@ enum ShibaActivity {
     }
 }
 
-// MARK: - Kernel cache store (v8.0)
+// MARK: - Kernel cache store
 
 /// The exact-build kernelcache (~23 MB) is not bundled in the IPA.  The app
 /// fetches the manifest from the GitHub release `kernelcaches`, matches the
@@ -310,14 +310,14 @@ enum ShibaActivity {
 /// KRW/KASLR code looks for it.
 final class KernelCacheStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
     static let shared = KernelCacheStore()
-    static let sessionIdentifier = "com.forcequit.demo.kernelcache"
+    static let sessionIdentifier = "com.er.gou.kernelcache"
     static let minimumBytes: Int64 = 1 << 20
     static let manifestURL = URL(string:
         "https://github.com/fucknima/terminus-shiba/releases/download/kernelcaches/manifest.json")!
     static let downloadBase = URL(string:
         "https://github.com/fucknima/terminus-shiba/releases/download/kernelcaches/")!
     static let activityTitle = "二狗 · 内核缓存"
-    static let pendingKey = "mugi.kernelcache.pending"
+    static let pendingKey = "ergou.kernelcache.pending"
 
     struct ManifestEntry: Codable {
         let machine: String
@@ -947,14 +947,14 @@ struct ContentView: View {
 
     private static let appVersion: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
-            as? String ?? "7.25"
+            as? String ?? "1.0"
     private static let buildNumber: String =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")
-            as? String ?? "95"
+            as? String ?? "96"
 
-    @AppStorage("mugi.pet.running") private var petRunning = false
-    @AppStorage("mugi.pet.boot") private var petBoot: Double = 0
-    @AppStorage("mugi.pet.sbpid") private var petSBPID: Int = 0
+    @AppStorage("ergou.pet.running") private var petRunning = false
+    @AppStorage("ergou.pet.boot") private var petBoot: Double = 0
+    @AppStorage("ergou.pet.sbpid") private var petSBPID: Int = 0
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
     @StateObject private var log = LogStore()
@@ -1011,7 +1011,7 @@ struct ContentView: View {
             return [Color(red: 0.25, green: 0.18, blue: 0.12),
                     Color(red: 0.14, green: 0.09, blue: 0.06)]
         }
-        return [MugiBadge.creamTop, MugiBadge.creamBottom]
+        return [ErGouBadge.creamTop, ErGouBadge.creamBottom]
     }
 
     private var headerForeground: Color {
@@ -1031,36 +1031,42 @@ struct ContentView: View {
     private func card<Content: View>(@ViewBuilder content: () -> Content)
         -> some View {
         content()
-            .padding(18)
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(uiColor: .secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private var header: some View {
-        HStack(spacing: 14) {
-            MugiBadge(size: 78)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
+        HStack(alignment: .center, spacing: 14) {
+            ErGouBadge(size: 72)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .center, spacing: 8) {
                     Text("二狗")
-                        .font(.title2.weight(.bold))
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
                         .foregroundColor(headerForeground)
-                    Text("v\(Self.appVersion)")
-                        .font(.caption.weight(.semibold))
+                    Text("正式版")
+                        .font(.caption2.weight(.bold))
                         .foregroundColor(Self.accent)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, 7)
                         .padding(.vertical, 3)
                         .background(Self.accent.opacity(0.16))
                         .clipShape(Capsule())
+                    Spacer(minLength: 0)
+                    Text("v\(Self.appVersion)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(headerSecondary)
                 }
+                Text("桌面柴犬 · 住在 SpringBoard 里")
+                    .font(.footnote.weight(.medium))
+                    .foregroundColor(headerSecondary)
                 HStack(spacing: 6) {
                     Circle().fill(statusColor).frame(width: 8, height: 8)
                     Text(statusText)
-                        .font(.subheadline.weight(.medium))
+                        .font(.caption.weight(.medium))
                         .foregroundColor(headerSecondary)
                 }
             }
-            Spacer(minLength: 0)
         }
         .padding(16)
         .background(
@@ -1068,9 +1074,9 @@ struct ContentView: View {
                            startPoint: .topLeading,
                            endPoint: .bottomTrailing)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .strokeBorder(Color.primary.opacity(colorScheme == .dark
                                                    ? 0.22 : 0.06),
                               lineWidth: 1))
@@ -1092,7 +1098,7 @@ struct ContentView: View {
     }
 
     private var footer: some View {
-        Text("二狗桌面柴犬 · v\(Self.appVersion) (\(Self.buildNumber))")
+        Text("二狗桌面柴犬 · 正式版 \(Self.appVersion)（\(Self.buildNumber)）")
             .font(.caption2)
             .foregroundColor(.secondary)
             .frame(maxWidth: .infinity)
@@ -1147,12 +1153,12 @@ struct ContentView: View {
                     }
                     .padding(10)
                 }
-                .frame(height: 280)
+                .frame(height: 220)
                 .background(Color(uiColor: .systemBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 14,
+                .clipShape(RoundedRectangle(cornerRadius: 12,
                                             style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .strokeBorder(Color.primary.opacity(0.08),
                                       lineWidth: 1))
                 .onChange(of: log.rows.last?.id) { _, newID in
@@ -1164,7 +1170,7 @@ struct ContentView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(uiColor: .secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private func logColor(_ kind: LogRow.Kind) -> Color {
@@ -1216,11 +1222,18 @@ struct ContentView: View {
                     HStack(spacing: 5) {
                         Circle().fill(kernelStatusColor).frame(width: 7, height: 7)
                         Text(kernelStatusText)
-                            .font(.caption.weight(.medium))
-                            .foregroundColor(.secondary)
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(kernelStatusColor)
                     }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(kernelStatusColor.opacity(0.12))
+                    .clipShape(Capsule())
                 }
-                Text("按当前机型与系统版本（\(KernelCacheStore.deviceMachine) / \(KernelCacheStore.deviceBuild)）自动匹配内核缓存（约 23 MB），不再打包进 App；清单里没有的设备请自行寻找后用“从文件导入”。")
+                Text("\(KernelCacheStore.deviceMachine) · \(KernelCacheStore.deviceBuild)")
+                    .font(.caption.monospaced())
+                    .foregroundColor(.secondary)
+                Text("按当前机型和系统版本自动匹配内核缓存（约 23 MB）。清单里没有的设备，可从“文件”导入。")
                     .font(.footnote)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1274,7 +1287,7 @@ struct ContentView: View {
                         .foregroundColor(.red)
                         .fixedSize(horizontal: false, vertical: true)
                 case .missing:
-                    Text("尚未下载。点“下载内核缓存”按机型/版本自动匹配；也可以把文件放进“文件”App → 我的 iPhone → 二狗，再点“从文件导入”。")
+                    Text("尚未下载。点“下载内核缓存”自动匹配；也可以把文件存到“文件”App 的“我的 iPhone → 二狗”，再点“从文件导入”。")
                         .font(.caption)
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1285,6 +1298,7 @@ struct ContentView: View {
                     } label: {
                         Label("下载内核缓存", systemImage: "arrow.down.circle")
                             .font(.subheadline)
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
                     .disabled(kernelCache.isBusy || kernelCache.isReady)
@@ -1299,6 +1313,7 @@ struct ContentView: View {
                     } label: {
                         Label("从文件导入", systemImage: "doc.badge.plus")
                             .font(.subheadline)
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
                     .disabled(kernelCache.isBusy)
@@ -1310,68 +1325,111 @@ struct ContentView: View {
     // MARK: - Sections
 
     private var launchSection: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 14) {
             card {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("把二狗放到桌面上")
-                        .font(.headline)
-                    Text("二狗是一只卡通柴犬，直接住进 SpringBoard，不靠 App 驱动，关掉 App 也会继续玩。")
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "pawprint.fill")
+                            .foregroundColor(Self.accent)
+                        Text("把二狗放到桌面上")
+                            .font(.headline)
+                    }
+                    Text("二狗会住进 SpringBoard，自己散步、小跑、打盹，轻点它还会冒气泡；关掉 App 也会继续陪你。")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    primaryButton(title: "放二狗出去", icon: "pawprint.fill") { run() }
+                        .disabled(petRunning || isRunningSteps || !kernelCache.isReady)
+                    if !kernelCache.isReady {
+                        Text("内核缓存就绪后才能放二狗出去。")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
                 }
             }
             kernelCacheSection
-            primaryButton(title: "放二狗出去", icon: "pawprint.fill") { run() }
-                .disabled(petRunning || isRunningSteps || !kernelCache.isReady)
-            if !kernelCache.isReady {
-                Text("内核缓存就绪后才能放二狗出去。")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
         }
     }
 
     private var runningSection: some View {
-        HStack(spacing: 10) {
-            ProgressView()
-            Text(runTitle)
-                .font(.headline)
-            Spacer(minLength: 0)
+        card {
+            HStack(spacing: 12) {
+                ProgressView()
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(runTitle)
+                        .font(.headline)
+                    Text("正在通过内核通道布置二狗，请保持屏幕亮着。")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
         }
     }
 
     private var failedSection: some View {
-        VStack(spacing: 14) {
-            primaryButton(title: "再试一次", icon: "arrow.clockwise") { run() }
+        card {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundColor(.orange)
+                    Text("这次没成功")
+                        .font(.headline)
+                }
+                Text("建议重启手机后再试一次；如果是缓存残留，重启后会更干净。")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                primaryButton(title: "再试一次", icon: "arrow.clockwise") { run() }
+            }
         }
     }
 
     private var activeSection: some View {
-        VStack(spacing: 16) {
-            primaryButton(title: "收走二狗", icon: "tray.and.arrow.down.fill") {
-                stop()
+        card {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: "sparkles")
+                        .foregroundColor(Self.accent)
+                    Text("二狗正在桌面上")
+                        .font(.headline)
+                }
+                Text("轻点桌面上的二狗可以听它说俏皮话。玩够了就把它收回来。")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                primaryButton(title: "收走二狗", icon: "tray.and.arrow.down.fill") {
+                    stop()
+                }
+                .disabled(stopping)
             }
-            .disabled(stopping)
         }
     }
 
     private var stoppingSection: some View {
-        VStack(spacing: 14) {
-            if stopping {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("正在收走二狗…")
-                        .font(.headline)
-                    Spacer(minLength: 0)
+        card {
+            VStack(alignment: .leading, spacing: 12) {
+                if stopping {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("正在收走二狗…")
+                                .font(.headline)
+                            Text("正在移除桌面上的二狗和点击互动。")
+                                .font(.footnote)
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
                 }
-            }
-            if stopFailed {
-                Text("收走失败，可再点一次。")
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
-                primaryButton(title: "再试一次收走",
-                              icon: "arrow.clockwise") { stop() }
+                if stopFailed {
+                    Text("收走失败，可再点一次。")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                    primaryButton(title: "再试一次收走",
+                                  icon: "arrow.clockwise") { stop() }
+                }
             }
         }
     }
@@ -1397,7 +1455,8 @@ struct ContentView: View {
                 footer
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("二狗")
@@ -1567,7 +1626,7 @@ struct ContentView: View {
     }
 }
 
-private struct MugiBadge: View {
+private struct ErGouBadge: View {
     static let creamTop = Color(red: 1.0, green: 0.97, blue: 0.90)
     static let creamBottom = Color(red: 1.0, green: 0.88, blue: 0.72)
 
@@ -1584,7 +1643,7 @@ private struct MugiBadge: View {
             RoundedRectangle(cornerRadius: corner, style: .continuous)
                 .fill(LinearGradient(colors: fill,
                                      startPoint: .top, endPoint: .bottom))
-            Image("MugiBadge")
+            Image("ErGouBadge")
                 .resizable()
                 .scaledToFit()
                 .frame(width: size * 0.92, height: size * 0.92)

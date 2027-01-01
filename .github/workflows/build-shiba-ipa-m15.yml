@@ -1,4 +1,4 @@
-name: Build Shiba Demo IPA (macOS 15)
+name: Build ErGou IPA (macOS 15 fallback)
 
 on:
   workflow_dispatch:
@@ -48,9 +48,11 @@ jobs:
           echo "APP=${APP}"
           test -d "${APP}"
           test -d "${APP}/PlugIns/DemoWidgets.appex" || { echo "missing embedded DemoWidgets.appex"; exit 1; }
-          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "7.25"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "95"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "1.0"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "96"
           /usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "com.apple.widgetkit-extension"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "${APP}/Info.plist" | grep -qx "com.er.gou"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "com.er.gou.widgets"
           /usr/libexec/PlistBuddy -c "Print :NSSupportsLiveActivities" "${APP}/Info.plist" | grep -qx "true"
           test ! -e "${APP}/kernelcache.iphone19,2-24A446" || { echo "kernelcache must not be bundled"; exit 1; }
           test -f "${APP}/akamugi_film.png"
@@ -64,22 +66,22 @@ jobs:
           grep -aq "RC DUO PUMP BEGIN" "${APP}/Demo"
           grep -aq "mugi-reveal" "${APP}/Demo"
           grep -aq "RC DUO TAP hosts=" "${APP}/Demo"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/Info.plist" | grep -qx "7.25"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/Info.plist" | grep -qx "95"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/Info.plist" | grep -qx "1.0"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/Info.plist" | grep -qx "96"
           rm -rf "$RUNNER_TEMP/pkg"
           mkdir -p "$RUNNER_TEMP/pkg/Payload"
           cp -R "${APP}" "$RUNNER_TEMP/pkg/Payload/"
           cd "$RUNNER_TEMP/pkg"
-          zip -qry "$RUNNER_TEMP/TerminusShiba-unsigned.ipa" Payload
-          unzip -tqq "$RUNNER_TEMP/TerminusShiba-unsigned.ipa"
+          zip -qry "$RUNNER_TEMP/ErGou-unsigned.ipa" Payload
+          unzip -tqq "$RUNNER_TEMP/ErGou-unsigned.ipa"
           cd "$RUNNER_TEMP"
-          shasum -a 256 TerminusShiba-unsigned.ipa | tee TerminusShiba-unsigned.ipa.sha256
+          shasum -a 256 ErGou-unsigned.ipa | tee ErGou-unsigned.ipa.sha256
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: terminus-shiba-unsigned-ipa-m15
+          name: ergou-unsigned-ipa-m15
           path: |
-            ${{ runner.temp }}/TerminusShiba-unsigned.ipa
-            ${{ runner.temp }}/TerminusShiba-unsigned.ipa.sha256
+            ${{ runner.temp }}/ErGou-unsigned.ipa
+            ${{ runner.temp }}/ErGou-unsigned.ipa.sha256
           compression-level: 0

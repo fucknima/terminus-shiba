@@ -1,4 +1,4 @@
-name: Build Shiba Demo IPA
+name: Build ErGou IPA
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: shiba-demo-ipa
+  group: ergou-ipa
   cancel-in-progress: true
 
 jobs:
@@ -49,9 +49,11 @@ jobs:
           echo "APP=${APP}"
           test -d "${APP}"
           test -d "${APP}/PlugIns/DemoWidgets.appex" || { echo "missing embedded DemoWidgets.appex"; exit 1; }
-          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "7.25"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "95"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "1.0"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "96"
           /usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "com.apple.widgetkit-extension"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "${APP}/Info.plist" | grep -qx "com.er.gou"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "${APP}/PlugIns/DemoWidgets.appex/Info.plist" | grep -qx "com.er.gou.widgets"
           /usr/libexec/PlistBuddy -c "Print :NSSupportsLiveActivities" "${APP}/Info.plist" | grep -qx "true"
           test ! -e "${APP}/kernelcache.iphone19,2-24A446" || { echo "kernelcache must not be bundled"; exit 1; }
           test -f "${APP}/akamugi_film.png"
@@ -64,8 +66,8 @@ jobs:
           grep -aq "RC DUO BUBBLE b=files=1 presets=6" "${APP}/Demo"
           grep -aq "RC DUO PUMP BEGIN" "${APP}/Demo"
           grep -aq "mugi-reveal" "${APP}/Demo"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/Info.plist" | grep -qx "7.25"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/Info.plist" | grep -qx "95"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP}/Info.plist" | grep -qx "1.0"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${APP}/Info.plist" | grep -qx "96"
           echo "APP=${APP}" >> "$GITHUB_ENV"
 
       - name: Package IPA
@@ -75,19 +77,19 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pkg/Payload"
           cp -R "${APP}" "$RUNNER_TEMP/pkg/Payload/"
           cd "$RUNNER_TEMP/pkg"
-          zip -qry "$RUNNER_TEMP/TerminusShiba-unsigned.ipa" Payload
-          unzip -tqq "$RUNNER_TEMP/TerminusShiba-unsigned.ipa"
+          zip -qry "$RUNNER_TEMP/ErGou-unsigned.ipa" Payload
+          unzip -tqq "$RUNNER_TEMP/ErGou-unsigned.ipa"
           cd "$RUNNER_TEMP"
-          shasum -a 256 TerminusShiba-unsigned.ipa | tee TerminusShiba-unsigned.ipa.sha256
-          ls -lh TerminusShiba-unsigned.ipa
+          shasum -a 256 ErGou-unsigned.ipa | tee ErGou-unsigned.ipa.sha256
+          ls -lh ErGou-unsigned.ipa
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: terminus-shiba-unsigned-ipa
           path: |
-            ${{ runner.temp }}/TerminusShiba-unsigned.ipa
-            ${{ runner.temp }}/TerminusShiba-unsigned.ipa.sha256
+            ${{ runner.temp }}/ErGou-unsigned.ipa
+            ${{ runner.temp }}/ErGou-unsigned.ipa.sha256
           compression-level: 0
 
       - name: Publish release for this version
@@ -95,12 +97,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # Version comes from MARKETING_VERSION (bumped +0.1 per build since
-          # v5.2) so this workflow can never clobber an older release.
+          # Version comes from MARKETING_VERSION; the official 1.0 release
+          # uses the plain v1.0 tag.
           version=$(sed -n 's/.*MARKETING_VERSION = \([0-9.]*\);.*/\1/p' demo/Demo.xcodeproj/project.pbxproj | head -1)
           test -n "$version" || { echo "MARKETING_VERSION missing"; exit 1; }
-          tag="shiba-overlay-${version}"
-          title="Terminus Shiba overlay ${version} — Mugi desktop pet (24A446 / iPhone19,2)"
+          tag="v${version}"
+          title="二狗 ${version} 正式版 — 桌面柴犬（iPhone 18 Pro / 24A446）"
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "release $tag already exists; leaving it untouched"
             exit 0
@@ -108,6 +110,6 @@ jobs:
           gh release create "$tag" -R "$GITHUB_REPOSITORY" --title "$title" \
             --notes "Auto-built from ${GITHUB_SHA} (run ${GITHUB_RUN_ID})."
           gh release upload "$tag" -R "$GITHUB_REPOSITORY" \
-            "$RUNNER_TEMP/TerminusShiba-unsigned.ipa" \
-            "$RUNNER_TEMP/TerminusShiba-unsigned.ipa.sha256"
+            "$RUNNER_TEMP/ErGou-unsigned.ipa" \
+            "$RUNNER_TEMP/ErGou-unsigned.ipa.sha256"
           echo "release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag"

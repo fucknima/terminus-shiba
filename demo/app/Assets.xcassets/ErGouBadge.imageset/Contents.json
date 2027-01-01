@@ -1,17 +1,17 @@
 {
   "images": [
     {
-      "filename": "MugiBadge.png",
+      "filename": "ErGouBadge.png",
       "idiom": "universal",
       "scale": "1x"
     },
     {
-      "filename": "MugiBadge@2x.png",
+      "filename": "ErGouBadge@2x.png",
       "idiom": "universal",
       "scale": "2x"
     },
     {
-      "filename": "MugiBadge@3x.png",
+      "filename": "ErGouBadge@3x.png",
       "idiom": "universal",
       "scale": "3x"
     }
